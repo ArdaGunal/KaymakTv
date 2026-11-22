@@ -1,11 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import * as SecureStore from '../utils/secureStorage';
 import { eskiCihazGecisi, onSessionExpired, onTokenRefreshed } from '../services/api/traktClient';
 import { useFollowStore } from '../store/followStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { resetFetchState } from '../services/library/fetchers';
 import { clearMyTraktSlug } from '../services/api/myIdentity';
-import { unregisterPushToken } from '../features/notifications/services/pushTokens';
+import {
+  bekleyenPushBirakmalariniGonder, pushKaydiniAskidaTut, unregisterPushToken,
+} from '../features/notifications/services/pushTokens';
 import { aktarimiDurdur } from '../services/import/aktarimBaglanti';
 import { useFeedStore } from '../features/feed/store/feedStore';
 import { useBenimProfilimStore } from '../store/benimProfilimStore';
@@ -85,6 +88,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     loadKeys();
+    void bekleyenPushBirakmalariniGonder();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void bekleyenPushBirakmalariniGonder();
+    });
+    return () => subscription.remove();
   }, []);
 
   // §S1/§S2 · yol B (M403) — Supabase belgesi bu kimliğe bağlı. Kimlik
@@ -301,6 +309,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const removeKeys = async () => {
     oturumKusaginiIlerlet(); // M538: yoldaki eski-oturum istekleri artık hiçbir şey yazmaz (D8 yarışı)
+    const pushKaydiniDevamEttir = pushKaydiniAskidaTut();
     try {
       // ── §C33 / M430: otomatik aktarım motoru TOKEN'LARDAN ÖNCE durur ──
       // Aksi hâlde silme ile bir sonraki render arasında adım atan şerit
@@ -310,20 +319,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       stopWatchedOutbox();
       stopHiddenOutbox();
 
-      // ── F3: push token kaydını sil ────────────────────────────────────
-      // 🔴 SIRA KRİTİK — BU SATIR `traktAccessToken` SİLİNMEDEN ÖNCE OLMALI.
-      // `unregisterPushToken` kimliği SecureStore'dan okuyup Worker'a
-      // gönderiyor; aşağıdaki silmeden SONRA çağrılsaydı gönderecek kimlik
-      // kalmaz, istek 401 döner ve cihaz kaydı sunucuda ASILI KALIRDI —
-      // yani sonraki kullanıcı giriş yapana kadar eski sahibin bildirimleri
-      // bu telefona düşmeye devam ederdi.
-      //
-      // ⚠️ `await` ediliyor: çıkış zaten bir bekleme anı ve bu iş bitmeden
-      // token'ları silersek çağrı anlamsızlaşır. `unregisterPushToken` asla
-      // throw etmez ve 8 sn zaman aşımı var, yani çıkışı kilitleyemez.
-      //
-      // ⚠️ Bu bir NEZAKET, güvence değil: ağ yoksa kayıt kalır. Asıl koruma
-      // sunucudaki `(platform, token_key)` tekilliği (035_push_tokens.sql).
+      // K8: kimlik silinmeden unregister dene. Ağ yoksa cihaz bağı sonraki açılışa kalır.
       await unregisterPushToken();
 
       await SecureStore.deleteItemAsync('traktAccessToken');
@@ -415,6 +411,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setMyAvatarUrl(null);
     } catch (error) {
       console.error('Error removing keys:', error);
+    } finally {
+      pushKaydiniDevamEttir();
     }
   };
 

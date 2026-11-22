@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { randomUUID } from 'expo-crypto';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 // ⚠️ `expo-secure-store` DEĞİL, projenin platform-farkında sarmalayıcısı:
@@ -39,6 +40,63 @@ const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 
 /** `push_tokens.platform` CHECK kısıtıyla AYNI küme. */
 type PushPlatform = 'ios' | 'android' | 'web';
+
+type PushBag = { token: string; bag_nesli: string };
+type PushCihaz = { kurulum_id: string; aktif: PushBag | null; bekleyen: PushBag[] };
+
+// K8: yerel kullanıcı anahtarları silinse de kurulum kimliği ve bırakma kuyruğu kalır.
+const PUSH_CIHAZ_ANAHTARI = 'kaymakPushCihazV1';
+let cihazIslemleri = Promise.resolve();
+
+function cihazIslemi<T>(islem: () => Promise<T>): Promise<T> {
+  const sonuc = cihazIslemleri.then(islem);
+  cihazIslemleri = sonuc.then(() => {}, () => {});
+  return sonuc;
+}
+
+async function cihazOku(): Promise<PushCihaz> {
+  const ham = await SecureStore.getItemAsync(PUSH_CIHAZ_ANAHTARI);
+  if (ham) return JSON.parse(ham);
+  const cihaz = { kurulum_id: randomUUID(), aktif: null, bekleyen: [] };
+  await cihazYaz(cihaz);
+  return cihaz;
+}
+
+function cihazYaz(cihaz: PushCihaz): Promise<void> {
+  return SecureStore.setItemAsync(PUSH_CIHAZ_ANAHTARI, JSON.stringify(cihaz));
+}
+
+const pushIstekSecenekleri = { headers: { 'Content-Type': 'application/json' }, timeout: 8000 };
+let bekleyenBirakmaTuru: Promise<void> | null = null;
+
+/** AuthProvider açılışında ve öne gelişte; oturum ya da bildirim izni gerekmez. */
+export function bekleyenPushBirakmalariniGonder(): Promise<void> {
+  if (!currentPlatform()) return Promise.resolve();
+  if (bekleyenBirakmaTuru) return bekleyenBirakmaTuru;
+  bekleyenBirakmaTuru = cihazIslemi(async () => {
+    try {
+      await bekleyenleriBirak(await cihazOku());
+    } catch (error) {
+      logError('pushTokens.release', error);
+    }
+  }).finally(() => { bekleyenBirakmaTuru = null; });
+  return bekleyenBirakmaTuru;
+}
+
+async function bekleyenleriBirak(cihaz: PushCihaz): Promise<void> {
+  if (!KAYMAK_WORKER_URL) return;
+  while (cihaz.bekleyen.length > 0) {
+    const [bag, ...kalan] = cihaz.bekleyen;
+    const res = await axios.post(
+      `${KAYMAK_WORKER_URL}/notifications/release`,
+      { ...bag, kurulum_id: cihaz.kurulum_id },
+      pushIstekSecenekleri,
+    );
+    if (res.status !== 204) return;
+    await cihazYaz({ ...cihaz, bekleyen: kalan });
+    cihaz.bekleyen = kalan;
+  }
+}
 
 function currentPlatform(): PushPlatform | null {
   if (Platform.OS === 'ios') return 'ios';
@@ -115,23 +173,30 @@ const SINIR_BEKLEMESI_MS = 10 * 60 * 1000;
 let sonKayit: { anahtar: string; zaman: number } | null = null;
 let beklemeBitis = 0;
 let ucan: Promise<boolean> | null = null;
+let cikisSayisi = 0;
 
-/** Çıkışta / testte: sonraki giriş hemen kaydolsun. */
-export function kayitHafizasiniSifirla(): void {
+/** Çıkış tamamlanana kadar eski oturumdan yeni kayıt başlatma. */
+export function pushKaydiniAskidaTut(): () => void {
+  cikisSayisi++;
+  return () => { cikisSayisi--; };
+}
+
+function kayitHafizasiniSifirla(): void {
   sonKayit = null;
   beklemeBitis = 0;
 }
 
-export function registerPushToken(): Promise<boolean> {
+export function registerPushToken(accessToken: string): Promise<boolean> {
+  if (cikisSayisi) return Promise.resolve(false);
   if (ucan) return ucan;
-  const p = registerTekil().finally(() => { if (ucan === p) ucan = null; });
+  const p = cihazIslemi(() => registerTekil(accessToken)).finally(() => { ucan = null; });
   ucan = p;
   return p;
 }
 
-async function registerTekil(): Promise<boolean> {
+async function registerTekil(accessToken: string): Promise<boolean> {
   try {
-    if (!KAYMAK_WORKER_URL) return false;
+    if (!KAYMAK_WORKER_URL || cikisSayisi) return false;
     if (Date.now() < beklemeBitis) return false;
 
     const platform = currentPlatform();
@@ -141,7 +206,7 @@ async function registerTekil(): Promise<boolean> {
     if (!token) return false;
 
     const auth = await getAuthToken();
-    if (!auth) return false;
+    if (!auth || auth !== accessToken || cikisSayisi) return false;
 
     // Hesap ayrımı için kimliğin yalnız kuyruğu tutulur (tam kimlik bellekte değil).
     const anahtar = `${platform}|${token}|${auth.slice(-16)}`;
@@ -149,13 +214,30 @@ async function registerTekil(): Promise<boolean> {
       return true;
     }
 
+    const cihaz = await cihazOku();
+    // Aynı token yeniden bağlanmadan önce eski bırakma tamamlanmalı. Aynı hesap
+    // tekrar giriş yaptığında Worker mevcut bağın neslini koruyabilir.
+    if (cihaz.bekleyen.some((bag) => bag.token === token)) {
+      await bekleyenleriBirak(cihaz);
+      if (cihaz.bekleyen.some((bag) => bag.token === token)) return false;
+    }
+    if ((await getAuthToken()) !== auth || cikisSayisi) return false;
+
     const res = await axios.post(
       `${KAYMAK_WORKER_URL}/notifications/register`,
-      { traktAccessToken: auth, platform, token },
-      { headers: { 'Content-Type': 'application/json' }, timeout: 12000 },
+      { traktAccessToken: auth, platform, token, kurulum_id: cihaz.kurulum_id },
+      { ...pushIstekSecenekleri, timeout: 12000 },
     );
     const ok = res.data?.success === true;
-    if (ok) sonKayit = { anahtar, zaman: Date.now() };
+    if (ok) {
+      const nesil = res.data.bag_nesli;
+      if (typeof nesil === 'string' && /^[1-9][0-9]{0,18}$/.test(nesil)) {
+        if (cihaz.aktif && cihaz.aktif.token !== token) cihaz.bekleyen.push(cihaz.aktif);
+        cihaz.aktif = { token, bag_nesli: nesil };
+        await cihazYaz(cihaz);
+      }
+      sonKayit = { anahtar, zaman: Date.now() };
+    }
     return ok;
   } catch (error: any) {
     if (error?.response?.status === 429) {
@@ -168,26 +250,28 @@ async function registerTekil(): Promise<boolean> {
   }
 }
 
-/**
- * Çıkışta cihaz kaydını siler.
- *
- * ⚠️ Bu bir NEZAKET, güvence DEĞİL: çıkış sırasında ağ yoksa çağrı kaybolur.
- * Asıl koruma sunucudaki `(platform, token_key)` tekilliği — bir sonraki
- * kullanıcı giriş yapınca satır zaten ona geçer (035_push_tokens.sql).
- *
- * 🔴 KİMLİK ÇIKIŞTAN ÖNCE OKUNMALI. `AuthContext.removeKeys()` token'ları
- * siliyor; bu fonksiyon oradan SİLME İŞLEMİNDEN ÖNCE çağrılmalı, yoksa
- * Worker'a gönderecek kimlik kalmaz ve istek 401 döner.
- */
-export async function unregisterPushToken(): Promise<boolean> {
+/** Kimlik silinmeden çağrılır. Yoldaki register sonucu önce diske yazılır. */
+export function unregisterPushToken(): Promise<boolean> {
+  return cihazIslemi(unregisterTekil);
+}
+
+async function unregisterTekil(): Promise<boolean> {
   kayitHafizasiniSifirla();
   try {
-    if (!KAYMAK_WORKER_URL) return false;
-
     const platform = currentPlatform();
     if (!platform) return false;
 
-    const token = await getExpoPushToken();
+    const cihaz = await cihazOku();
+    const bag = cihaz.aktif;
+    if (bag) {
+      // Ağ çağrısından önce kalıcılaştır: zaman aşımında ve uygulama kapanırsa tekrar denenir.
+      cihaz.aktif = null;
+      cihaz.bekleyen.push(bag);
+      await cihazYaz(cihaz);
+    }
+    if (!KAYMAK_WORKER_URL) return false;
+
+    const token = bag?.token ?? await getExpoPushToken();
     if (!token) return false;
 
     const auth = await getAuthToken();
@@ -195,10 +279,15 @@ export async function unregisterPushToken(): Promise<boolean> {
 
     const res = await axios.post(
       `${KAYMAK_WORKER_URL}/notifications/unregister`,
-      { traktAccessToken: auth, platform, token },
-      { headers: { 'Content-Type': 'application/json' }, timeout: 8000 },
+      { traktAccessToken: auth, platform, token, ...(bag ? { bag_nesli: bag.bag_nesli } : {}) },
+      pushIstekSecenekleri,
     );
-    return res.data?.success === true;
+    const ok = res.data?.success === true;
+    if (ok && bag) {
+      cihaz.bekleyen.pop();
+      await cihazYaz(cihaz);
+    }
+    return ok;
   } catch (error) {
     logError('pushTokens.unregister', error);
     return false;

@@ -188,7 +188,7 @@ export function useNotificationSetup(accessToken: string | null, isGuest: boolea
       //
       // 🔴 `void` — beklenmiyor: ağ işi, yerel planlamayı geciktirmesin.
       // `registerPushToken` asla throw etmez.
-      void registerPushToken();
+      void registerPushToken(accessToken);
 
       await ensureNotificationChannels(t);
 

@@ -66,7 +66,12 @@ T.ok('Eski kuyruk istisnasi (OUTBOX_PREFIX filtresi) YOK', !/startsWith\(OUTBOX_
 T.ok('Google yerel oturumu ve gorsel onbellegi kapaniyor', govde.includes('await googleOturumunuKapat();') && govde.includes('await gorselOnbelleginiSil();'));
 T.ok('Push kaydi token silinmeden ONCE kaldiriliyor (sira korunuyor)', govde.indexOf('await unregisterPushToken();') > -1 && govde.indexOf('await unregisterPushToken();') < govde.indexOf("SecureStore.deleteItemAsync('traktAccessToken')"));
 
-// Kodda yazilan HER SecureStore anahtari cikista silinmeli (web'de localStorage).
+// K8: cihaz kimligi ve bekleyen push birakmalari hesapsiz acilista kullanilir.
+const pushTokens = oku('features/notifications/services/pushTokens.ts');
+const k8Anahtari = pushTokens.match(/const PUSH_CIHAZ_ANAHTARI = '([^']+)'/)?.[1];
+T.ok('K8 SecureStore cihaz anahtari cikistan sonra kalir',
+  k8Anahtari === 'kaymakPushCihazV1' && !govde.includes(`SecureStore.deleteItemAsync('${k8Anahtari}')`));
+// Diger SecureStore anahtarlari cikista silinmeli (web'de localStorage).
 const tara = (dir, out = []) => {
   for (const ad of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
     const yol = path.join(dir, ad.name);

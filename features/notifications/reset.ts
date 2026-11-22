@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import { dismissAllNotificationsAsync } from 'expo-notifications';
 import { cancelAllOwnedNotifications } from './scheduling/scheduler';
 import { resetInboxState } from './inbox/useInboxStore';
 import { resetPushPrefsState } from './store/usePushPrefsStore';
@@ -31,6 +33,13 @@ export async function resetNotificationState(): Promise<void> {
   // sıfırlandıktan sonra "bizim" olan bildirimleri tanıyacak bilgi yine
   // duruyor (kayıt defteri statiktir), ama iptali beklemeye gerek yok.
   await cancelAllOwnedNotifications();
+  if (Platform.OS !== 'web') {
+    try {
+      await dismissAllNotificationsAsync();
+    } catch {
+      // İşletim sistemi hatası yerel hesap temizliğini durdurmaz.
+    }
+  }
 
   resetPushPrefsState();
   resetInboxState();
