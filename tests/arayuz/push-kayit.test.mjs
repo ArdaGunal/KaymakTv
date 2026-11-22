@@ -21,7 +21,12 @@ const mocks = {
     getPermissionsAsync: async () => ({ status: 'granted' }),
     getExpoPushTokenAsync: async () => ({ data: 'ExponentPushToken[cihaz]' }),
   },
-  axios: (() => { const post = async (url) => { istekler++; await new Promise((r) => setTimeout(r, 5)); return cevap(url); }; return { default: { post }, post }; })(),
+  axios: { default: { post: async (url) => {
+    if (url.endsWith('/notifications/release')) return { status: 204 };
+    istekler++;
+    await new Promise((r) => setTimeout(r, 5));
+    return cevap(url);
+  } } },
   '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {} }, getItem: async () => null, setItem: async () => {} },
   'expo-secure-store': {
     getItemAsync: async (key) => key === 'traktAccessToken' ? auth : disk.get(key) ?? null,

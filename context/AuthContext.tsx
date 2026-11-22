@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import * as SecureStore from '../utils/secureStorage';
 import { eskiCihazGecisi, onSessionExpired, onTokenRefreshed } from '../services/api/traktClient';
 import { useFollowStore } from '../store/followStore';
@@ -7,7 +8,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { resetFetchState } from '../services/library/fetchers';
 import { clearMyTraktSlug } from '../services/api/myIdentity';
 import {
-  bekleyenPushBirakmalariniGonder, pushKaydiniAskidaTut, unregisterPushToken,
+  bekleyenPushBirakmalariniGonder, pushAgiDegisti, pushKaydiniAskidaTut, unregisterPushToken,
 } from '../features/notifications/services/pushTokens';
 import { aktarimiDurdur } from '../services/import/aktarimBaglanti';
 import { useFeedStore } from '../features/feed/store/feedStore';
@@ -92,7 +93,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void bekleyenPushBirakmalariniGonder();
     });
-    return () => subscription.remove();
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      pushAgiDegisti(state.isConnected === true && state.isInternetReachable !== false);
+    });
+    return () => {
+      subscription.remove();
+      unsubscribe();
+    };
   }, []);
 
   // §S1/§S2 · yol B (M403) — Supabase belgesi bu kimliğe bağlı. Kimlik
@@ -319,7 +326,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       stopWatchedOutbox();
       stopHiddenOutbox();
 
-      // K8: kimlik silinmeden unregister dene. Ağ yoksa cihaz bağı sonraki açılışa kalır.
+      // K8: bağı önce diske al. Oturumsuz bırakma arkada çalışır.
       await unregisterPushToken();
 
       await SecureStore.deleteItemAsync('traktAccessToken');

@@ -64,13 +64,13 @@ const govde = auth.slice(auth.indexOf('const removeKeys = async'), auth.indexOf(
 T.ok('removeKeys tum cihaz anahtarlarini siliyor', govde.includes('await cihazAnahtarlariniSil();'));
 T.ok('Eski kuyruk istisnasi (OUTBOX_PREFIX filtresi) YOK', !/startsWith\(OUTBOX_PREFIX\)|startsWith\(HIDDEN_OUTBOX_PREFIX\)/.test(auth));
 T.ok('Google yerel oturumu ve gorsel onbellegi kapaniyor', govde.includes('await googleOturumunuKapat();') && govde.includes('await gorselOnbelleginiSil();'));
-T.ok('Push kaydi token silinmeden ONCE kaldiriliyor (sira korunuyor)', govde.indexOf('await unregisterPushToken();') > -1 && govde.indexOf('await unregisterPushToken();') < govde.indexOf("SecureStore.deleteItemAsync('traktAccessToken')"));
+T.ok('Push bagi oturum silinmeden ONCE yerel kuyruga aliniyor', govde.indexOf('await unregisterPushToken();') > -1 && govde.indexOf('await unregisterPushToken();') < govde.indexOf("SecureStore.deleteItemAsync('traktAccessToken')"));
 
 // K8: cihaz kimligi ve bekleyen push birakmalari hesapsiz acilista kullanilir.
-const pushTokens = oku('features/notifications/services/pushTokens.ts');
-const k8Anahtari = pushTokens.match(/const PUSH_CIHAZ_ANAHTARI = '([^']+)'/)?.[1];
-T.ok('K8 SecureStore cihaz anahtari cikistan sonra kalir',
-  k8Anahtari === 'kaymakPushCihazV1' && !govde.includes(`SecureStore.deleteItemAsync('${k8Anahtari}')`));
+const pushDeposu = oku('features/notifications/services/pushBagDeposu.ts');
+T.ok('K8 cihaz kimligi ve birakma kuyrugu cikistan sonra kalir',
+  ['kaymakPushKurulumV2', 'kaymakPushBaglarV2'].every((anahtar) =>
+    pushDeposu.includes(`'${anahtar}'`) && !govde.includes(`SecureStore.deleteItemAsync('${anahtar}')`)));
 // Diger SecureStore anahtarlari cikista silinmeli (web'de localStorage).
 const tara = (dir, out = []) => {
   for (const ad of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
