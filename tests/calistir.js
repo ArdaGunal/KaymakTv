@@ -82,6 +82,7 @@ const TAKIMLAR = [
   { ad: 'akis', grup: 'bildirimler', dosya: 'bildirimler/zaman-akisi.test.mjs', aciklama: 'B8: birlesik akis, takvim gunu gruplama, kimlik carpismasi' },
   { ad: 'uzakkutu', grup: 'bildirimler', dosya: 'bildirimler/uzak-kutu.test.mjs', aciklama: 'B9: uzak push kutuya girisi, deep link cozumu, tekillestirme' },
   { ad: 'saklama', grup: 'bildirimler', dosya: 'bildirimler/saklama.test.mjs', aciklama: 'B10: yas budamasi, veri kaybetmeme, sinirsiz alan tamiri' },
+  { ad: 'push-k8', grup: 'bildirimler', dosya: 'bildirimler/push-k8.test.mjs', aciklama: 'K8: kurulum kimligi, cevrimdisi cikis ve bekleyen baglar' },
   // DORDUNCU GRUP: arayuz — istemci bilesenlerinin SAF karar katmani ve
   // kaynak denetimleri (bildirimler/ ile ayni `.mjs` + TS soyma yolu).
   { ad: 'avatar', grup: 'arayuz', dosya: 'arayuz/avatar.test.mjs', aciklama: 'T4: bas harf, deterministik renk, kopya avatar denetimi' },
