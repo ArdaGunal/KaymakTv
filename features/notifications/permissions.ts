@@ -13,7 +13,9 @@ import type { NotificationPermissionStatus } from './types';
  * zaman istediği takip edilemez hale gelir.
  *
  * Durum makinesi:
- *   undetermined → (kullanıcı tetikler) → granted | denied
+ *   undetermined → (kullanıcı tetikler) → granted | undetermined | denied
+ *   Android 13+: ilk retten sonra sistem bir kez daha sorabilir (undetermined).
+ *   İkinci retten sonra durum denied olur.
  *   denied → uygulama içinden GERİ DÖNÜLEMEZ → cihaz ayarlarına yönlendir
  */
 
@@ -23,15 +25,20 @@ const isSupportedPlatform = (): boolean => Platform.OS !== 'web';
 /**
  * Expo'nun izin yanıtını bizim durum makinemize çevirir.
  *
- * iOS'ta `provisional` (sessiz teslim) izni `granted` sayılıyor: bildirim
- * gerçekten teslim ediliyor, yalnızca sessiz geliyor. `denied` saymak,
- * çalışan bir kanalı kapalı göstermek olurdu.
+ * `undetermined`, sistem izninin sorulabildiğini belirtir. Android 13+
+ * ilk istekten önce ve ilk retten sonra `denied` ve `canAskAgain: true`
+ * döndürebilir. `POST_NOTIFICATIONS` verilmişken `areNotificationsEnabled()`
+ * false ise Expo `granted: true` ve `status: 'denied'` döndürür. Bu durumda
+ * yeniden izin istemek yerine bildirimler yalnızca cihaz ayarlarından açılır.
+ * iOS'ta provisional (sessiz teslim) durumunda Expo tam izin istemeye
+ * izin verir. Android 13 öncesinde kapalı bildirimler tekrar sorulamaz.
  */
 const mapStatus = (
   permission: Notifications.NotificationPermissionsStatus,
 ): NotificationPermissionStatus => {
-  if (permission.granted) return 'granted';
-  if (permission.status === 'undetermined') return 'undetermined';
+  if (permission.granted && permission.status === 'granted') return 'granted';
+  if (permission.granted) return 'denied';
+  if (permission.canAskAgain === true) return 'undetermined';
   return 'denied';
 };
 
@@ -67,13 +74,8 @@ export async function requestPermission(): Promise<NotificationPermissionStatus>
   if (!isSupportedPlatform()) return 'unsupported';
 
   try {
-    const current = await Notifications.getPermissionsAsync();
-
-    // Zaten karara bağlanmışsa tekrar sorma. `canAskAgain === false` iken
-    // `requestPermissionsAsync` çağırmak sistem diyaloğunu GÖSTERMEZ, sessizce
-    // aynı reddi döndürür — kullanıcı butona basıp hiçbir şey olmadığını görür.
-    if (current.granted) return 'granted';
-    if (current.status !== 'undetermined' || !current.canAskAgain) return 'denied';
+    const current = mapStatus(await Notifications.getPermissionsAsync());
+    if (current !== 'undetermined') return current;
 
     const requested = await Notifications.requestPermissionsAsync();
     const status = mapStatus(requested);

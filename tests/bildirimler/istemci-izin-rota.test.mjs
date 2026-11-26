@@ -17,6 +17,45 @@ const day = 24 * 60 * 60 * 1000;
 const userA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const userB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
+T.H('Sistem bildirim izni');
+const grantedPermission = { status: 'granted', canAskAgain: true, granted: true };
+const askableAndroidPermission = { status: 'denied', canAskAgain: true, granted: false };
+const blockedPermission = { status: 'denied', canAskAgain: false, granted: false };
+const askableIosPermission = { status: 'undetermined', canAskAgain: true, granted: false };
+const permissionCases = [
+  ['Android 13 ilk istek', 'android', askableAndroidPermission, 'undetermined', 1],
+  ['Android 13 izinli, cihaz ayarinda kapali', 'android', { ...askableAndroidPermission, granted: true }, 'denied', 0],
+  ['Android 13 ilk ret', 'android', askableAndroidPermission, 'undetermined', 1, askableAndroidPermission, 'undetermined'],
+  ['Android 13 ikinci ret', 'android', askableAndroidPermission, 'undetermined', 1, blockedPermission, 'denied'],
+  ['Android 13 kalici ret', 'android', blockedPermission, 'denied', 0],
+  ['Android 12 bildirimler kapali', 'android', blockedPermission, 'denied', 0],
+  ['iOS ilk istek', 'ios', askableIosPermission, 'undetermined', 1],
+  ['iOS ret', 'ios', blockedPermission, 'denied', 0],
+  ['iOS provisional', 'ios', { ...askableIosPermission, ios: { status: 3 } }, 'undetermined', 1],
+  ['Izin zaten verilmis', 'ios', grantedPermission, 'granted', 0],
+];
+for (const [name, platform, current, expected, requests, requested = grantedPermission,
+  expectedAfterRequest = requests ? 'granted' : expected] of permissionCases) {
+  let requestCount = 0;
+  let grantCount = 0;
+  const permissions = tsLoader(root, {
+    'react-native': { Platform: { OS: platform } },
+    'expo-notifications': {
+      getPermissionsAsync: async () => current,
+      requestPermissionsAsync: async () => { requestCount++; return requested; },
+    },
+    '../../utils/errorLog': { logError() {} },
+  })('features/notifications/permissions.ts');
+  assert.equal(await permissions.getPermissionStatus(), expected, name);
+  assert.equal(requestCount, 0, name);
+  const unsubscribe = permissions.onNotificationPermissionGranted(() => { grantCount++; });
+  assert.equal(await permissions.requestPermission(), expectedAfterRequest, name);
+  assert.equal(requestCount, requests, name);
+  assert.equal(grantCount, requests && expectedAfterRequest === 'granted' ? 1 : 0, name);
+  unsubscribe();
+  T.ok(name, true);
+}
+
 T.H('Izin karti ve yedi gun');
 const permissionLogic = () => tsLoader(root, {
   '../../../utils/secureStorage': mockDisk,
@@ -38,7 +77,8 @@ T.ok('Yedi gun sonra okuma tekrari tuketmez; secimden sonra ayni hesapta biter, 
 
 disk.clear();
 await permissionLogic().recordPermissionChoice(userA, 'initial', false, Date.now() - 8 * day);
-let status = 'undetermined';
+let nativePermission = askableAndroidPermission;
+let nativeRequestResult = grantedPermission;
 let channelsReady = false;
 let nativeRequests = 0;
 let nativeSettings = 0;
@@ -70,8 +110,12 @@ const loadPrompt = tsLoader(root, {
   },
   'react-i18next': { useTranslation: () => ({ i18n: { resolvedLanguage: 'tr', getFixedT: () => (x) => x } }) },
   'expo-notifications': {
-    getPermissionsAsync: async () => ({ status, granted: status === 'granted', canAskAgain: true }),
-    requestPermissionsAsync: async () => { nativeRequests++; status = 'granted'; return { status, granted: true }; },
+    getPermissionsAsync: async () => nativePermission,
+    requestPermissionsAsync: async () => {
+      nativeRequests++;
+      nativePermission = nativeRequestResult;
+      return nativePermission;
+    },
   },
   '../channels': { ensureNotificationChannels: async () => channelsReady },
   '../../../services/auth/oturumDenetimi': { oturumKusagi: () => 0 },
@@ -107,12 +151,34 @@ assert.equal(nativeRequests, 1);
 assert.equal(renderPrompt().visible, false);
 assert.equal(await permissionLogic().readPermissionOffer(userA, 'undetermined'), null);
 focusCleanup();
-status = 'denied';
+nativePermission = blockedPermission;
 await permission.requestPermission();
 assert.equal(nativeRequests, 1);
 await permission.openSystemNotificationSettings();
 assert.equal(nativeSettings, 1);
 T.ok('Cizim ve secim olmadan teklif tuketilmez; odak kaybi ve kanal hatasinda tekrar hakki kalir', true);
+
+nativePermission = askableAndroidPermission;
+nativeRequestResult = askableAndroidPermission;
+focused = false;
+renderPrompt(userB);
+await tick();
+const initialCard = renderPrompt(userB);
+assert.equal(initialCard.visible, true);
+initialCard.onShow();
+await initialCard.respond(true);
+assert.equal(nativeRequests, 2);
+assert.equal(await permission.getPermissionStatus(), 'undetermined');
+assert.equal(disk.get(`kaymakNotificationPermissionOfferV2.${userB}`), 'done');
+assert.equal(await permissionLogic().readPermissionOffer(userB, 'undetermined'), null);
+focusCleanup();
+focused = false;
+renderPrompt(userB);
+await tick();
+assert.equal(renderPrompt(userB).visible, false);
+focusCleanup();
+T.ok('Izin Ver sonrasi ilk sistem reddinde kart done kaydedilir ve yeniden gosterilmez', true);
+
 assert.doesNotMatch(source('features/notifications/hooks/useNotificationPermissionOffer.ts'), /setTimeout\(/);
 for (const obsolete of [
   'components/EnableNotificationsBanner.tsx', 'hooks/useExistingNotificationPrompt.ts', 'store/usePushPrefsStore.ts',
