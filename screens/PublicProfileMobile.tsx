@@ -72,7 +72,6 @@ export default function PublicProfileMobile() {
 
   const { connectionState, isLoadingConnection, isFollowPending, toggleFollow } = useFollowState(
     kaymakProfil?.profile.userId ?? null,
-    kaymakProfil?.profile.username ?? null,
   );
   const followersCount = gosterilenTakipci(olculenTakipci, takipIliskisi, connectionState, isLoadingConnection);
   // 🪪 Aktivite ve engelleme `users.id` ile (M339 · `BACKLOG` §F6) — Google-only

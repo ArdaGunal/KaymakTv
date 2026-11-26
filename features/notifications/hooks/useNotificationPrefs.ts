@@ -5,9 +5,8 @@ import {
   openSystemNotificationSettings,
   requestPermission,
 } from '../permissions';
-import { NOTIFICATION_CATEGORIES } from '../registry';
-import { usePushPrefsStore } from '../store/usePushPrefsStore';
-import type { NotificationCategoryId, NotificationPermissionStatus } from '../types';
+import { ensurePushPrefsHydrated, notificationCategories, usePushPrefsStore, type NotificationCategoryId } from '../store/usePushPrefsStore';
+import type { NotificationPermissionStatus } from '../types';
 
 /**
  * Ayarlar › Bildirimler ekranının TÜM mantığı (docs/design/notifications.md § 6).
@@ -18,13 +17,16 @@ export function useNotificationPrefs() {
   const isHydrated = usePushPrefsStore((state) => state.isHydrated);
   const setMasterEnabled = usePushPrefsStore((state) => state.setMasterEnabled);
   const setCategoryEnabled = usePushPrefsStore((state) => state.setCategoryEnabled);
-  const setPreferredHour = usePushPrefsStore((state) => state.setPreferredHour);
 
   const [permission, setPermission] = useState<NotificationPermissionStatus | null>(null);
 
   const refreshPermission = useCallback(async () => {
     setPermission(await getPermissionStatus());
   }, []);
+
+  useEffect(() => {
+    if (!isHydrated) void ensurePushPrefsHydrated();
+  }, [isHydrated]);
 
   useEffect(() => {
     void refreshPermission();
@@ -73,7 +75,6 @@ export function useNotificationPrefs() {
       if (next) await ensurePermissionForEnable();
       // İzin verilmese bile tercih KAYDEDİLİR: kullanıcı niyetini belirtti,
       // izni sonra cihaz ayarlarından açtığında sistem kendiliğinden çalışsın.
-      // (Planlama zaten izin yoksa hiçbir şey kurmuyor — useNotificationSetup.)
       setMasterEnabled(next);
     },
     [ensurePermissionForEnable, setMasterEnabled],
@@ -91,10 +92,9 @@ export function useNotificationPrefs() {
     prefs,
     isHydrated,
     permission,
-    categories: NOTIFICATION_CATEGORIES,
+    categories: notificationCategories,
     toggleMaster,
     toggleCategory,
-    setPreferredHour,
     openSystemNotificationSettings,
   };
 }

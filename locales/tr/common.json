@@ -1,7 +1,5 @@
 {
   "accept": "Kabul Et",
-  "activityNewFollower": "{{name}} sizi takip etmeye başladı",
-  "activityRequestApproved": "{{name}} takip isteğinizi onayladı",
   "actionFailedMessage": "İşlem gerçekleştirilemedi. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.",
   "crashTitle": "Bir Şeyler Ters Gitti",
   "crashMessage": "Beklenmedik bir hata oluştu. Tekrar denemek genelde sorunu çözer.",

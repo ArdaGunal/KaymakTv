@@ -55,6 +55,13 @@ export async function getPermissionStatus(): Promise<NotificationPermissionStatu
   }
 }
 
+const grantListeners = new Set<() => void>();
+
+export function onNotificationPermissionGranted(listener: () => void): () => void {
+  grantListeners.add(listener);
+  return () => { grantListeners.delete(listener); };
+}
+
 /**
  * İzin ister.
  *
@@ -77,7 +84,9 @@ export async function requestPermission(): Promise<NotificationPermissionStatus>
     if (!current.canAskAgain) return 'denied';
 
     const requested = await Notifications.requestPermissionsAsync();
-    return mapStatus(requested);
+    const status = mapStatus(requested);
+    if (status === 'granted') grantListeners.forEach((listener) => listener());
+    return status;
   } catch (error) {
     logError('notifications.requestPermission', error);
     return 'denied';

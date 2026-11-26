@@ -14,8 +14,7 @@ import { View, Text, Modal, TouchableOpacity, TouchableWithoutFeedback, StyleShe
  * ✅ GORSEL-01 (2026-10-10): `utils/confirmDialog.ts`'teki `confirmAsync` /
  * `chooseAsync` / `notify` artık BU kutuyu açıyor — kökteki
  * `components/ConfirmHost.tsx` + `store/dialogStore.ts` köprüsüyle. Her yerden
- * (hook, servis) çağrılabilen Promise korunur. Bileşeni doğrudan kullanmak da
- * serbest (ör. `NotificationTimeline`).
+ * (hook, servis) çağrılabilen Promise korunur. Bileşen doğrudan da kullanılabilir.
  *
  * 🔴 Görsel dil `components/RatingModal.tsx` ile BİREBİR aynı (aynı zemin,
  * aynı köşe yarıçapı, aynı karartma) — iki farklı modal dili uygulamayı

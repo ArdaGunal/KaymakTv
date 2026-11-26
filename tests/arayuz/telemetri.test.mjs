@@ -28,7 +28,7 @@ const hata = { context: 'useMyTraktProfile.graf', message: 'İşlem tamamlanamad
 await Promise.all([Tel.reportErrorRemotely(hata), Tel.reportErrorRemotely(hata), Tel.reportErrorRemotely(hata)]);
 T.ok('🔴 Ayni anda gelen 3 ayni hata → Discord\'a TEK istek (eskiden yarista coklu)', gonderilen.length === 1, String(gonderilen.length));
 
-await Tel.reportErrorRemotely({ context: 'notificationStore.refreshActivity', message: 'İşlem tamamlanamadı.' });
+await Tel.reportErrorRemotely({ context: 'followStore.fetchFollowGraph', message: 'İşlem tamamlanamadı.' });
 T.ok('Farkli baglam ayrica gider', gonderilen.length === 2);
 
 Tel.__telemetriOturumunuSifirla();
@@ -74,13 +74,13 @@ const E = tsLoader(root, {
 }, { Error })('utils/errorLog.ts');
 // Gercek KaymakAramaHatasi gibi: Error + tur + neden.
 const sarili = (neden) => Object.assign(new Error('İşlem tamamlanamadı.'), { tur: 'genel', neden });
-E.logError('notificationStore.refreshActivity', sarili({ message: 'canceled', code: 'ERR_CANCELED' }));
+E.logError('followStore.fetchFollowGraph', sarili({ message: 'canceled', code: 'ERR_CANCELED' }));
 E.logError('useMyTraktProfile.graf', sarili(yanit(500)));
 E.logError('render', new TypeError('x is undefined'));
 await new Promise((r) => setTimeout(r, 20)); // yerel yazma kuyrugu
 const kayit = await E.getErrorLog();
-T.ok("🔴 12:28 seli: Canceled sarili hata Discord'a GITMEDI", !uzak.some((x) => x.context === 'notificationStore.refreshActivity'));
-T.ok('Yerel gunlukte gercek nedeniyle duruyor', kayit.some((k) => k.context === 'notificationStore.refreshActivity' && /\[geçici: ERR_CANCELED\]/.test(k.message) && k.tags?.gecici === 'ERR_CANCELED'), JSON.stringify(kayit));
+T.ok("🔴 12:28 seli: Canceled sarili hata Discord'a GITMEDI", !uzak.some((x) => x.context === 'followStore.fetchFollowGraph'));
+T.ok('Yerel gunlukte gercek nedeniyle duruyor', kayit.some((k) => k.context === 'followStore.fetchFollowGraph' && /\[geçici: ERR_CANCELED\]/.test(k.message) && k.tags?.gecici === 'ERR_CANCELED'), JSON.stringify(kayit));
 T.ok("🔴 Gercek 500 ve TypeError Discord'a GITTI", uzak.some((x) => x.context === 'useMyTraktProfile.graf') && uzak.some((x) => x.context === 'render'));
 
 T.H('G-13: disk ve telemetri cikisinda token maskeleme');

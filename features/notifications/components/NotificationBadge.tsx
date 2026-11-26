@@ -4,21 +4,11 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Bell } from '../../../components/icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
-import { useNotificationStore } from '../../../store/notificationStore';
-import { useInboxStore } from '../inbox/useInboxStore';
+import { useFollowStore } from '../../../store/followStore';
 
 export const NotificationBadge = () => {
-  const { unreadCount: socialUnread, incomingRequestCount, refreshActivity } = useNotificationStore();
-  // İÇERİK bildirimleri (bugün yayında / prömiyer / film) AYRI bir listede
-  // tutuluyor — gerekçe `inbox/useInboxStore.ts` başlığında. Rozet ikisinin
-  // TOPLAMINI gösteriyor: kullanıcı açısından "okunmamış bildirim" tek bir
-  // kavram, iki ayrı sayaç görmesi anlamsız olurdu.
-  const contentUnread = useInboxStore((state) => state.unreadCount);
-  // 🔔 CEVAPSIZ TAKİP İSTEKLERİ DE SAYILIYOR (M338). Kullanıcı canlıda "isteği
-  // attım ama kabul edilecek yer yok" dedi: kabul yeri Bildirimler ekranında
-  // vardı ama rozet istekleri saymadığı için uygulama içinde HİÇBİR işaret
-  // yoktu. ⚠️ Bu sayı ekranı açınca sıfırlanmaz — istek cevaplanana kadar durur.
-  const unreadCount = socialUnread + contentUnread + incomingRequestCount;
+  const requestCount = useFollowStore((state) => state.incomingRequestCount);
+  const fetchFollowGraph = useFollowStore((state) => state.fetchFollowGraph);
   const { accessToken, isGuest } = useAuth();
   const router = useRouter();
 
@@ -29,14 +19,14 @@ export const NotificationBadge = () => {
   // sessizce oturumdan atılma) tekrar açmamak için.
   useEffect(() => {
     if (!accessToken || isGuest) return;
-    refreshActivity();
-  }, [accessToken, isGuest, refreshActivity]);
+    void fetchFollowGraph();
+  }, [accessToken, isGuest, fetchFollowGraph]);
 
   const handlePress = () => {
     router.push('/notifications');
   };
 
-  const displayCount = unreadCount > 99 ? '99+' : unreadCount;
+  const displayCount = requestCount > 99 ? '99+' : requestCount;
 
   return (
     <TouchableOpacity 
@@ -46,7 +36,7 @@ export const NotificationBadge = () => {
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
     >
       <Bell size={20} color={nativeColor('body', "#cbd5e1")} />
-      {unreadCount > 0 && (
+      {requestCount > 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{displayCount}</Text>
         </View>

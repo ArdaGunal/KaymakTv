@@ -1,14 +1,8 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchKaymakGraph, type KaymakGraf } from '../services/api/kaymakSocial';
-// `import type`: yalnızca tip gerekiyor. Düz `import` olduğunda bu satır
-// GERÇEK bir çalışma-zamanı bağımlılığı yaratıyordu ve `useFollowState`
-// AuthContext + notificationStore'u da içeri çektiği için ortaya
-// followStore ↔ useFollowState döngüsü çıkıyordu. Akış artık bu store'u
-// kullandığından (bkz. features/feed/services/feedApi.ts) döngü daha erken
-// bir yükleme yolunda tetiklenebilirdi — `import type` ile kenar tamamen
-// kalkıyor, derleme sonrası hiçbir import kalmıyor.
 import type { ConnectionState } from '../hooks/useFollowState';
+import { oturumKusagi } from '../services/auth/oturumDenetimi';
 import { CACHE_TTL } from '../utils/cacheTTL';
 import { logError } from '../utils/errorLog';
 
@@ -49,8 +43,9 @@ interface FollowState {
   fetchedAt: number;
   /** Son BAŞARISIZ denemenin zamanı; 0 = son deneme başarılı. */
   lastFailedAt: number;
+  incomingRequestCount: number;
+  setIncomingRequestCount: (count: number) => void;
   fetchFollowGraph: (force?: boolean) => Promise<void>;
-  /** Hazır bir graf yanıtını uygular (bildirim deposu AYRI istek atmasın diye). */
   applyGraf: (graf: KaymakGraf, baslangicNesli?: number) => void;
   /** Taze profil yanıtı TTL'li grafı düzeltir; yeni kullanıcı eylemini ezmez. */
   applyProfileConnection: (userId: string, state: ConnectionState, baslangicNesli: number) => Promise<void>;
@@ -140,11 +135,15 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
   isLoading: false,
   fetchedAt: 0,
   lastFailedAt: 0,
+  incomingRequestCount: 0,
+  setIncomingRequestCount: (count) => set({ incomingRequestCount: Math.max(0, count) }),
 
   fetchFollowGraph: async (force = false) => {
+    const session = oturumKusagi();
     // Hidrasyon bitmeden ağdan gelen sonuç birleştirilmeye BAŞLANAMAZ —
     // aksi halde az sonra tamamlanacak hidrasyon bu birleştirmeyi ezer.
     await ensureHydrated();
+    if (session !== oturumKusagi()) return;
 
     // ⛔ ESKİDEN BURADA BİR "KAYMAK OTURUMU → BOŞ DÖN" ERKEN ÇIKIŞI VARDI.
     // Gerekçesi doğruydu: Google-only kullanıcının Trakt takip listesi YOKTU,
@@ -163,20 +162,21 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
     // ESKİ DAVRANIŞ: `|| get().isLoading` koşuluyla, o an başka bir çağrı
     // uçuştaysa bu çağrı BEKLEMEDEN anında dönüyordu. `await
     // fetchFollowGraph()` yapıp hemen ardından `connectionStates`i okuyan
-    // çağıranlar (Akış, bildirim deposu) bu durumda HENÜZ DOLMAMIŞ bir
+    // çağıranlar bu durumda HENÜZ DOLMAMIŞ bir
     // listeyi okuyup "hiç kimseyi takip etmiyorum" sonucuna varıyordu —
     // soğuk açılışta iki tüketici aynı anda tetiklendiğinde akışın boş
     // görünmesinin sebebi buydu. ÇÖZÜM: uçuştaki promise paylaşılır.
     const existing = inFlightFetch;
     if (existing) return existing;
 
-    const run = (async () => {
-      set({ isLoading: true });
+    const run = Promise.resolve().then(async () => {
+      if (session !== oturumKusagi() || inFlightFetch !== run) return;
       try {
         const baslangicNesli = mutasyonNesli;
         const graf = await fetchKaymakGraph();
-        get().applyGraf(graf, baslangicNesli);
+        if (session === oturumKusagi() && inFlightFetch === run) get().applyGraf(graf, baslangicNesli);
       } catch (error) {
+        if (session !== oturumKusagi() || inFlightFetch !== run) return;
         console.warn('[followStore] Takip grafı okunamadı:', error);
         logError('followStore.fetchFollowGraph', error);
         // ⚠️ `connectionStates`'e DOKUNULMUYOR — mevcut (diskten gelen) liste
@@ -184,13 +184,16 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
         // sebebi bu. Kaydedilen tek şey başarısızlık damgası: backoff ve
         // "bayat" rozeti bunu okuyor.
         set({ lastFailedAt: Date.now() });
-      } finally {
-        set({ isLoading: false });
-        inFlightFetch = null;
       }
-    })();
+    }).finally(() => {
+      if (inFlightFetch === run) {
+        inFlightFetch = null;
+        set({ isLoading: false });
+      }
+    });
 
     inFlightFetch = run;
+    set({ isLoading: true });
     return run;
   },
 
@@ -228,7 +231,10 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
       const now = Date.now();
       persistState(newState, now);
       // `lastFailedAt: 0` → başarı backoff'u temizler.
-      return { connectionStates: newState, isFetched: true, fetchedAt: now, lastFailedAt: 0 };
+      return {
+        connectionStates: newState, isFetched: true, fetchedAt: now, lastFailedAt: 0,
+        incomingRequestCount: graf.pendingInCount ?? 0,
+      };
     });
   },
 
@@ -268,6 +274,7 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
       isLoading: false,
       fetchedAt: 0,
       lastFailedAt: 0,
+      incomingRequestCount: 0,
     });
     // 🔴 DİSK KOPYASI DA SİLİNMELİ (F6'da fark edildi). Eskiden yalnızca RAM
     // temizleniyordu; AsyncStorage'daki liste duruyordu. Uygulama yeniden

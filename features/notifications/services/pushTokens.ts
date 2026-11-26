@@ -7,35 +7,10 @@ import * as Notifications from 'expo-notifications';
 // `expo-secure-store` kullanmak web'de patlardı (`utils/secureStorage.ts`).
 import * as SecureStore from '../../../utils/secureStorage';
 import axios from 'axios';
+import type { PushMetadata } from './pushMetadata';
 import { pushBaglariniOku, pushBaglariniYaz, pushKurulumunuOku, type PushBag } from './pushBagDeposu';
 
 import { logError, logWarning } from '../../../utils/errorLog';
-
-/**
- * F3 — push token kayıt/silme (docs/design/notifications.md F3).
- *
- * ==========================================================================
- * 🔴 BU KLASÖR F3'E KADAR BİLEREK AÇILMADI — ve bu dosya BAĞLI DOĞUYOR
- * ==========================================================================
- * `features/notifications/services/` bir kez açılmıştı: beş dosya
- * (`types.ts`, `hooks/useNotifications.ts`, `services/{expoPush,webPush,
- * notificationApi}.ts`) `return null` / `console.log` döndüren, hiçbir
- * yerden import edilmeyen TODO stub'ları olarak yazıldı ve **silindi**
- * (HISTORY Madde 165). `AI_RULES` §2.5: *"ileride lazım olur diye
- * bağlanmamış state/fonksiyon ekleme."*
- *
- * Bu dosya aynı turda `useNotificationSetup` ve `AuthContext`'e bağlanıyor.
- *
- * ==========================================================================
- * 🔴 TOKEN DOĞRUDAN SUPABASE'E YAZILMAZ
- * ==========================================================================
- * `push_tokens` tablosunda RLS açık ve HİÇBİR politika yok
- * (`supabase/schema/035_push_tokens.sql`) — anon anahtarla erişilemez.
- * Sebebi ciddi: Expo'nun gönderim ucu geçerli bir token için kimlik
- * doğrulaması İSTEMEZ, yani token sızarsa onu ele geçiren herkes o cihaza
- * bildirim gönderebilir. Kimlik Worker'da doğrulanır, yazımı `service_role`
- * yapar. (Aynı desen: `feedApi.ts` → Worker → Supabase.)
- */
 
 const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 
@@ -151,29 +126,12 @@ function currentPlatform(): PushPlatform | null {
   return null;
 }
 
-/**
- * Cihazın Expo push token'ını alır.
- *
- * 🔴 `Device.isDevice` KONTROLÜ ZORUNLU: emülatörde `getExpoPushTokenAsync`
- * hata fırlatır. Kontrol olmasaydı her emülatör açılışında bir hata
- * loglanırdı ve gerçek sorunlar o gürültüde kaybolurdu.
- *
- * @returns token ya da `null` (asla throw etmez)
- */
-export async function getExpoPushToken(): Promise<string | null> {
+async function getExpoPushToken(): Promise<string | null> {
   try {
     if (!Device.isDevice) return null;
-
-    const izin = await Notifications.getPermissionsAsync();
-    // İzin yoksa token istemek anlamsız — ve bazı sürümlerde hata verir.
-    // İzin akışı `useNotificationSetup`'ın işi; burada yalnızca kontrol.
-    if (izin.status !== 'granted') return null;
-
-    // ⚠️ `projectId` OLMADAN çağırmak EAS build'lerinde çalışır ama bazı
-    // ortamlarda "No projectId found" ile patlar. `app.json`'daki
-    // `extra.eas.projectId` zaten var (notifications.md F0 satırı).
-    const sonuc = await Notifications.getExpoPushTokenAsync();
-    const token = sonuc?.data;
+    const permission = await Notifications.getPermissionsAsync();
+    if (permission.status !== 'granted') return null;
+    const token = (await Notifications.getExpoPushTokenAsync())?.data;
     return typeof token === 'string' && token ? token : null;
   } catch (error) {
     logError('pushTokens.getExpoPushToken', error);
@@ -181,7 +139,6 @@ export async function getExpoPushToken(): Promise<string | null> {
   }
 }
 
-/** Worker çağrısı için kimlik. Yoksa `null` → çağrı hiç yapılmaz. */
 async function getAuthToken(): Promise<string | null> {
   try {
     return await SecureStore.getItemAsync('traktAccessToken');
@@ -191,33 +148,12 @@ async function getAuthToken(): Promise<string | null> {
   }
 }
 
-/**
- * Cihazı kullanıcıya bağlar. Uygulama her açılışta çağırır.
- *
- * 🔴 HER AÇILIŞTA ÇAĞRILMASI BİLİNÇLİ: Worker `last_seen_at`'i tazeliyor ve
- * 90 günlük ölü token süpürmesi buna bakıyor (035_push_tokens.sql). Yalnızca
- * "ilk kurulumda bir kez" çağırsaydık, uygulamayı düzenli kullanan ama 3
- * aydır kimseden bildirim almamış bir kullanıcının token'ı silinirdi.
- *
- * 🔴 ASLA THROW ETMEZ. Açılış akışından çağrılıyor; buradan sızacak bir hata
- * bildirim kurulumunun tamamını düşürürdü.
- */
-// ==========================================================================
-// 🔴 M466 · KAYIT TEKRARLANAMAZ — Discord `pushTokens.register` 429 (2026-10-09)
-// ==========================================================================
-// Çağıran (`useNotificationSetup`) bunu planlama efektinin İÇİNDEN, imza
-// karşılaştırmasından ÖNCE çağırıyor; efekt izlenenler/takvim/ilerleme her
-// değiştiğinde yeniden koşuyor. Bir senkron/içe aktarma sırasında dakikada
-// onlarca kayıt gidiyor, Worker'ın dakikada 20 sınırı 429 dönüyordu.
-// Çözüm ÇAĞIRANDA değil BURADA: kim ne sıklıkla çağırırsa çağırsın aynı
-// hesap + aynı token için süreç başına en çok bir istek (12 sa'te bir tazele).
-// Soğuk açılışta bellek sıfırlandığı için «her açılışta last_seen_at» kuralı
-// (yukarı) aynen korunur. 429'da 10 dk denenmez ve Discord'a hata gitmez.
+// M466: 12 saat tazeleme ve 429 sonrasında 10 dakika bekleme.
 const TAZELEME_ARALIGI_MS = 12 * 60 * 60 * 1000;
 const SINIR_BEKLEMESI_MS = 10 * 60 * 1000;
 let sonKayit: { anahtar: string; zaman: number } | null = null;
 let beklemeBitis = 0;
-let ucan: { auth: string; sonuc: Promise<boolean> } | null = null;
+let ucan: { auth: string; imza: string; sonuc: Promise<boolean> } | null = null;
 let cikisSayisi = 0;
 let kayitDonemi = 0;
 let sonDeneme: { anahtar: string; bag: PushBag } | null = null;
@@ -229,17 +165,25 @@ export function pushKaydiniAskidaTut(): () => void {
   return () => { cikisSayisi--; };
 }
 
-export function registerPushToken(accessToken: string): Promise<boolean> {
-  if (cikisSayisi) return Promise.resolve(false);
-  if (ucan?.auth === accessToken) return ucan.sonuc;
-  const sonuc = registerTekil(accessToken, kayitDonemi).finally(() => {
+export function registerPushToken(
+  accessToken: string, metadata: PushMetadata, isCurrent = () => true,
+): Promise<boolean> {
+  if (cikisSayisi || !isCurrent()) return Promise.resolve(false);
+  const imza = JSON.stringify(metadata);
+  if (ucan?.auth === accessToken) {
+    const mevcut = ucan;
+    const donem = kayitDonemi;
+    if (mevcut.imza === imza) return mevcut.sonuc;
+    return mevcut.sonuc.then(() => donem === kayitDonemi && registerPushToken(accessToken, metadata, isCurrent));
+  }
+  const sonuc = registerTekil(accessToken, metadata, imza, kayitDonemi).finally(() => {
     if (ucan?.sonuc === sonuc) ucan = null;
   });
-  ucan = { auth: accessToken, sonuc };
+  ucan = { auth: accessToken, imza, sonuc };
   return sonuc;
 }
 
-async function registerTekil(auth: string, donem: number): Promise<boolean> {
+async function registerTekil(auth: string, metadata: PushMetadata, imza: string, donem: number): Promise<boolean> {
   const oturumAcik = () => donem === kayitDonemi && !cikisSayisi;
   let istek: PushBag | undefined;
   try {
@@ -250,7 +194,8 @@ async function registerTekil(auth: string, donem: number): Promise<boolean> {
     if (!token || (await getAuthToken()) !== auth || !oturumAcik()) return false;
 
     const anahtar = JSON.stringify([platform, token, auth]);
-    if (sonKayit?.anahtar === anahtar && Date.now() - sonKayit.zaman < TAZELEME_ARALIGI_MS) return true;
+    const kayitAnahtari = JSON.stringify([anahtar, imza]);
+    if (sonKayit?.anahtar === kayitAnahtari && Date.now() - sonKayit.zaman < TAZELEME_ARALIGI_MS) return true;
 
     istek = await cihazIslemi(async () => {
       if (!oturumAcik()) return;
@@ -272,7 +217,7 @@ async function registerTekil(auth: string, donem: number): Promise<boolean> {
     yoldakiKayitlar.add(bagAnahtari(bag));
     const res = await axios.post(
       `${KAYMAK_WORKER_URL}/notifications/register`,
-      { traktAccessToken: auth, platform, ...bag },
+      { traktAccessToken: auth, platform, ...bag, ...metadata },
       { ...pushIstekSecenekleri, timeout: 12000 },
     );
     if (res.data?.success !== true) return false;
@@ -285,7 +230,7 @@ async function registerTekil(auth: string, donem: number): Promise<boolean> {
       baglar.aktif = baglar.aktif.slice(sira);
       await pushBaglariniYaz(baglar);
       if (sonDeneme?.bag.kurulum_id === bag.kurulum_id) sonDeneme = null;
-      if (oturumAcik()) sonKayit = { anahtar, zaman: Date.now() };
+      if (oturumAcik()) sonKayit = { anahtar: kayitAnahtari, zaman: Date.now() };
     });
     return true;
   } catch (error: any) {
@@ -325,5 +270,11 @@ export async function unregisterPushToken(): Promise<boolean> {
   } catch {
     logError('pushTokens.unregister', new Error('Cihaz bağı çıkış kuyruğuna yazılamadı'));
     return false;
+  } finally {
+    try {
+      await Notifications.dismissAllNotificationsAsync();
+    } catch (error) {
+      logError('pushTokens.dismiss', error);
+    }
   }
 }

@@ -60,11 +60,12 @@ const varMi = (o, k) => k.split('.').reduce((x, p) => (x && typeof x === 'object
 const tablo = [
   ['feed', 'features/feed/components/FeedFilterChips.tsx', /:\s*'(filter\w+)'/g],
   ['feed', 'features/feed/components/ReportContentModal.tsx', /labelKey: 'feed:(\w+)'/g],
-  ['notifications', 'features/notifications/components/NotificationTimeline.tsx', /:\s*'(timeline\.\w+)'/g],
+  ['notifications', 'features/notifications/channels.ts', /'((?:episodes|premieres|movies|social))'/g],
 ];
 for (const [ns, dosya, desen] of tablo) {
-  const anahtarlar = [...oku(dosya).matchAll(desen)].map((m) => m[1]);
-  const eksikler = anahtarlar.filter((k) => !['tr', 'en'].every((d) => varMi(sozluk(d, ns), k)));
+  const anahtarlar = [...new Set([...oku(dosya).matchAll(desen)].map((m) => m[1]))];
+  const gerekli = ns === 'notifications' ? anahtarlar.flatMap((id) => ['channels.' + id + '.name', 'channels.' + id + '.description']) : anahtarlar;
+  const eksikler = gerekli.filter((k) => !['tr', 'en'].every((d) => varMi(sozluk(d, ns), k)));
   T.ok(`${dosya}: tablo anahtarlari TR+EN (${anahtarlar.length} anahtar, eksik: ${eksikler.join(',') || 'yok'})`, anahtarlar.length > 0 && eksikler.length === 0);
 }
 T.bitir();

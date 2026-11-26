@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { followKaymakUser, unfollowKaymakUser } from '../services/api/kaymakSocial';
 import { useFollowStore } from '../store/followStore';
-import { useNotificationStore } from '../store/notificationStore';
 import { recordMutationResult } from '../utils/metrics';
 import { confirmAsync, notify } from '../utils/confirmDialog';
 
@@ -44,7 +43,6 @@ const showFollowErrorAlert = (t: (key: string, fallback: string) => string) => {
  */
 export function useFollowState(
   targetUserId: string | null,
-  targetUsername: string | null = null,
   skipFetch: boolean = false,
   initialConnectionState: ConnectionState = 'none'
 ) {
@@ -159,15 +157,6 @@ export function useFollowState(
       // "takip ediyorsun" göstermek, arayüzün yalan söylemesi olurdu.
       const durum = await followKaymakUser(targetUserId);
       setOptimisticState(targetUserId, durum === 'istek' ? 'pending' : 'following');
-      // Onay bekleyen bir istek gönderdiysek hatırla — daha sonra karşı taraf
-      // onaylayınca `notificationStore.refreshActivity()` bunu tespit edip
-      // "takip isteğiniz onaylandı" bildirimi üretebilsin diye (bkz. store/notificationStore.ts).
-      // ⚠️ `targetUsername` de saklanıyor: onay anında profili AĞDAN çekme
-      // adımını kaldırıyor (o adım Trakt'a gidiyordu ve Google-only
-      // kullanıcıda çalışmazdı).
-      if (durum === 'istek' && targetUsername) {
-        useNotificationStore.getState().addPendingSentRequest(targetUserId, targetUsername);
-      }
       recordMutationResult('followUser', true);
     } catch (err: any) {
       // ⛔ 409 ÖZEL DALI KALDIRILDI: Trakt "zaten istek gönderilmiş" için 409
@@ -185,7 +174,7 @@ export function useFollowState(
     } finally {
       setIsFollowPending(false);
     }
-  }, [targetUserId, targetUsername, connectionState, isFollowPending, accessToken, isGuest, t, setOptimisticState]);
+  }, [targetUserId, connectionState, isFollowPending, accessToken, isGuest, t, setOptimisticState]);
 
   return { connectionState, isLoadingConnection, isFollowPending, toggleFollow };
 }

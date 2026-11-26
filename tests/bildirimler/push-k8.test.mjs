@@ -10,12 +10,14 @@ const kurulumKey = 'kaymakPushKurulumV2';
 const baglarKey = 'kaymakPushBaglarV2';
 const token = 'ExponentPushToken[ornek]';
 const id = '1800ce27-614a-43ad-9748-6f73d38c78e7';
+const metadata = { tz: 'UTC', dil: 'tr' };
 const basariliKayit = { data: { success: true, bag_nesli: '9007199254740993' } };
 
 function cihazKur() {
   const disk = new Map();
   const istekler = [];
   let uuidSayisi = 0;
+  let dismissCount = 0;
   let simdi = 1_000_000;
   let cevapla = async () => basariliKayit;
   const load = () => tsLoader(root, {
@@ -26,6 +28,7 @@ function cihazKur() {
     } },
     'expo-device': { isDevice: true },
     'expo-notifications': {
+      dismissAllNotificationsAsync: async () => { dismissCount++; },
       getPermissionsAsync: async () => ({ status: 'granted' }),
       getExpoPushTokenAsync: async () => ({ data: token }),
     },
@@ -50,6 +53,7 @@ function cihazKur() {
     disk, istekler, load,
     baglar: () => JSON.parse(disk.get(baglarKey)),
     uuidSayisi: () => uuidSayisi,
+    dismissCount: () => dismissCount,
     yanit: (fn) => { cevapla = fn; },
     ilerle: (ms) => { simdi += ms; },
   };
@@ -71,7 +75,7 @@ T.H('Kurulum ve yaniti kaybolan kayit');
     assert.deepEqual(C.baglar().aktif, [{ token, kurulum_id: govde.kurulum_id }]);
     throw new Error('Worker kaydetti, yanit kayboldu');
   });
-  assert.equal(await app.registerPushToken('hesap-A'), false);
+  assert.equal(await app.registerPushToken('hesap-A', metadata), false);
   const eski = C.baglar().aktif[0];
   app.pushAgiDegisti(false);
   assert.equal(await app.unregisterPushToken(), true);
@@ -120,18 +124,18 @@ T.H('Cikis, geciken kayit ve hesap degisimi');
     basladi.resolve();
     return gecikmisKayit.promise;
   });
-  const kayit = app.registerPushToken('hesap-A');
+  const kayit = app.registerPushToken('hesap-A', metadata);
   await basladi.promise;
   const devamEt = app.pushKaydiniAskidaTut();
   assert.equal(await app.unregisterPushToken(), true);
-  assert.equal(await app.registerPushToken('hesap-A'), false);
+  assert.equal(await app.registerPushToken('hesap-A', metadata), false);
   const eski = C.baglar().bekleyen[0];
   await app.bekleyenPushBirakmalariniGonder();
   assert.equal(C.istekler.length, 1);
   devamEt();
 
   C.disk.set(authKey, 'hesap-B');
-  assert.equal(await app.registerPushToken('hesap-B'), true);
+  assert.equal(await app.registerPushToken('hesap-B', metadata), true);
   const yeni = C.baglar().aktif[0];
   assert.notEqual(yeni.kurulum_id, eski.kurulum_id);
   gecikmisKayit.resolve(basariliKayit);
@@ -157,7 +161,7 @@ T.H('SecureStore gecisi ve bozuk kayit');
   C.disk.set(baglarKey, '{bozuk');
   C.disk.set(authKey, 'hesap-A');
   C.yanit(async () => basariliKayit);
-  assert.equal(await C.load().registerPushToken('hesap-A'), true);
+  assert.equal(await C.load().registerPushToken('hesap-A', metadata), true);
   assert.equal(C.disk.get(kurulumKey), id);
   assert.equal(C.baglar().aktif.length, 1);
   T.ok('Bozuk kuyruk yeni kaydi kilitlemez ve kurulum UUIDsi kalir', true);
@@ -165,18 +169,10 @@ T.H('SecureStore gecisi ve bozuk kayit');
 
 T.H('Cikista tepsi temizligi');
 {
-  const adimlar = [];
-  const load = tsLoader(root, {
-    'react-native': { Platform: { OS: 'android' } },
-    'expo-notifications': { dismissAllNotificationsAsync: async () => { adimlar.push('tepsi'); } },
-    './scheduling/scheduler': { cancelAllOwnedNotifications: async () => { adimlar.push('takvim'); } },
-    './inbox/useInboxStore': { resetInboxState: () => { adimlar.push('kutu'); } },
-    './store/usePushPrefsStore': { resetPushPrefsState() {} },
-    '../../store/notificationStore': { resetNotificationStoreState() {} },
-  });
-  await load('features/notifications/reset.ts').resetNotificationState();
-  assert.deepEqual(adimlar, ['takvim', 'tepsi', 'kutu']);
-  T.ok('Cikis zamanlanmis bildirimleri iptal eder ve tepsiyi bosaltir', true);
+  const cihaz = cihazKur();
+  assert.equal(await cihaz.load().unregisterPushToken(), true);
+  assert.equal(cihaz.dismissCount(), 1);
+  T.ok('K8 cikisi tepsiyi bosaltir', true);
 }
 
 T.bitir();

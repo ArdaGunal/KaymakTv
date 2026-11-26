@@ -25,7 +25,6 @@ const yuzeyler = {
   'takip agi': 'features/publicProfile/components/NetworkUserCard.tsx',
   'kullanici aramasi': 'features/feed/components/UserSearchResults.tsx',
   'takip istegi': 'app/(protected)/notifications.tsx',
-  'bildirim satiri': 'features/notifications/components/TimelineRow.tsx',
 };
 for (const [ad, dosya] of Object.entries(yuzeyler)) {
   const k = oku(dosya);

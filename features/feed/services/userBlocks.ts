@@ -36,7 +36,7 @@ const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 //
 // F8'de Google girişi `setMySupabaseUserId()` ile bu değeri doğrudan yazacak
 // ve üçüncü adıma hiç düşmeyecek.
-const MY_USER_ID_STORAGE_KEY = 'myIdentity.supabaseUserId';
+export const MY_USER_ID_STORAGE_KEY = 'myIdentity.supabaseUserId';
 
 let myUserIdCache: { id: string | null; fetchedAt: number } | null = null;
 // HIZ-02 (M574): yeni girişte akış, kuyruklar ve Realtime aynı kimliği aynı anda çözüyor. Yoldaki çözüm paylaşılır.
@@ -72,7 +72,7 @@ export function invalidateMySupabaseUserId(): void {
  * onarılmaz. Bu yüzden kontrol İKİ yönlü: yazarken de, okurken de.
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isValidUserId = (id: unknown): id is string => typeof id === 'string' && UUID_RE.test(id);
+export const isValidUserId = (id: unknown): id is string => typeof id === 'string' && UUID_RE.test(id);
 
 /** Kimlik çözüldüğünde (giriş akışı) çağrılır — F8'in Google dalı bunu kullanacak. */
 export async function setMySupabaseUserId(id: string): Promise<void> {

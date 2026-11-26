@@ -14,6 +14,7 @@ import ErrorFallback from '../components/ErrorFallback';
 import { recordPerfMark } from '../utils/perfLog';
 import { logError } from '../utils/errorLog';
 import { useWatchedOutbox } from '../hooks/useWatchedOutbox';
+import { usePushRegistration } from '../features/notifications/hooks/usePushRegistration';
 import { useHiddenOutbox } from '../hooks/useHiddenOutbox';
 import WatchedOutboxBanner from '../components/WatchedOutboxBanner';
 import ConfirmHost from '../components/ConfirmHost';
@@ -41,7 +42,8 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
 const appLoadStartedAt = Date.now();
 
 function RootLayoutNav() {
-  const { isLoading } = useAuth();
+  const { isLoading, isGuest, accessToken } = useAuth();
+  usePushRegistration(isGuest ? null : accessToken, isLoading);
   // show/episode/movie root rotalarına soğuk deep link de kuyruğu başlatır.
   useWatchedOutbox();
   useHiddenOutbox();

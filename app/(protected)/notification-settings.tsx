@@ -17,9 +17,9 @@ import { SettingsHeader } from '../../components/settings/SettingsHeader';
 import { SettingsSection, SettingsSectionDivider } from '../../components/settings/SettingsSection';
 import SettingsSwitchRow from '../../components/settings/SettingsSwitchRow';
 import SettingsRow from '../../components/settings/SettingsRow';
-import { Bell, Tv, Clock, AlertTriangle, Info, Smartphone, Sparkles, Film, PlayCircle, BarChart2, MessageCircle} from '../../components/icons';
+import { Bell, Tv, AlertTriangle, Info, Smartphone, Sparkles, Film, PlayCircle, BarChart2, MessageCircle} from '../../components/icons';
 import { useNotificationPrefs } from '../../features/notifications/hooks/useNotificationPrefs';
-import type { NotificationCategoryId } from '../../features/notifications/types';
+import type { NotificationCategoryId } from '../../features/notifications/store/usePushPrefsStore';
 
 const DESKTOP_BREAKPOINT = 768;
 
@@ -45,13 +45,6 @@ const CATEGORY_ICONS: Record<NotificationCategoryId, React.ReactNode> = {
   monthlyStats: <BarChart2 size={18} color={nativeColor('steel', "#3b82f6")} />,
 };
 
-/**
- * Seçilebilir bildirim saatleri. Serbest saat girişi yerine kısa bir liste:
- * spoiler korumasının anlamlı olduğu aralık zaten akşam saatleri, ve
- * 24 seçenekli bir çark bu ekranı gereksiz ağırlaştırırdı.
- */
-const HOUR_OPTIONS = [9, 12, 18, 20, 21, 22];
-
 export default function NotificationSettingsScreen() {
   const { t } = useTranslation('notifications');
   const navigateBack = useAppBack();
@@ -65,7 +58,6 @@ export default function NotificationSettingsScreen() {
     categories,
     toggleMaster,
     toggleCategory,
-    setPreferredHour,
     openSystemNotificationSettings,
   } = useNotificationPrefs();
 
@@ -134,53 +126,25 @@ export default function NotificationSettingsScreen() {
         </SettingsSection>
 
         <SettingsSection title={t('sections.content')}>
-          {categories.map((category, index) => (
-            <React.Fragment key={category.id}>
+          {categories.map((id, index) => (
+            <React.Fragment key={id}>
               {index > 0 && <SettingsSectionDivider />}
               <SettingsSwitchRow
-                icon={CATEGORY_ICONS[category.id]}
+                icon={CATEGORY_ICONS[id]}
                 tintColor={nativeColor('steel', "#3b82f6")}
-                label={t(`${category.i18nKey}.title`)}
-                hint={t(`${category.i18nKey}.description`)}
-                value={prefs.categories[category.id]}
+                label={t(`categories.${id}.title`)}
+                hint={t(`categories.${id}.description`)}
+                value={prefs.categories[id]}
                 // Ana anahtar kapalıyken alt anahtarlar etkisizdir; bunu
                 // görsel olarak da söylemek, "açtım ama gelmiyor" şikayetini
                 // baştan engeller.
                 disabled={!prefs.masterEnabled}
-                onValueChange={(next) => void toggleCategory(category.id, next)}
+                onValueChange={(next) => void toggleCategory(id, next)}
               />
             </React.Fragment>
           ))}
         </SettingsSection>
 
-        <SettingsSection title={t('sections.timing')}>
-          <SettingsRow icon={<Clock size={18} color={nativeColor('steel', "#3b82f6")} />} tintColor={nativeColor('steel', "#3b82f6")} label={t('hour.label')} />
-          <View style={styles.hintBlock}>
-            <Text style={styles.hintText}>{t('hour.hint')}</Text>
-            <View style={styles.chipRow}>
-              {HOUR_OPTIONS.map((hour) => {
-                const isSelected = prefs.preferredHour === hour;
-                return (
-                  <TouchableOpacity
-                    key={hour}
-                    style={[
-                      styles.chip,
-                      isSelected && styles.chipSelected,
-                      !prefs.masterEnabled && styles.chipDisabled,
-                    ]}
-                    disabled={!prefs.masterEnabled}
-                    onPress={() => setPreferredHour(hour)}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                      {String(hour).padStart(2, '0')}:00
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        </SettingsSection>
       </ScrollView>
     </SafeAreaView>
   );
@@ -230,33 +194,5 @@ const styles = StyleSheet.create({
     color: nativeColor('steel', '#60a5fa'),
     fontSize: 13,
     fontWeight: '700',
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.03)',
-  },
-  chipSelected: {
-    borderColor: nativeColor('primary', '#3b82f6'),
-    backgroundColor: nativeTint('primary', 0.18, 'rgba(59,130,246,0.18)'),
-  },
-  chipDisabled: {
-    opacity: 0.4,
-  },
-  chipText: {
-    color: nativeColor('muted', '#94a3b8'),
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  chipTextSelected: {
-    color: nativeColor('text', '#ffffff'),
   },
 });

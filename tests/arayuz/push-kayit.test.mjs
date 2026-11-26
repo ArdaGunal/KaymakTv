@@ -18,6 +18,7 @@ const mocks = {
   'expo-crypto': { randomUUID: () => '1800ce27-614a-43ad-9748-6f73d38c78e7' },
   'expo-device': { isDevice: true },
   'expo-notifications': {
+    dismissAllNotificationsAsync: async () => {},
     getPermissionsAsync: async () => ({ status: 'granted' }),
     getExpoPushTokenAsync: async () => ({ data: 'ExponentPushToken[cihaz]' }),
   },
@@ -42,7 +43,7 @@ function yeniSurec() {
   return load('features/notifications/services/pushTokens.ts');
 }
 let P = yeniSurec();
-const kaydet = () => P.registerPushToken(auth);
+const kaydet = () => P.registerPushToken(auth, { tz: 'UTC', dil: 'tr' });
 
 T.H('Firtina: planlama efekti 30 kez arka arkaya cagirir');
 for (let i = 0; i < 30; i++) await kaydet();

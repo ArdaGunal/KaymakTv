@@ -9,8 +9,9 @@ import {
   KaymakAramaHatasi,
 } from '../services/api/kaymakSocial';
 import { notify } from '../utils/confirmDialog';
-import { useNotificationStore } from '../store/notificationStore';
+import { useFollowStore } from '../store/followStore';
 import { logError } from '../utils/errorLog';
+import { oturumKusagi } from '../services/auth/oturumDenetimi';
 
 /**
  * Bana gelen takip istekleri — **BİZİM** graftan (Faz T · T3.3, M338).
@@ -38,13 +39,14 @@ export function useFollowRequests() {
       return;
     }
     let cancelled = false;
+    const session = oturumKusagi();
     (async () => {
       try {
         const data = await fetchIncomingRequests();
-        if (cancelled) return;
+        if (cancelled || session !== oturumKusagi()) return;
         setRequests(data);
         // Rozet, grafın sayımıyla bu listenin arasında kaymasın.
-        useNotificationStore.getState().setIncomingRequestCount(data.length);
+        useFollowStore.getState().setIncomingRequestCount(data.length);
       } catch (error) {
         // 🔴 SESSİZ KAYIP OLMASIN (AI_RULES §2): bölüm boşken gizlendiği için
         // okunamayan bir liste "bekleyen istek yok" ile AYNI görünüyor.
@@ -65,10 +67,12 @@ export function useFollowRequests() {
   // ÇAKIŞIR.
   const refetch = useCallback(async () => {
     if (!accessToken || isGuest) return;
+    const session = oturumKusagi();
     try {
       const data = await fetchIncomingRequests();
+      if (session !== oturumKusagi()) return;
       setRequests(data);
-      useNotificationStore.getState().setIncomingRequestCount(data.length);
+      useFollowStore.getState().setIncomingRequestCount(data.length);
     } catch (error) {
       logError('useFollowRequests.refetch', error);
     }
@@ -77,17 +81,20 @@ export function useFollowRequests() {
   const resolve = useCallback(
     async (userId: string, action: (userId: string) => Promise<void>) => {
       const previous = requests;
+      const session = oturumKusagi();
       setRequests((prev) => prev.filter((r) => r.userId !== userId));
       try {
         await action(userId);
-        useNotificationStore.getState().setIncomingRequestCount(previous.length - 1);
+        if (session !== oturumKusagi()) return;
+        useFollowStore.getState().setIncomingRequestCount(previous.length - 1);
       } catch (error) {
+        if (session !== oturumKusagi()) return;
         // 🔑 `istek_yok` (409) HATA DEĞİL, SONUÇ: istek geri çekilmiş ya da
         // araya bir engelleme girmiş. Listeden düşmüş olması DOĞRU hâl —
         // geri alıp hata göstermek, kullanıcıya artık var olmayan bir isteği
         // yeniden sunmak olurdu.
         if (error instanceof KaymakAramaHatasi && error.tur === 'istek_yok') {
-          useNotificationStore.getState().setIncomingRequestCount(previous.length - 1);
+          useFollowStore.getState().setIncomingRequestCount(previous.length - 1);
           return;
         }
 

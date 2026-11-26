@@ -82,14 +82,6 @@ const { generateSlug, generateMediaSlug, parseMediaSlug } = tsLoader(root)('util
 T.ok('Turkce harfler cevrilir, silinmez', generateSlug('Issız Adam') === 'issiz-adam' && generateSlug('Çekiç ve Gül') === 'cekic-ve-gul' && generateSlug('KÖTÜ KAN: İlk Şafak') === 'kotu-kan-ilk-safak', generateSlug('Issız Adam'));
 T.ok('Adres yine numaradan cozulur', parseMediaSlug(generateMediaSlug(58, undefined, 'Avrupa Yakası')).traktId === 58 && generateMediaSlug(58, undefined, 'Avrupa Yakası') === '58-avrupa-yakasi');
 
-T.H('Bildirim');
-const { mapCalendarToUpcoming } = tsLoader(root)('features/notifications/scheduling/mapCalendar.ts');
-const takvim = [{ first_aired: '2026-11-05T20:00:00.000Z', episode: { season: 1, number: 1, ids: { trakt: 9 } }, show: { ...cekic, ids: { trakt: 1 } } }];
-T.ok('Cozucu verilirse ekrandaki ad', mapCalendarToUpcoming(takvim, new Set(), [], (o) => gorunenBaslik(o, 'tr'))[0]?.showTitle === 'Çekiç ve Gül');
-T.ok('Cozucu verilmezse ham ad (saf katman)', mapCalendarToUpcoming(takvim, new Set())[0]?.showTitle === 'The Hammer and the Rose');
-const planlar = oku('features/notifications/scheduling/buildPlans.ts');
-T.ok('Uc bildirim yolu da cozucuyu geciriyor', (planlar.match(/\badCoz\b/g) || []).length >= 4 && /gorunenBaslik\(oge, input\.language\)/.test(planlar));
-
 T.H('Ekranlarda ham ad kalmadi');
 const KLASORLER = ['app', 'components', 'screens', 'hooks', 'store/tracking', 'features/notifications', 'features/feed/components'];
 // Yalnız adres (slug) üretimi ve yapım kendisi: ekrana yazılmaz.

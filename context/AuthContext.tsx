@@ -10,13 +10,10 @@ import { clearMyTraktSlug } from '../services/api/myIdentity';
 import {
   bekleyenPushBirakmalariniGonder, pushAgiDegisti, pushKaydiniAskidaTut, unregisterPushToken,
 } from '../features/notifications/services/pushTokens';
+import { resetPushPrefsState } from '../features/notifications/store/usePushPrefsStore';
 import { aktarimiDurdur } from '../services/import/aktarimBaglanti';
 import { useFeedStore } from '../features/feed/store/feedStore';
 import { useBenimProfilimStore } from '../store/benimProfilimStore';
-// ⚠️ Barrel'dan (`features/notifications`) DEĞİL, doğrudan dosyadan:
-// barrel `NotificationBadge`'i de dışa açıyor ve o bu dosyayı import ediyor —
-// barrel üzerinden çağırmak import döngüsü kurardı (bkz. reset.ts başlığı).
-import { resetNotificationState } from '../features/notifications/reset';
 import { clearFeedPublishIdentity } from '../features/feed/services/feedPublish';
 import {
   invalidateFeedCache,
@@ -112,14 +109,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, [accessToken, isGuest]);
 
-  // traktClient.ts, Trakt oturumu kesin bittiğinde
-  // SecureStore'daki token'ları sessizce siler — ama bu React state'ini
-  // (accessToken) hiç güncellemez. Bu abonelik olmadan: SecureStore boş ama
-  // accessToken state'i hâlâ eski (dolu) değerde kalır, (protected)/_layout.tsx
-  // kullanıcıyı "giriş yapılmış" sanmaya devam eder, her API isteği yeniden
-  // 401 alır — kullanıcı hiçbir açıklama olmadan donmuş bir uygulamayla kalır.
+  // traktClient.ts kesin oturum bitişinde diskten token'ı siler.
   useEffect(() => {
     return onSessionExpired(() => {
+      oturumKusaginiIlerlet();
+      resetPushPrefsState();
       stopWatchedOutbox();
       stopHiddenOutbox();
       console.warn('[Auth] Oturum süresi doldu, kullanıcı çıkışa alınıyor.');
@@ -147,6 +141,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // M525 (c): sunucu bu token'ı BAŞKA bir hesaba çözüyor (Hesap Seç başka cihazda yapıldı) →
   // kimliğe bağlı önbellekler çıkıştakiyle aynı biçimde sıfırlanır; oturum KAPANMAZ.
   useEffect(() => onKimlikDegisti(() => {
+    oturumKusaginiIlerlet();
+    resetPushPrefsState();
     useFollowStore.getState().reset();
     useFeedStore.getState().reset();
     // M544: kendi profilim (disk + RAM) — önceki hesabın adı/sayıları sızmasın.
@@ -316,6 +312,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const removeKeys = async () => {
     oturumKusaginiIlerlet(); // M538: yoldaki eski-oturum istekleri artık hiçbir şey yazmaz (D8 yarışı)
+    resetPushPrefsState();
     const pushKaydiniDevamEttir = pushKaydiniAskidaTut();
     try {
       // ── §C33 / M430: otomatik aktarım motoru TOKEN'LARDAN ÖNCE durur ──
@@ -353,63 +350,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // Telefon son Google hesabını hatırlamasın; profil fotoğrafları dahil görsel önbellek gitsin.
       await googleOturumunuKapat();
       await gorselOnbelleginiSil();
-      // AsyncStorage.clear() yalnızca DİSKTEKİ kopyayı siler — followStore
-      // RAM'de bir Zustand singleton'ı olduğundan bir önceki oturumun
-      // connectionStates/isFetched'i JS süreci canlı kaldığı sürece (uygulama
-      // tamamen kapatılmadan çıkış-giriş yapılırsa) hafızada kalmaya devam
-      // eder. `isFetched: true` kalınca yeni oturumda fetchFollowingSlugs
-      // tekrar hiç çalışmaz ve önceki hesabın (varsa farklı bir Trakt hesabı)
-      // takip durumu yeni oturuma sızar. Çıkışta açıkça sıfırla.
+      // Diskten sonra oturuma bağlı bellek önbelleklerini sıfırla.
       useFollowStore.getState().reset();
-      // 2026-08-21 — kullanıcı canlı testte bulundu ("State Leakage"): Arda
-      // (Trakt'a bağlı) çıkış yapıp sekme kapatılmadan Deneme (Google-only)
-      // ile giriş yapınca Arda'nın izleme geçmişi/ilerlemesi/listeleri
-      // ekranda kalmaya devam ediyordu. Kök neden AYNI sınıf — `useLibraryStore`
-      // da RAM'de bir Zustand singleton'ı, `clearAll()` metodu ZATEN vardı ama
-      // hiçbir yerden çağrılmıyordu. `resetFetchState()` (services/library/
-      // fetchers.ts) AYRICA gerekli: `fetchFreshData`'nın TTL saati de modül
-      // seviyesinde — sıfırlanmazsa yeni hesabın ilk senkronu, önceki hesap az
-      // önce gerçekten senkronladığı için TTL'i geçerli sanıp TAMAMEN ATLANIRDI,
-      // yani `clearAll()` boşalttıktan SONRA bile yeni hesap için hiç dolmazdı.
       useLibraryStore.getState().clearAll();
       resetFetchState();
-      // Aynı gerekçe, modül seviyesindeki kimlik önbelleği için (bkz.
-      // services/api/myIdentity.ts): temizlenmezse önceki hesabın slug'ı yeni
-      // oturuma sızar ve Akış'ta yanlış kişinin aktiviteleri "benim" görünürdü.
       clearMyTraktSlug();
-      // Akış da RAM'de bir singleton — temizlenmezse yeni oturumda bir an
-      // için ÖNCEKİ hesabın akışı görünürdü.
       useFeedStore.getState().reset();
-      // M544: kendi profilim de RAM singleton'ı + disk kopyası — aynı sınıf.
       useBenimProfilimStore.getState().sifirla();
       clearFeedPublishIdentity();
-      // Bildirimler de aynı sınıfa girer — üstelik iki katmanlı: store'lar
-      // RAM'de singleton VE zamanlanmış bildirimler işletim sisteminde,
-      // yani `AsyncStorage.clear()`'ın hiç görmediği bir yerde. Temizlenmezse
-      // önceki hesabın dizileri için bildirim düşmeye devam eder
-      // (bkz. features/notifications/reset.ts).
-      await resetNotificationState();
       invalidateFeedCache();
-      // Görünür kullanıcı kümesi de sıfırlanmalı: aksi halde yeni oturumun
-      // ilk akış sorgusu ÖNCEKİ hesabın takip listesiyle filtrelenirdi.
       invalidateVisibleUserIds();
-      // features/feed/services/userBlocks.ts'teki İKİ modül seviyesi önbellek
-      // de aynı gerekçeyle temizlenmeli — bunlar KİMLİĞE bağlı:
-      //   • myUserIdCache   → benim Supabase users.id'im
-      //   • blockedIdsCache → benim engel kümem
-      // Temizlenmezse (uygulama kapatılmadan hesap değiştirilirse) TTL dolana
-      // kadar ÖNCEKİ hesabın kimliği yeni oturumda kullanılırdı: "bu kartı ben
-      // beğendim mi" (attachIsLikedByMe), hangi yorumda "sil" butonu çıkacağı
-      // (useFeedComments.myUserId) ve engel filtresi hep yanlış kişiye göre
-      // hesaplanırdı.
       invalidateMySupabaseUserId();
       invalidateBlockedUserIds();
-      // K2 denetiminde bulundu: `feedApi.ts`'teki İKİ Map önbelleği
-      // (profil aktiviteleri + yapım incelemeleri) buraya hiç bağlanmamıştı.
-      // İkisi de `isLikedByMe` taşıyor, yani KİMLİĞE BAĞLI — temizlenmezse
-      // hesap değiştirildiğinde 60sn'lik TTL boyunca önceki hesabın beğeni
-      // durumu yeni oturumda görünürdü (yukarıdaki üç önbellekle AYNI hata
-      // sınıfı, yalnızca daha sonra eklendikleri için gözden kaçmışlar).
       invalidateIdentityScopedFeedCaches();
       setAccessToken(null);
       setAuthProvider(null);

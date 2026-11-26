@@ -12,7 +12,7 @@
 //   3. Bayat satir hesap acilip kapaninca duvari yeniden kuruyordu
 //   4. Istemcide cozulmeyen yerel kayit kaliyordu
 //
-// Bu takim 4. kusurun (istemci) ve migration 059'un yerinde durdugunu tutar.
+// Bu takim sunucu durumu ve istemci takip istegi gorunumunu denetler.
 // Worker tarafi `kaymaktv-feedback-worker/test/social.spec.js`te.
 //
 // Cikti ASCII (tests/yardimci.js kurali).
@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yardimci from '../yardimci.js';
+import { tsLoader } from '../ts-test-loader.mjs';
 
 const { baslat } = yardimci;
 const T = baslat('ARAYUZ TAKIP ISTEGI (M424)', { kokOneki: 'arayuz-istek-' });
@@ -52,20 +53,57 @@ T.ok('Iki fonksiyonun yetkisi ROLLERIN ADIYLA geri aliniyor (M405 dersi)',
 T.ok('PostgREST sema onbellegi tazeleniyor', /NOTIFY pgrst, 'reload schema';/.test(m));
 
 // ─────────────────────────────────────────────────────────────────────────
-T.H('Istemci — yerel "gonderilmis istek" kaydi artik cozuluyor');
-const store = oku('store', 'notificationStore.ts');
-T.ok('Sunucudaki istekler (pendingOut) tek dogru kaynak',
-  /const sunucudakiIstekler = new Set\(graf\.pendingOut \?\? \[\]\);/.test(store));
-T.ok('Sunucuda YOKSA kayit dusuyor (ret/geri cekme)',
-  /\} else if \(sunucudakiIstekler\.has\(bekleyen\.userId\)\) \{\s*\n\s*stillPending\.push\(bekleyen\);/.test(store));
-T.ok('Onay dali korundu (requestApproved bildirimi)',
-  /type: 'requestApproved'/.test(store));
-
-// ─────────────────────────────────────────────────────────────────────────
 T.H('Istemci — dugme durumu sunucudan geliyor, tahmin YOK');
 const kanca = oku('hooks', 'useFollowState.ts');
 T.ok('Durum sunucunun yanitindan (takip/istek) okunuyor',
   /durum === 'istek' \? 'pending' : 'following'/.test(kanca));
 T.ok('Misafir kapisi var', /guestRestrictedMessage/.test(kanca));
+
+T.H('Rozet TTL ve kutu bos durumu');
+const graphCalls = [];
+const graph = { incomingRequestCount: 1, fetchFollowGraph: (...args) => graphCalls.push(args) };
+const react = {
+  createElement: (type, props, ...children) => ({ type, props, children }),
+  Fragment: 'Fragment',
+  useEffect: (fn) => fn(),
+  useState: (value) => [value, () => {}],
+  useCallback: (fn) => fn,
+};
+let requests = [];
+let isLoading = false;
+const load = tsLoader(KOK, {
+  react: { ...react, default: react },
+  'react-native': {
+    View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity',
+    ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',
+    StyleSheet: { create: (styles) => styles }, useWindowDimensions: () => ({ width: 400 }),
+  },
+  'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+  'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
+  'expo-router': { useRouter: () => ({ push() {} }) },
+  '../../../constants/mobilePalette': { nativeColor: () => '#000' },
+  '../../constants/mobilePalette': { nativeColor: () => '#000' },
+  '../../../components/icons': { Bell: 'Bell' },
+  '../../components/icons': {},
+  '../../../context/AuthContext': { useAuth: () => ({ accessToken: 'ornek', isGuest: false }) },
+  '../../../store/followStore': { useFollowStore: (selector) => selector(graph) },
+  '../../components/Avatar': { default: 'Avatar' },
+  '../../components/settings/SettingsHeader': { SettingsHeader: 'SettingsHeader' },
+  '../../hooks/useAppBack': { useAppBack: () => () => {} },
+  '../../hooks/useFollowRequests': { useFollowRequests: () => ({ requests, isLoading }) },
+  '../../features/notifications/components/EnableNotificationsBanner': { EnableNotificationsBanner: 'Banner' },
+});
+load('features/notifications/components/NotificationBadge.tsx').NotificationBadge();
+T.ok('Rozet grafi varsayilan TTL ve backoff ile cagirir', graphCalls.length === 1 && graphCalls[0].length === 0);
+
+const screen = load('app/(protected)/notifications.tsx').default;
+requests = [{ userId: 'ornek' }];
+const waiting = JSON.stringify(screen());
+T.ok('Bekleyen istek gorunur ve bos kutu gorunmez', waiting.includes('followRequests') && !waiting.includes('timeline.emptyTitle'));
+requests = [];
+isLoading = true;
+T.ok('Yuklenirken bos kutu gorunmez', !JSON.stringify(screen()).includes('timeline.emptyTitle'));
+isLoading = false;
+T.ok('Istek yoksa bos kutu gorunur', JSON.stringify(screen()).includes('timeline.emptyTitle'));
 
 T.bitir();

@@ -13,14 +13,6 @@
       "name": "Filmler",
       "description": "İzleme listendeki filmler vizyona girdiğinde"
     },
-    "reminders": {
-      "name": "Hatırlatmalar",
-      "description": "Yarım kalan dizilerin için sessiz hatırlatmalar"
-    },
-    "digest": {
-      "name": "Özetler",
-      "description": "Aylık izleme özetin"
-    },
     "social": {
       "name": "Sosyal",
       "description": "Yorum ve beğeni bildirimleri"
@@ -52,90 +44,9 @@
       "description": "Paylaşımına yorum ya da beğeni geldiğinde haber verir"
     }
   },
-  "copy": {
-    "fallback": {
-      "title": "Yeni bölüm",
-      "body": "{{showTitle}} bugün yayında"
-    },
-    "episodeToday": {
-      "popcorn": {
-        "title": "Mısırları patlat! 🍿",
-        "body": "{{showTitle}} S{{seasonNumber}}B{{episodeNumber}} bugün yayında"
-      },
-      "tonight": {
-        "title": "Bu akşamın programı belli 📺",
-        "body": "{{showTitle}} yeni bölümüyle bugün seni bekliyor"
-      },
-      "fresh": {
-        "title": "Taze bölüm servisi 🛎️",
-        "body": "{{showTitle}} S{{seasonNumber}}B{{episodeNumber}} fırından yeni çıktı"
-      },
-      "remote": {
-        "title": "Kumandayı hazırla 🎬",
-        "body": "{{showTitle}} bugün yeni bölümüyle dönüyor"
-      },
-      "plain": {
-        "title": "Bugün yayında",
-        "body": "{{showTitle}} S{{seasonNumber}}B{{episodeNumber}} bugün yayınlandı"
-      },
-      "newYear": {
-        "title": "Yılbaşı maratonu 🎄",
-        "body": "{{showTitle}} S{{seasonNumber}}B{{episodeNumber}} bugün yayında"
-      }
-    },
-    "seasonPremiere": {
-      "bigNews": {
-        "title": "Büyük gün geldi! 🎉",
-        "body": "{{showTitle}} {{seasonNumber}}. sezonuyla bugün başlıyor"
-      },
-      "longWait": {
-        "title": "Bekleyiş bitti ⏳",
-        "body": "{{showTitle}} yeni sezonuyla döndü — {{seasonNumber}}. sezon bugün"
-      },
-      "plainPremiere": {
-        "title": "Sezon prömiyeri",
-        "body": "{{showTitle}} {{seasonNumber}}. sezonu bugün yayında"
-      }
-    },
-    "movieRelease": {
-      "inTheaters": {
-        "title": "Perde açıldı 🎟️",
-        "body": "{{title}} bugün vizyona girdi"
-      },
-      "plainMovie": {
-        "title": "Film çıkışı",
-        "body": "{{title}} bugün vizyonda"
-      }
-    },
-    "continueWatching": {
-      "pickUp": {
-        "title": "Kaldığın yer duruyor",
-        "body": "{{showTitle}} S{{seasonNumber}}B{{episodeNumber}} seni bekliyor"
-      },
-      "story": {
-        "title": "Hikâye yarım kalmasın",
-        "body": "{{showTitle}} dizisine {{seasonNumber}}. sezonda ara vermiştin"
-      }
-    },
-    "monthlyStats": {
-      "hours": {
-        "title": "Bu ayın karnesi 📊",
-        "body": "Son {{periodDays}} günde {{hours}} saat izledin — {{episodes}} bölüm, {{movies}} film"
-      },
-      "melting": {
-        "title": "Listeni eritiyorsun 🔥",
-        "body": "{{hours}} saat ve {{episodes}} bölüm geride kaldı"
-      },
-      "plainStats": {
-        "title": "Aylık özetin hazır",
-        "body": "Son {{periodDays}} günde {{hours}} saat izledin"
-      }
-    }
-  },
   "sections": {
     "general": "Genel",
     "content": "İçerik",
-    "timing": "Zamanlama",
     "permission": "İzin Durumu"
   },
   "master": {
@@ -153,63 +64,14 @@
     "unsupportedHint": "Bildirimler yalnızca mobil uygulamada çalışır",
     "openSettings": "Cihaz ayarlarını aç"
   },
-  "hour": {
-    "label": "Bildirim saati",
-    "hint": "Spoiler koruması: bölüm sabah yayınlansa bile bildirim bu saatte gelir"
-  },
   "debug": {
     "title": "Bildirim Teşhisi",
     "permissionLabel": "İzin",
     "requestPermission": "İzin iste",
-    "permissionResult": "İzin durumu: {{status}}",
-    "sendTest": "{{seconds}} sn sonra test gönder",
-    "testTitle": "KaymakTV test bildirimi",
-    "testBody": "Bu bildirim {{seconds}} saniye önce zamanlandı. Görüyorsan zincir çalışıyor.",
-    "testScheduled": "Test kuruldu ({{seconds}} sn). Tıklama hedefi: {{target}}",
-    "noTarget": "yok (kurulu plan bulunamadı)",
-    "listPending": "Bekleyenleri listele",
-    "pendingCount": "Bekleyen bildirim: {{count}}",
-    "pendingEmpty": "Hiç bekleyen bildirim yok",
-    "sendSamples": "Her kategoriden örnek gönder",
-    "samplesScheduled": "{{count}} örnek kuruldu — ilki {{seconds}} sn sonra",
-    "poolStatus": "Havuz durumu"
+    "permissionResult": "İzin durumu: {{status}}"
   },
   "timeline": {
-    "today": "Bugün",
-    "yesterday": "Dün",
-    "week": "Bu hafta",
-    "older": "Daha eski",
-    "delete": "Sil",
-    "clearAll": "Tümünü temizle",
-    "clearConfirmTitle": "Tümünü temizle?",
-    "clearConfirmBody": "Bildirim listesi boşaltılacak. Bu işlem geri alınamaz.",
-    "clearConfirm": "Temizle",
-    "clearCancel": "Vazgeç",
-    "swipeHint": "Silmek için satırı sola kaydır",
-    "emptyTitle": "Bildirim kutun boş",
-    "emptyBody": "Takip ettiğin dizilerin yeni bölümleri ve sosyal etkileşimler burada görünür."
-  },
-  "summary": {
-    "episodeToday": {
-      "title": "Bugün {{count}} bölüm var 🍿",
-      "body": "Takip ettiğin dizilerden {{count}} yeni bölüm bugün yayında"
-    },
-    "seasonPremiere": {
-      "title": "Bugün {{count}} sezon başlıyor 🎉",
-      "body": "Takip ettiğin {{count}} dizi bugün yeni sezonuyla dönüyor"
-    },
-    "movieRelease": {
-      "title": "Bugün {{count}} film vizyonda 🎟️",
-      "body": "İzleme listendeki {{count}} film bugün vizyona girdi"
-    },
-    "monthlyStats": {
-      "title": "Aylık özet",
-      "body": "{{count}} özet hazır"
-    },
-    "continueWatching": {
-      "title": "Kaldığın yerden devam",
-      "body": "{{count}} dizi seni bekliyor"
-    }
+    "emptyTitle": "Bildirim kutun boş"
   },
   "banner": {
     "title": "Yeni bölümleri kaçırma",

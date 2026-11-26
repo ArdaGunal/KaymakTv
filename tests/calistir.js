@@ -68,20 +68,7 @@ const TAKIMLAR = [
   { ad: 'yedek-saklama', grup: 'yedek', dosya: 'yedek/saklama.test.js', aciklama: '029: gunluk 7 + haftalik 4 + aylik 4, 120 gun; yas addan, yabanci dosyaya dokunmaz' },
   { ad: 'yedek-lazyfetch', grup: 'yedek', dosya: 'yedek/lazyfetch-yedek.test.js', aciklama: '029: haftalik tar + sha256, tar -xf ile birebir, yarim dosya yedek sayilmaz, ayni disk reddi' },
   { ad: 'yedek-sinama', grup: 'yedek', dosya: 'yedek/sinama.test.js', aciklama: '029: geri yukleme sinamasi (butunluk, sayilar, coklu-aktif), sabah ek isleri, saglik ozeti' },
-  // 🔴 UCUNCU GRUP: bildirimler. Digerlerinden farkli olarak SUNUCU DEGIL,
-  // ISTEMCI kodunu test eder (`features/notifications/` saf katmani) ve bu
-  // yuzden `.mjs` + Node'un yerel TypeScript soymasini kullanir — ayrinti
-  // ve gerekcesi dosyanin kendi basliginda.
-  { ad: 'bildirim', grup: 'bildirimler', dosya: 'bildirimler/planlama.test.mjs', aciklama: 'B1: spoiler saati, secim kurallari, butce' },
-  { ad: 'metin', grup: 'bildirimler', dosya: 'bildirimler/metin-havuzu.test.mjs', aciklama: 'B2: mevsimsel pencere, ton tavani, i18n butunlugu' },
-  { ad: 'kutu', grup: 'bildirimler', dosya: 'bildirimler/kutu.test.mjs', aciklama: 'B3: defter suzme, dusen/bekleyen ayrimi, tekillestirme' },
-  { ad: 'yorgunluk', grup: 'bildirimler', dosya: 'bildirimler/yorgunluk.test.mjs', aciklama: 'B4: toplulastirma, gunluk tavan, oncelik' },
-  { ad: 'devam', grup: 'bildirimler', dosya: 'bildirimler/devam.test.mjs', aciklama: 'B5: durtme esigi, sogulma penceresi, aday secimi' },
-  { ad: 'istatistik', grup: 'bildirimler', dosya: 'bildirimler/istatistik.test.mjs', aciklama: 'B6: anlik goruntu farki, taban alma, yuvarlama' },
-  { ad: 'uzak', grup: 'bildirimler', dosya: 'bildirimler/uzak-havuz.test.mjs', aciklama: 'B7: satir dogrulama, gomulu metni ezememe, beyaz liste' },
-  { ad: 'akis', grup: 'bildirimler', dosya: 'bildirimler/zaman-akisi.test.mjs', aciklama: 'B8: birlesik akis, takvim gunu gruplama, kimlik carpismasi' },
-  { ad: 'uzakkutu', grup: 'bildirimler', dosya: 'bildirimler/uzak-kutu.test.mjs', aciklama: 'B9: uzak push kutuya girisi, deep link cozumu, tekillestirme' },
-  { ad: 'saklama', grup: 'bildirimler', dosya: 'bildirimler/saklama.test.mjs', aciklama: 'B10: yas budamasi, veri kaybetmeme, sinirsiz alan tamiri' },
+  { ad: 'bildirim-gocu', grup: 'bildirimler', dosya: 'bildirimler/istemci-gocu.test.mjs', aciklama: 'Yerel goc, yetenek kapisi ve kayit bilgileri' },
   { ad: 'push-k8', grup: 'bildirimler', dosya: 'bildirimler/push-k8.test.mjs', aciklama: 'K8: kurulum kimligi, cevrimdisi cikis ve bekleyen baglar' },
   // DORDUNCU GRUP: arayuz — istemci bilesenlerinin SAF karar katmani ve
   // kaynak denetimleri (bildirimler/ ile ayni `.mjs` + TS soyma yolu).

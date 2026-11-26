@@ -3,9 +3,8 @@ import { Stack, Redirect } from 'expo-router';
 import { View } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedSyncTrigger } from '../../features/feed/hooks/useFeedSyncTrigger';
-import { useNotificationSetup } from '../../features/notifications/hooks/useNotificationSetup';
+import { useExistingNotificationPrompt } from '../../features/notifications/hooks/useExistingNotificationPrompt';
 import { useNotificationTap } from '../../features/notifications/hooks/useNotificationTap';
-import { useRemoteInbox } from '../../features/notifications/hooks/useRemoteInbox';
 // 🔄 Otomatik Trakt aktarımı (§C33): eksikse sessizce tamamlar, tamamsa 6
 // saatte bir fark turu (§D15). Trakt hesabı değilse HİÇBİR ŞEY yapmaz.
 import { useOtomatikAktarim } from '../../hooks/useOtomatikAktarim';
@@ -19,14 +18,8 @@ export default function ProtectedLayout() {
   // HIZ-02 B3: önce görünen veri (kütüphane), sonra akış ve aktarım.
   const kutuphaneHazir = useKutuphaneHazir();
   useFeedSyncTrigger(accessToken, isGuest, kutuphaneHazir);
-  // Bildirim sistemi (docs/design/notifications.md). Misafir kontrolü
-  // hook'un İÇİNDE — Madde 268 gereği çağrı yerine kontrol eklenmiyor.
-  useNotificationSetup(accessToken, isGuest);
+  useExistingNotificationPrompt(isGuest ? null : accessToken);
   useNotificationTap();
-  // Uygulama ONDEYKEN gelen uzak bildirimleri kutuya alir. Arka plan/kapali
-  // hali acilistaki tepsi supurmesi ve tiklama yaniti kapsiyor
-  // (features/notifications/inbox/remoteInbox.ts basligi).
-  useRemoteInbox();
   useOtomatikAktarim(kutuphaneHazir);
   useAdOnayKapisi();
 

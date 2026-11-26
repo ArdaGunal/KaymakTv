@@ -21,7 +21,7 @@ import { shouldShowPromptBanner } from '../promptBanner';
  */
 export function EnableNotificationsBanner() {
   const { t } = useTranslation('notifications');
-  const { permission, prefs, toggleMaster, openSystemNotificationSettings } = useNotificationPrefs();
+  const { permission, prefs, isHydrated, toggleMaster, openSystemNotificationSettings } = useNotificationPrefs();
   const dismissPromptBanner = usePushPrefsStore((state) => state.dismissPromptBanner);
 
   const visible = shouldShowPromptBanner({
@@ -41,7 +41,7 @@ export function EnableNotificationsBanner() {
     void toggleMaster(true);
   }, [permission, openSystemNotificationSettings, toggleMaster]);
 
-  if (!visible) return null;
+  if (!isHydrated || !visible) return null;
 
   return (
     <View style={styles.banner}>

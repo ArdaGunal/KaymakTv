@@ -1,19 +1,15 @@
 import { nativeColor } from '../../constants/mobilePalette';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, RefreshControl, useWindowDimensions, ActivityIndicator } from 'react-native';
 import Avatar from '../../components/Avatar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppBack } from '../../hooks/useAppBack';
 import { useTranslation } from 'react-i18next';
-import { UserPlus, Check, X } from '../../components/icons';
+import { UserPlus, Check, X, Inbox } from '../../components/icons';
 
 import { SettingsHeader } from '../../components/settings/SettingsHeader';
-import { useAuth } from '../../context/AuthContext';
 import { useFollowRequests } from '../../hooks/useFollowRequests';
-import { useNotificationStore } from '../../store/notificationStore';
-import { NotificationTimeline } from '../../features/notifications/components/NotificationTimeline';
 import { EnableNotificationsBanner } from '../../features/notifications/components/EnableNotificationsBanner';
-import { useInboxStore } from '../../features/notifications/inbox/useInboxStore';
 import type { GelenIstek } from '../../services/api/kaymakSocial';
 import { profilAdSatirlari } from '../../utils/profilAdi';
 
@@ -69,39 +65,18 @@ export default function NotificationsScreen() {
   const { t } = useTranslation('common');
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;
-  const { accessToken, isGuest } = useAuth();
+  const { t: notificationText } = useTranslation('notifications');
 
   const { requests, isLoading: isRequestsLoading, accept, reject, refetch: refetchRequests } = useFollowRequests();
-  const refreshActivity = useNotificationStore((s) => s.refreshActivity);
-  const markAllRead = useNotificationStore((s) => s.markAllRead);
-  // Ekranı açmak HER İKİ listeyi de okundu sayar — rozet ikisinin toplamını
-  // gösterdiği için yalnızca birini temizlemek rozeti takılı bırakırdı.
-  const markInboxRead = useInboxStore((s) => s.markAllRead);
-
-  // Pull-to-refresh: bu ekran İKİ ayrı kaynaktan besleniyor — takip istekleri
-  // (`useFollowRequests`) ve aktivite bildirimleri (`useNotificationStore`,
-  // zaten mount'ta `refreshActivity` ile çekiliyordu). İkisi de tazelenmezse
-  // "yenile" jesti yarım kalır.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([refetchRequests(), refreshActivity()]);
+      await refetchRequests();
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchRequests, refreshActivity]);
-
-  // Misafirde/token yokken Trakt'a istek atılmaz (bkz. docs/HISTORY.md
-  // Madde 89'daki AYNI koruma — token'sız `/users/me` çağrısı misafiri
-  // sessizce oturumdan atıyordu). Ekranı açmak rozeti temizler (yaygın
-  // bildirim-listesi konvansiyonu).
-  useEffect(() => {
-    if (!accessToken || isGuest) return;
-    refreshActivity();
-    markAllRead();
-    markInboxRead();
-  }, [accessToken, isGuest, refreshActivity, markAllRead, markInboxRead]);
+  }, [refetchRequests]);
 
   const navigateBack = useAppBack();
 
@@ -155,8 +130,12 @@ export default function NotificationsScreen() {
           </View>
         )}
 
-        {/* B. Birlesik bildirim akisi — icerik + sosyal, tarih gruplariyla. */}
-        <NotificationTimeline />
+        {!showRequests && (
+          <View style={styles.emptyBox}>
+            <Inbox size={28} color={nativeColor('border', '#334155')} />
+            <Text style={styles.requestName}>{notificationText('timeline.emptyTitle')}</Text>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -230,10 +209,6 @@ const styles = StyleSheet.create({
     color: nativeColor('muted', '#94a3b8'),
     fontSize: 12,
     marginTop: 1,
-  },
-  requestUsername: {
-    color: nativeColor('mutedDeep', '#64748b'),
-    fontSize: 12,
   },
   requestActions: {
     flexDirection: 'row',

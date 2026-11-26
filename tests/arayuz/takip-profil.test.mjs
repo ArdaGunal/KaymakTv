@@ -37,6 +37,8 @@ let diskYanitiniVer;
 const ilkOkuma = new Promise((r) => { diskYanitiniVer = r; });
 const zaman = Date.now();
 let agIstegi = 0;
+let graphResponse = async () => graf();
+let epoch = 0;
 const moduleStore = yukle('store/followStore.ts', {
   zustand: { create: () => (kur) => {
     let state;
@@ -56,7 +58,8 @@ const moduleStore = yukle('store/followStore.ts', {
     setItem: async (k, v) => { disk.set(k, v); },
     removeItem: async (k) => { disk.delete(k); },
   } },
-  '../services/api/kaymakSocial': { fetchKaymakGraph: async () => { agIstegi++; return graf(); } },
+  '../services/api/kaymakSocial': { fetchKaymakGraph: async () => { agIstegi++; return graphResponse(); } },
+  '../services/auth/oturumDenetimi': { oturumKusagi: () => epoch },
   '../utils/cacheTTL': { CACHE_TTL: { SYNC_INTERVAL: 600000 } },
   '../utils/errorLog': { logError: (ad, e) => { throw new Error(`${ad}: ${e}`); } },
 });
@@ -94,6 +97,36 @@ store.getState().reset();
 await store.getState().applyProfileConnection(kisi, 'following', oncekiOturum);
 T.ok('Onceki oturumun profil yaniti yeni hesaba sizmadi', !store.getState().connectionStates[kisi]);
 
+T.H('Oturum kusagi degisince eski graf ve tek ucus temizlenir');
+let answerOld;
+graphResponse = () => new Promise((resolve) => { answerOld = resolve; });
+const oldFlight = store.getState().fetchFollowGraph(true);
+await flush();
+epoch++;
+answerOld({ ...graf(), pendingInCount: 7 });
+await oldFlight;
+T.ok('Reset cagrilmadan eski sonuc yok sayilir ve yukleniyor bayragi kalkar',
+  !store.getState().isLoading && store.getState().incomingRequestCount === 0);
+graphResponse = async () => ({ ...graf(), pendingInCount: 2 });
+await store.getState().fetchFollowGraph();
+T.ok('Yeni oturum grafigi tekrar cekebilir', store.getState().incomingRequestCount === 2);
+
+graphResponse = () => new Promise((resolve) => { answerOld = resolve; });
+const supersededFlight = store.getState().fetchFollowGraph(true);
+await flush();
+store.getState().reset();
+let answerNew;
+graphResponse = () => new Promise((resolve) => { answerNew = resolve; });
+const newFlight = store.getState().fetchFollowGraph(true);
+await flush();
+answerOld({ ...graf(), pendingInCount: 9 });
+await supersededFlight;
+T.ok('Onceki ucusun kapanmasi guncel ucusu temizlemez',
+  store.getState().isLoading && store.getState().incomingRequestCount === 0);
+answerNew({ ...graf(), pendingInCount: 3 });
+await newFlight;
+T.ok('Guncel ucus kendi sonucunu uygular', !store.getState().isLoading && store.getState().incomingRequestCount === 3);
+
 T.H('Diyalog pending/following durumuna ve dile gore secilir');
 let onayMetni;
 let yazma = 0;
@@ -108,7 +141,6 @@ const hook = yukle('hooks/useFollowState.ts', {
     followKaymakUser: async () => { yazma++; return 'istek'; },
   },
   '../store/followStore': moduleStore,
-  '../store/notificationStore': { useNotificationStore: {} },
   '../utils/metrics': { recordMutationResult: () => {} },
   '../utils/confirmDialog': {
     notify: () => {},
@@ -118,11 +150,11 @@ const hook = yukle('hooks/useFollowState.ts', {
 for (const [ad, sozluk] of [['tr', tr], ['en', en]]) {
   dil = sozluk;
   store.getState().setOptimisticState(kisi, 'pending');
-  await hook.useFollowState(kisi, 'test', true).toggleFollow();
+  await hook.useFollowState(kisi, true).toggleFollow();
   T.ok(`${ad}: pending geri cekme basligi`, onayMetni[0] === sozluk.withdrawRequestTitle);
   T.ok(`${ad}: pending geri cekme metni ve butonu`, onayMetni[1] === sozluk.withdrawRequestMessage && onayMetni[2] === sozluk.withdrawRequestConfirm);
   store.getState().setOptimisticState(kisi, 'following');
-  await hook.useFollowState(kisi, 'test', true).toggleFollow();
+  await hook.useFollowState(kisi, true).toggleFollow();
   T.ok(`${ad}: following takipten cikma metnini korur`, onayMetni[0] === sozluk.unfollowTitle && onayMetni[2] === sozluk.unfollowConfirm);
 }
 T.ok('Iptal iki durumda da sunucuya yazmadi', yazma === 0);

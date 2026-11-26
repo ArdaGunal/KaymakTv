@@ -33,7 +33,6 @@ export default function NetworkUserCard({ user }: NetworkUserCardProps) {
   // kart için tekrar tetiklemek aynı isteği N kez kuyruğa alırdı.
   const { connectionState, isLoadingConnection, isFollowPending, toggleFollow } = useFollowState(
     user.userId,
-    user.username,
     true,
   );
   const ad = profilAdSatirlari(user.displayName, user.username);
