@@ -12,6 +12,7 @@ import PublishedActivityDetail from '../../features/feed/components/detail/Publi
 import SystemActivityBody from '../../features/feed/components/detail/SystemActivityBody';
 import { FeedActivity } from '../../features/feed/types';
 import { useAppBack } from '../../hooks/useAppBack';
+import { normalizeNotificationId } from '../../features/notifications/services/notificationRoutes';
 
 // Tek bir aktivitenin kalıcı bağlantısı — "Paylaş" menü satırının hedefi
 // (bkz. features/feed/components/FeedCard.tsx handleShare). `app/episode/
@@ -26,6 +27,7 @@ import { useAppBack } from '../../hooks/useAppBack';
 export default function ActivityDetailScreen() {
   const { id: rawId, yorum } = useLocalSearchParams();
   const id = (Array.isArray(rawId) ? rawId[0] : rawId) ?? null;
+  const commentId = normalizeNotificationId(yorum);
   const insets = useSafeAreaInsets();
   const { t } = useTranslation('feed');
   const { activity, isLoading, patchLocal } = useActivityDetail(id);
@@ -51,7 +53,8 @@ export default function ActivityDetailScreen() {
           Sistem kaydı paylaşım linkiyle açıldıysa arkasında akış yok → yarım
           pencerenin içeriği tam sayfa (taslak B). */}
       {!isLoading && activity && isUserPublished(activity) ? (
-        <PublishedActivityDetail activity={activity} patchLocal={patchLocal} focusComposer={yorum === '1'} />
+        <PublishedActivityDetail key={activity.id} activity={activity} patchLocal={patchLocal}
+          focusComposer={yorum === '1'} targetCommentId={commentId} />
       ) : !isLoading && activity ? (
         <SystemActivityPage activity={activity} patchLocal={patchLocal} />
       ) : (

@@ -18,66 +18,39 @@
       "description": "Yorum ve beğeni bildirimleri"
     }
   },
-  "categories": {
-    "episodeToday": {
-      "title": "Bugün yayında",
-      "description": "Takip ettiğin bir dizinin yeni bölümü çıktığı gün haber verir"
-    },
-    "seasonPremiere": {
-      "title": "Sezon prömiyeri",
-      "description": "Takip ettiğin bir dizinin yeni sezonu başladığı gün haber verir"
-    },
-    "movieRelease": {
-      "title": "Film çıkışı",
-      "description": "İzleme listendeki bir film vizyona girdiği gün haber verir"
-    },
-    "continueWatching": {
-      "title": "Kaldığın yerden devam",
-      "description": "Uzun süredir uygulamaya girmediysen yarım kalan diziyi hatırlatır"
-    },
-    "monthlyStats": {
-      "title": "Aylık izleme özeti",
-      "description": "Ayda bir, o dönemde ne kadar izlediğini özetler"
-    },
-    "social": {
-      "title": "Sosyal",
-      "description": "Paylaşımına yorum ya da beğeni geldiğinde haber verir"
-    }
-  },
-  "sections": {
-    "general": "Genel",
-    "content": "İçerik",
-    "permission": "İzin Durumu"
-  },
-  "master": {
-    "label": "Tüm bildirimler",
-    "hint": "Kapatırsan hiçbir bildirim gönderilmez, kategori tercihlerin saklı kalır"
-  },
   "permission": {
-    "granted": "Bildirim izni verildi",
-    "grantedHint": "Bildirimler bu cihaza gönderilebilir",
     "denied": "Bildirimler cihaz ayarlarından kapalı",
-    "deniedHint": "Uygulama içinden açılamaz, cihaz ayarlarına gitmen gerekiyor",
-    "undetermined": "Bildirim izni henüz istenmedi",
-    "undeterminedHint": "Bir kategoriyi açtığında izin isteyeceğiz",
-    "unsupported": "Bu platformda bildirim desteklenmiyor",
-    "unsupportedHint": "Bildirimler yalnızca mobil uygulamada çalışır",
-    "openSettings": "Cihaz ayarlarını aç"
+    "openSettings": "Cihaz ayarlarını aç",
+    "requestError": "Bildirim izin penceresi açılamadı. Tekrar dene."
   },
   "debug": {
     "title": "Bildirim Teşhisi",
-    "permissionLabel": "İzin",
-    "requestPermission": "İzin iste",
-    "permissionResult": "İzin durumu: {{status}}"
+    "permissionLabel": "İzin"
+  },
+  "retry": "Tekrar dene",
+  "preferences": {
+    "tumu": "Tüm bildirimler",
+    "sezon_duyuru": "Yeni sezon duyuruları",
+    "yayin": "Yeni bölüm ve sezon yayını",
+    "film": "Film çıkışı",
+    "sosyal": "Sosyal",
+    "signIn": "Bildirim tercihlerini yönetmek için giriş yap.",
+    "loadError": "Bildirim tercihleri yüklenemedi.",
+    "saveError": "Değişiklik kaydedilemedi. Tekrar dene."
+  },
+  "prompt": {
+    "title": "Bildirimleri açmak ister misin?",
+    "body": "Takip ettiğin yapımlar ve sosyal etkileşimlerin hakkında bildirim alabilirsin.",
+    "allow": "İzin Ver",
+    "defer": "Şimdilik geç"
   },
   "timeline": {
-    "emptyTitle": "Bildirim kutun boş"
-  },
-  "banner": {
-    "title": "Yeni bölümleri kaçırma",
-    "body": "Takip ettiğin diziler yayınlandığında haberin olsun.",
-    "cta": "Bildirimleri aç",
-    "ctaDenied": "Cihaz ayarlarını aç",
-    "dismiss": "Kapat"
+    "emptyTitle": "Bildirim kutun boş",
+    "readAll": "Tümünü okundu işaretle",
+    "unread": "Okunmamış",
+    "remove": "Bildirimi sil",
+    "more": "Daha fazla göster",
+    "loadError": "Bildirimler yüklenemedi.",
+    "changeError": "Bildirim güncellenemedi. Tekrar dene."
   }
 }

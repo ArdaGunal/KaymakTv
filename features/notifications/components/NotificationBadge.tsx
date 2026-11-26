@@ -5,11 +5,13 @@ import { Bell } from '../../../components/icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { useFollowStore } from '../../../store/followStore';
+import { inboxBelongsTo, useNotificationInbox } from '../store/notificationInbox';
 
 export const NotificationBadge = () => {
   const requestCount = useFollowStore((state) => state.incomingRequestCount);
   const fetchFollowGraph = useFollowStore((state) => state.fetchFollowGraph);
   const { accessToken, isGuest } = useAuth();
+  const unread = useNotificationInbox((state) => inboxBelongsTo(isGuest ? null : accessToken) ? state.unread : 0);
   const router = useRouter();
 
   // Bu bileşen yalnızca gerçek (misafir olmayan) kullanıcının profil
@@ -26,7 +28,8 @@ export const NotificationBadge = () => {
     router.push('/notifications');
   };
 
-  const displayCount = requestCount > 99 ? '99+' : requestCount;
+  const totalCount = requestCount + unread;
+  const displayCount = totalCount > 99 ? '99+' : totalCount;
 
   return (
     <TouchableOpacity 
@@ -36,7 +39,7 @@ export const NotificationBadge = () => {
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
     >
       <Bell size={20} color={nativeColor('body', "#cbd5e1")} />
-      {requestCount > 0 && (
+      {totalCount > 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{displayCount}</Text>
         </View>

@@ -10,7 +10,7 @@ import { clearMyTraktSlug } from '../services/api/myIdentity';
 import {
   bekleyenPushBirakmalariniGonder, pushAgiDegisti, pushKaydiniAskidaTut, unregisterPushToken,
 } from '../features/notifications/services/pushTokens';
-import { resetPushPrefsState } from '../features/notifications/store/usePushPrefsStore';
+import { resetNotificationInbox } from '../features/notifications/store/notificationInbox';
 import { aktarimiDurdur } from '../services/import/aktarimBaglanti';
 import { useFeedStore } from '../features/feed/store/feedStore';
 import { useBenimProfilimStore } from '../store/benimProfilimStore';
@@ -113,7 +113,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     return onSessionExpired(() => {
       oturumKusaginiIlerlet();
-      resetPushPrefsState();
+      resetNotificationInbox();
       stopWatchedOutbox();
       stopHiddenOutbox();
       console.warn('[Auth] Oturum süresi doldu, kullanıcı çıkışa alınıyor.');
@@ -142,7 +142,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // kimliğe bağlı önbellekler çıkıştakiyle aynı biçimde sıfırlanır; oturum KAPANMAZ.
   useEffect(() => onKimlikDegisti(() => {
     oturumKusaginiIlerlet();
-    resetPushPrefsState();
+    resetNotificationInbox();
     useFollowStore.getState().reset();
     useFeedStore.getState().reset();
     // M544: kendi profilim (disk + RAM) — önceki hesabın adı/sayıları sızmasın.
@@ -312,7 +312,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const removeKeys = async () => {
     oturumKusaginiIlerlet(); // M538: yoldaki eski-oturum istekleri artık hiçbir şey yazmaz (D8 yarışı)
-    resetPushPrefsState();
+    resetNotificationInbox();
     const pushKaydiniDevamEttir = pushKaydiniAskidaTut();
     try {
       // ── §C33 / M430: otomatik aktarım motoru TOKEN'LARDAN ÖNCE durur ──

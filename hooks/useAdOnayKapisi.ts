@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { getMyProfile } from '../features/feed/services/profile';
-import { benKimliginiDogrula } from '../services/auth/benKimligi';
+import { benKimliginiDogrula, onKimlikDegisti } from '../services/auth/benKimligi';
+import { oturumKusagi } from '../services/auth/oturumDenetimi';
+import { normalizeNotificationId } from '../features/notifications/services/notificationRoutes';
+import { useOneGelince } from '../features/feed/hooks/useOneGelince';
 
 /**
  * M492 · İsim ekranı kapısı — korumalı düzende (`app/(protected)/_layout.tsx`) çalışır.
@@ -17,22 +20,55 @@ import { benKimliginiDogrula } from '../services/auth/benKimligi';
  * olması → yönlendirme yok. Misafirde çalışmaz. `getMyProfile` tek uçuşlu (M461) —
  * profil ekranıyla aynı anda çağrılsa da tek istek.
  */
-export function useAdOnayKapisi(): void {
+export function useAdOnayKapisi(): string | null {
   const { accessToken, isGuest } = useAuth();
   const router = useRouter();
+  const [hazirOturum, setHazirOturum] = useState<{ token: string; userId: string; epoch: number } | null>(null);
+  const retry = useRef<() => void>(() => {});
+  useOneGelince(() => retry.current(), !!accessToken && !isGuest);
 
   useEffect(() => {
     if (!accessToken || isGuest) return;
     let iptal = false;
-    getMyProfile(accessToken)
-      .then((p) => {
+    let pending = false;
+    let revision = 0;
+    const check = async () => {
+      if (pending || iptal) return;
+      const started = revision;
+      pending = true;
+      try {
+        const p = await getMyProfile(accessToken);
+        if (iptal || started !== revision) return;
         // M525 (c): oturum başına bir kez — cihazdaki «ben» sunucuyla aynı mı (Hesap Seç sonrası başka cihaz).
-        void benKimliginiDogrula(p.userId);
-        if (!iptal && p.adOnaylandi === false) router.replace('/(public)/profil-olustur');
-      })
-      .catch((error) => console.warn('[AdOnay] Profil okunamadı, kapı atlandı:', error));
+        await benKimliginiDogrula(p.userId);
+        if (iptal || started !== revision) return;
+        if (p.adOnaylandi === false) router.replace('/(public)/profil-olustur');
+        else {
+          const userId = normalizeNotificationId(p.userId);
+          if (userId) setHazirOturum({ token: accessToken, userId, epoch: oturumKusagi() });
+        }
+        retry.current = () => {};
+      } catch (error) {
+        console.warn('[AdOnay] Profil okunamadı, kapı atlandı:', error);
+      } finally {
+        pending = false;
+        if (started !== revision) void check();
+      }
+    };
+    const refresh = () => void check();
+    retry.current = refresh;
+    const unsubscribe = onKimlikDegisti(() => {
+      revision++;
+      setHazirOturum(null);
+      retry.current = refresh;
+      refresh();
+    });
+    refresh();
     return () => {
       iptal = true;
+      retry.current = () => {};
+      unsubscribe();
     };
   }, [accessToken, isGuest, router]);
+  return !isGuest && hazirOturum?.token === accessToken && hazirOturum.epoch === oturumKusagi() ? hazirOturum.userId : null;
 }

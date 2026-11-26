@@ -24,14 +24,14 @@ import AktarimBandi from '../../../components/library/AktarimBandi';
 import { useAktarimGorunumu } from '../../../hooks/useAktarimGorunumu';
 import { buyukBaslik } from '../../../utils/gorunenBaslik';
 import { nativeColor } from '../../../constants/mobilePalette';
+import { useUpcomingTab } from '../../../hooks/useUpcomingTab';
 
 export default function DizilerScreenWeb() {
   const { isDesktop } = useResponsive();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState('izleme');
-  const [renderedTab, setRenderedTab] = useState('izleme');
+  const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
   const { t, i18n } = useTranslation('media');
   // §C33: aktarım sürerken "boş" YALANI gösterilmez (mobil ikizle aynı kural).
   const aktarim = useAktarimGorunumu();
@@ -75,11 +75,6 @@ export default function DizilerScreenWeb() {
     renderedTab === 'yaklasan'
   );
   const groupedUpcomingShows = useMemo(() => groupByDateGroup(upcomingShows), [upcomingShows]);
-
-  const handleTabChange = useCallback((tab: string) => {
-    setActiveTab(tab);
-    setTimeout(() => setRenderedTab(tab), 50);
-  }, []);
 
   const fetchTrendingFallback = useCallback(async () => {
     setIsTrendingLoading(true);

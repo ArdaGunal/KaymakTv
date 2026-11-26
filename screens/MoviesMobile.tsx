@@ -1,4 +1,5 @@
 import { nativeColor } from '../constants/mobilePalette';
+import { useUpcomingTab } from '../hooks/useUpcomingTab';
 import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, SectionList, FlatList, RefreshControl, Platform } from 'react-native';
 
@@ -20,8 +21,7 @@ import { useAktarimGorunumu } from '../hooks/useAktarimGorunumu';
 
 export default function MoviesScreen() {
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState('izleme');
-  const [renderedTab, setRenderedTab] = useState('izleme');
+  const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
   const { t, i18n } = useTranslation('media');
   // §C33: aktarım sürerken "boş" / "senkron başarısız" YALANI gösterilmez.
   const aktarim = useAktarimGorunumu();
@@ -74,12 +74,6 @@ export default function MoviesScreen() {
     renderedTab === 'izleme' && !isMoviesLoading && watchlistMoviesList.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
   const showUpcomingSyncError =
     renderedTab === 'yaklasan' && groupedUpcomingMovies.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
-
-  const handleTabChange = useCallback((tab: string) => {
-    setActiveTab(tab);
-    // Sekme geçiş animasyonu takılmasın diye ağır liste render'ı bir tık ertelenir.
-    setTimeout(() => setRenderedTab(tab), 50);
-  }, []);
 
   const renderMovieItem = useCallback(
     ({ item }: { item: any }) => (

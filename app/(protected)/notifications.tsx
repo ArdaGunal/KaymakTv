@@ -5,11 +5,11 @@ import Avatar from '../../components/Avatar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppBack } from '../../hooks/useAppBack';
 import { useTranslation } from 'react-i18next';
-import { UserPlus, Check, X, Inbox } from '../../components/icons';
+import { UserPlus, Check, X } from '../../components/icons';
 
 import { SettingsHeader } from '../../components/settings/SettingsHeader';
-import { useFollowRequests } from '../../hooks/useFollowRequests';
-import { EnableNotificationsBanner } from '../../features/notifications/components/EnableNotificationsBanner';
+import { InboxList } from '../../features/notifications/components/InboxList';
+import { useInboxScreen } from '../../features/notifications/hooks/useInboxScreen';
 import type { GelenIstek } from '../../services/api/kaymakSocial';
 import { profilAdSatirlari } from '../../utils/profilAdi';
 
@@ -65,18 +65,17 @@ export default function NotificationsScreen() {
   const { t } = useTranslation('common');
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;
-  const { t: notificationText } = useTranslation('notifications');
-
-  const { requests, isLoading: isRequestsLoading, accept, reject, refetch: refetchRequests } = useFollowRequests();
+  const { requests, isLoading: isRequestsLoading, accept, reject, refresh,
+    inbox, token, more, readAll, remove, open } = useInboxScreen();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await refetchRequests();
+      await refresh();
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchRequests]);
+  }, [refresh]);
 
   const navigateBack = useAppBack();
 
@@ -98,11 +97,6 @@ export default function NotificationsScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={nativeColor('text', "#ffffff")} />
         }
       >
-        {/* Bildirimleri ac hatirlatmasi — izin yoksa ve kullanici kapatmadiysa
-            gorunur. Karar `promptBanner.ts`'te, bilesen kendi icinde null
-            donebilir; burada kosul YOK. */}
-        <EnableNotificationsBanner />
-
         {/* A. Takip İstekleri — AKSIYON gerektirdigi icin akisin USTUNDE ve
             akisa KARISTIRILMADI: zaman siralamasina girseydi eski bir istek
             listenin dibine gomulur ve cevapsiz kalirdi. */}
@@ -130,12 +124,8 @@ export default function NotificationsScreen() {
           </View>
         )}
 
-        {!showRequests && (
-          <View style={styles.emptyBox}>
-            <Inbox size={28} color={nativeColor('border', '#334155')} />
-            <Text style={styles.requestName}>{notificationText('timeline.emptyTitle')}</Text>
-          </View>
-        )}
+        <InboxList inbox={inbox} showEmpty={!showRequests} enabled={!!token} refresh={handleRefresh}
+          more={more} readAll={readAll} remove={remove} open={open} />
       </ScrollView>
     </SafeAreaView>
   );

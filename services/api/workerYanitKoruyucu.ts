@@ -28,6 +28,11 @@ export function gonderilenKimlik(veri: unknown): string | null {
   }
 }
 
+function gonderilenBearer(headers: { Authorization?: unknown; authorization?: unknown } | undefined): string | null {
+  const value = headers?.Authorization ?? headers?.authorization;
+  return typeof value === 'string' ? /^Bearer ([^\s,]+)$/i.exec(value)?.[1] ?? null : null;
+}
+
 /**
  * SAF — bu yanıt «hesabın oturum belgesi artık geçersiz» mi?
  * `gonderilen`: isteğin taşıdığı belge. Diskteki belgeden farklıysa reddedilen ESKİ belgedir (Faz 6: bu
@@ -48,7 +53,8 @@ export function workerYanitKoruyucusunuKur(): void {
       const r = hata?.response;
       if (r?.status === 401) {
         const oturum = await SecureStore.getItemAsync('traktAccessToken');
-        if (!belgeDegisiyor() && hesapGecersizYanitiMi(hata?.config?.url, r.status, r.data?.code, oturum, gonderilenKimlik(hata?.config?.data))) hesapGecersizBildir();
+        const sent = gonderilenBearer(hata?.config?.headers) ?? gonderilenKimlik(hata?.config?.data);
+        if (!belgeDegisiyor() && hesapGecersizYanitiMi(hata?.config?.url, r.status, r.data?.code, oturum, sent)) hesapGecersizBildir();
       }
     } catch {
       // Koruyucu asla isteğin kendi hatasını değiştirmez.

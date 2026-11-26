@@ -272,6 +272,11 @@ export async function unregisterPushToken(): Promise<boolean> {
     return false;
   } finally {
     try {
+      await Notifications.clearLastNotificationResponseAsync?.();
+    } catch (error) {
+      logError('pushTokens.clearResponse', error);
+    }
+    try {
       await Notifications.dismissAllNotificationsAsync();
     } catch (error) {
       logError('pushTokens.dismiss', error);

@@ -18,66 +18,39 @@
       "description": "Comment and like notifications"
     }
   },
-  "categories": {
-    "episodeToday": {
-      "title": "Airing today",
-      "description": "Tells you on the day a new episode of a show you follow is out"
-    },
-    "seasonPremiere": {
-      "title": "Season premiere",
-      "description": "Tells you on the day a new season of a show you follow starts"
-    },
-    "movieRelease": {
-      "title": "Movie release",
-      "description": "Tells you on the day a movie on your watchlist hits theatres"
-    },
-    "continueWatching": {
-      "title": "Pick up where you left off",
-      "description": "Reminds you of an unfinished show if you have been away a while"
-    },
-    "monthlyStats": {
-      "title": "Monthly viewing summary",
-      "description": "Once a month, a recap of how much you watched"
-    },
-    "social": {
-      "title": "Social",
-      "description": "Notifies you when someone comments on or likes your post"
-    }
-  },
-  "sections": {
-    "general": "General",
-    "content": "Content",
-    "permission": "Permission"
-  },
-  "master": {
-    "label": "All notifications",
-    "hint": "Turning this off sends nothing; your category choices are kept"
-  },
   "permission": {
-    "granted": "Notification permission granted",
-    "grantedHint": "Notifications can be delivered to this device",
     "denied": "Notifications are off in device settings",
-    "deniedHint": "This cannot be turned on from inside the app; open device settings",
-    "undetermined": "Permission not requested yet",
-    "undeterminedHint": "We'll ask when you turn a category on",
-    "unsupported": "Notifications aren't supported on this platform",
-    "unsupportedHint": "Notifications only work in the mobile app",
-    "openSettings": "Open device settings"
+    "openSettings": "Open device settings",
+    "requestError": "Could not open the notification permission prompt. Try again."
   },
   "debug": {
     "title": "Notification Diagnostics",
-    "permissionLabel": "Permission",
-    "requestPermission": "Request permission",
-    "permissionResult": "Permission status: {{status}}"
+    "permissionLabel": "Permission"
+  },
+  "retry": "Try again",
+  "preferences": {
+    "tumu": "All notifications",
+    "sezon_duyuru": "New season announcements",
+    "yayin": "New episode and season releases",
+    "film": "Movie releases",
+    "sosyal": "Social",
+    "signIn": "Sign in to manage your notification preferences.",
+    "loadError": "Could not load notification preferences.",
+    "saveError": "Could not save the change. Try again."
+  },
+  "prompt": {
+    "title": "Turn on notifications?",
+    "body": "Get updates about the titles you follow and your social interactions.",
+    "allow": "Allow",
+    "defer": "Not now"
   },
   "timeline": {
-    "emptyTitle": "Your inbox is empty"
-  },
-  "banner": {
-    "title": "Don't miss new episodes",
-    "body": "Get a heads-up when the shows you follow air.",
-    "cta": "Turn on notifications",
-    "ctaDenied": "Open device settings",
-    "dismiss": "Dismiss"
+    "emptyTitle": "Your inbox is empty",
+    "readAll": "Mark all as read",
+    "unread": "Unread",
+    "remove": "Delete notification",
+    "more": "Show more",
+    "loadError": "Could not load notifications.",
+    "changeError": "Could not update the notification. Try again."
   }
 }

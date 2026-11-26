@@ -33,6 +33,23 @@ kapat();
 const koru = oku('services/api/workerYanitKoruyucu.ts');
 T.ok('Kosul: Worker adresi + 401 + invalid_token + KaymakTV oturum belgesi', /url\.startsWith\(KAYMAK_WORKER_URL\) && !url\.includes\('\/auth\/trakt\/'\)\s*&& status === 401 && kod === 'invalid_token' && isKaymakSessionToken\(oturum\)/.test(koru));
 T.ok('Koruyucu istegin hatasini degistirmez', /return Promise\.reject\(hata\);/.test(koru));
+let rejectedResponse;
+let bearerLogout = 0;
+const bearerGuard = tsLoader(root, {
+  axios: { default: { interceptors: { response: { use: (_success, fail) => { rejectedResponse = fail; } } } } },
+  '../../utils/secureStorage': { getItemAsync: async () => 'kaymak_session_v1.B' },
+  './traktClient': { isKaymakSessionToken: (token) => token?.startsWith('kaymak_session_v1.') },
+  '../auth/oturumDenetimi': { belgeDegisiyor: () => false, hesapGecersizBildir: () => { bearerLogout++; } },
+})('services/api/workerYanitKoruyucu.ts');
+bearerGuard.workerYanitKoruyucusunuKur();
+const staleSession = (token) => ({
+  config: { url: 'https://worker.invalid/bildirim/kutu', headers: { Authorization: `Bearer ${token}` } },
+  response: { status: 401, data: { code: 'invalid_token' } },
+});
+await rejectedResponse(staleSession('kaymak_session_v1.A')).catch(() => {});
+T.ok('Eski kutu GET isteginin 401 yaniti yeni hesabi kapatmaz', bearerLogout === 0);
+await rejectedResponse(staleSession('kaymak_session_v1.B')).catch(() => {});
+T.ok('Guncel Bearer oturumunun invalid_token yaniti cikisi tetikler', bearerLogout === 1);
 const auth = oku('context/AuthContext.tsx');
 T.ok('AuthContext kuruyor ve dinliyor → removeKeys (D8)', /workerYanitKoruyucusunuKur\(\);/.test(auth) && /onHesapGecersiz\(\(\) => \{[\s\S]*?removeKeysRef\.current\(\)/.test(auth) && /removeKeysRef\.current = removeKeys;/.test(auth));
 
@@ -48,7 +65,7 @@ let sifirlama = 0;
 B.onKimlikDegisti(() => { sifirlama++; });
 T.ok('Ayni id → hicbir sey', (await B.benKimliginiDogrula('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')) === false && sifirlama === 0);
 T.ok('🔴 Sunucu BASKA id → disk duzelir + kimlik onbellekleri sifirlanir', (await B.benKimliginiDogrula('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')) === true && yazilan === 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' && sifirlama === 1);
-T.ok('Kapida (oturum basina bir kez) cagriliyor', /void benKimliginiDogrula\(p\.userId\);/.test(oku('hooks/useAdOnayKapisi.ts')));
+T.ok('Kapida dogrulanan kimlik kullaniliyor', /await benKimliginiDogrula\(p\.userId\);/.test(oku('hooks/useAdOnayKapisi.ts')));
 T.ok('AuthContext sifirlama: akis, takip, engel, kimlik onbellekleri', /onKimlikDegisti\(\(\) => \{[\s\S]*?useFeedStore\.getState\(\)\.reset\(\);[\s\S]*?invalidateBlockedUserIds\(\);[\s\S]*?invalidateIdentityScopedFeedCaches\(\);/.test(auth));
 
 T.H('(d) Baglama / Hesap Sec oncesi bekleyen is uyarisi');

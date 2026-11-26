@@ -1,100 +1,112 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../../../context/AuthContext';
+import { onKimlikDegisti } from '../../../services/auth/benKimligi';
+import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { getPermissionStatus, onNotificationPermissionGranted, openSystemNotificationSettings } from '../permissions';
+import { ensureNotificationMigration } from '../services/notificationMigration';
+import { requestNotificationPermission } from '../services/requestNotificationPermission';
 import {
-  getPermissionStatus,
-  openSystemNotificationSettings,
-  requestPermission,
-} from '../permissions';
-import { ensurePushPrefsHydrated, notificationCategories, usePushPrefsStore, type NotificationCategoryId } from '../store/usePushPrefsStore';
+  notificationPreferences, type NotificationPreferences, type PreferenceKey,
+} from '../services/notificationApi';
 import type { NotificationPermissionStatus } from '../types';
 
-/**
- * Ayarlar › Bildirimler ekranının TÜM mantığı (docs/design/notifications.md § 6).
- * Ekran bileşeni yalnızca çizim yapar — UI/Logic ayrımı (AGENTS.md).
- */
 export function useNotificationPrefs() {
-  const prefs = usePushPrefsStore((state) => state.prefs);
-  const isHydrated = usePushPrefsStore((state) => state.isHydrated);
-  const setMasterEnabled = usePushPrefsStore((state) => state.setMasterEnabled);
-  const setCategoryEnabled = usePushPrefsStore((state) => state.setCategoryEnabled);
-
+  const { accessToken, isGuest } = useAuth();
+  const { i18n } = useTranslation('notifications');
+  const token = isGuest ? null : accessToken;
   const [permission, setPermission] = useState<NotificationPermissionStatus | null>(null);
+  const [result, setResult] = useState<{ token: string; epoch: number; prefs: NotificationPreferences } | null>(null);
+  const [error, setError] = useState<'load' | 'save' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [permissionError, setPermissionError] = useState(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+  const requesting = useRef(false);
+  const turn = useRef(0);
+  const writing = useRef(false);
+  const currentToken = useRef(token);
+  currentToken.current = token;
+  const prefs = result && result.token === token && result.epoch === oturumKusagi() ? result.prefs : null;
 
-  const refreshPermission = useCallback(async () => {
-    setPermission(await getPermissionStatus());
+  useEffect(() => {
+    let active = true;
+    const refresh = () => void getPermissionStatus().then((status) => { if (active) setPermission(status); });
+    refresh();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+    const unsubscribe = onNotificationPermissionGranted(refresh);
+    return () => { active = false; sub.remove(); unsubscribe(); };
   }, []);
 
-  useEffect(() => {
-    if (!isHydrated) void ensurePushPrefsHydrated();
-  }, [isHydrated]);
-
-  useEffect(() => {
-    void refreshPermission();
-  }, [refreshPermission]);
-
-  // 🔑 Kullanıcı cihaz ayarlarına gidip izni açıp geri dönebilir. Yeniden
-  // okumazsak ekran "kapalı" göstermeye devam eder ve kullanıcı ayarı
-  // değiştirmenin işe yaramadığını sanır.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshPermission();
-    });
-    return () => subscription.remove();
-  }, [refreshPermission]);
-
-  /**
-   * Bir anahtar AÇILDIĞINDA izin iste — uygulama açılışında değil.
-   * iOS'ta bir kez reddedilen izin uygulama içinden bir daha istenemez, bu
-   * yüzden istemenin doğru anı kullanıcının niyetini belli ettiği andır
-   * (bkz. permissions.ts).
-   */
-  const ensurePermissionForEnable = useCallback(async (): Promise<boolean> => {
-    const current = await getPermissionStatus();
-    if (current === 'granted') return true;
-    if (current === 'unsupported') {
-      // Web: sistem diyaloğu diye bir şey yok. Durum satırı zaten söylüyor.
-      setPermission(current);
-      return false;
+  const reload = useCallback(async () => {
+    const id = ++turn.current;
+    const epoch = oturumKusagi();
+    const current = () => currentToken.current === token && turn.current === id && oturumKusagi() === epoch;
+    writing.current = false;
+    setSaving(false);
+    setResult(null);
+    setError(null);
+    if (!token) return;
+    try {
+      // İlk aktarımın, ayar ekranındaki ilk yazmadan önce tamamlanması gerekir.
+      if (Platform.OS !== 'web' && !await ensureNotificationMigration(token)) throw new Error('Tercih göçü bekliyor');
+      if (!current()) return;
+      const prefs = await notificationPreferences(token);
+      if (current()) setResult({ token, epoch, prefs });
+    } catch {
+      if (current()) setError('load');
     }
+  }, [token]);
 
-    // 'undetermined' VEYA 'denied' → yine de dene.
-    //
-    // 🔑 'denied' iken de denemek BİLİNÇLİ: kullanıcı Ayarlar'da anahtara
-    // ELLE dokundu, bu açık bir niyet beyanıdır — otomatik sorma değildir.
-    // Android'de "bir kez reddet" kalıcı değildir, sistem diyaloğu tekrar
-    // açılır. iOS'ta veya "bir daha sorma" durumunda `requestPermission`
-    // kendi içindeki `canAskAgain` kontrolüyle diyaloğu hiç açmadan 'denied'
-    // döner; kullanıcı da cihaz ayarlarına yönlendiren satırı görür.
-    const requested = await requestPermission();
-    setPermission(requested);
-    return requested === 'granted';
-  }, []);
+  useEffect(() => {
+    let active = true;
+    void reload();
+    const unsubscribe = onKimlikDegisti(() => {
+      void Promise.resolve().then(() => { if (active) void reload(); });
+    });
+    return () => { active = false; turn.current++; unsubscribe(); };
+  }, [reload]);
 
-  const toggleMaster = useCallback(
-    async (next: boolean) => {
-      if (next) await ensurePermissionForEnable();
-      // İzin verilmese bile tercih KAYDEDİLİR: kullanıcı niyetini belirtti,
-      // izni sonra cihaz ayarlarından açtığında sistem kendiliğinden çalışsın.
-      setMasterEnabled(next);
-    },
-    [ensurePermissionForEnable, setMasterEnabled],
-  );
-
-  const toggleCategory = useCallback(
-    async (id: NotificationCategoryId, next: boolean) => {
-      if (next) await ensurePermissionForEnable();
-      setCategoryEnabled(id, next);
-    },
-    [ensurePermissionForEnable, setCategoryEnabled],
-  );
-
+  const toggle = async (key: PreferenceKey, enabled: boolean) => {
+    if (!token || !prefs || writing.current || prefs[key] === enabled) return;
+    const id = turn.current;
+    const epoch = oturumKusagi();
+    const current = () => currentToken.current === token && turn.current === id && oturumKusagi() === epoch;
+    writing.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const confirmed = await notificationPreferences(token, { [key]: enabled });
+      if (current()) setResult({ token, epoch, prefs: confirmed });
+    } catch {
+      if (current()) setError('save');
+    } finally {
+      if (current()) {
+        writing.current = false;
+        setSaving(false);
+      }
+    }
+  };
+  const askPermission = async () => {
+    if (!token || permission !== 'undetermined' || requesting.current) return;
+    const epoch = oturumKusagi();
+    const isCurrent = () => currentToken.current === token && oturumKusagi() === epoch;
+    requesting.current = true;
+    setRequestingPermission(true);
+    setPermissionError(false);
+    try {
+      const language = i18n.resolvedLanguage ?? i18n.language ?? 'en';
+      const status = await requestNotificationPermission(language, i18n.getFixedT(language, 'notifications'), isCurrent);
+      if (status && isCurrent()) setPermission(status);
+    } catch {
+      if (isCurrent()) setPermissionError(true);
+    } finally {
+      requesting.current = false;
+      setRequestingPermission(false);
+    }
+  };
   return {
-    prefs,
-    isHydrated,
-    permission,
-    categories: notificationCategories,
-    toggleMaster,
-    toggleCategory,
-    openSystemNotificationSettings,
+    prefs, permission, permissionError, requestingPermission, askPermission, error, saving,
+    authenticated: !!token, reload, toggle, openSystemNotificationSettings,
   };
 }

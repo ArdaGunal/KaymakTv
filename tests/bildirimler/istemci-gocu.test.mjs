@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import yardimci from '../yardimci.js';
 import { tsLoader } from '../ts-test-loader.mjs';
@@ -225,53 +224,6 @@ for (const version of [24, 25]) {
   assert.deepEqual(f.posts[0].body.yetenekler, ['sunucu_bildirim_v1']);
   f.close();
   T.ok(`Android API ${version}: kanal gerekmeksizin goc tamamlaninca yetenek gider`, true);
-}
-
-T.H('Cikista tercih bellegi ve eski hidrasyon');
-{
-  const saved = JSON.stringify({ masterEnabled: false, categories: { social: false } });
-  const disk = new Map([['kaymak-bildirim-gecici-ayarlar-v1', saved]]);
-  let read;
-  const initialRead = new Promise((resolve) => { read = resolve; });
-  let epoch = 0;
-  let first = true;
-  const load = tsLoader(root, {
-    zustand: { create: (init) => {
-      let state;
-      const set = (patch) => { state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) }; };
-      state = init(set);
-      return { getState: () => state, setState: set };
-    } },
-    '@react-native-async-storage/async-storage': { default: {
-      getItem: async (key) => {
-        if (!first) return disk.get(key) ?? null;
-        first = false;
-        return initialRead;
-      },
-      setItem: async (key, value) => { disk.set(key, value); },
-      removeItem: async (key) => { disk.delete(key); },
-    } },
-    '../../../services/auth/oturumDenetimi': { oturumKusagi: () => epoch },
-    '../../../utils/errorLog': { logError() {} },
-  });
-  const { usePushPrefsStore, ensurePushPrefsHydrated, resetPushPrefsState } =
-    load('features/notifications/store/usePushPrefsStore.ts');
-  const oldHydration = ensurePushPrefsHydrated();
-  await flush();
-  usePushPrefsStore.setState({ isHydrated: true, prefs: JSON.parse(saved) });
-  epoch++;
-  resetPushPrefsState();
-  assert.equal(usePushPrefsStore.getState().prefs.masterEnabled, true);
-  assert.equal(usePushPrefsStore.getState().isHydrated, false);
-  read(saved);
-  await oldHydration;
-  assert.equal(usePushPrefsStore.getState().isHydrated, false);
-  await ensurePushPrefsHydrated();
-  assert.equal(usePushPrefsStore.getState().prefs.masterEnabled, true);
-  assert.equal(disk.size, 0);
-  const authSource = fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8');
-  assert.match(authSource, /const removeKeys = async \(\) => \{[^]*?resetPushPrefsState\(\);[^]*?await unregisterPushToken\(\);/);
-  T.ok('Cikis bellegi eszamanli sifirlar, eski hidrasyon yeni hesaba yazamaz', true);
 }
 
 T.H('Kanal veya goc eksikken kayit; hazir olunca yetenek ve metadata');

@@ -1,13 +1,12 @@
 import { nativeColor } from '../../../constants/mobilePalette';
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { getPermissionStatus, requestPermission } from '../permissions';
+import { getPermissionStatus } from '../permissions';
 import type { NotificationPermissionStatus } from '../types';
 
 export function NotificationDebugCard() {
   const { t } = useTranslation('notifications');
-  const [status, setStatus] = useState<string>('');
   const [permission, setPermission] = useState<NotificationPermissionStatus | null>(null);
 
   const refreshPermission = useCallback(async () => {
@@ -17,12 +16,6 @@ export function NotificationDebugCard() {
   React.useEffect(() => {
     void refreshPermission();
   }, [refreshPermission]);
-
-  const handleRequestPermission = useCallback(async () => {
-    const result = await requestPermission();
-    setPermission(result);
-    setStatus(t('debug.permissionResult', { status: result }));
-  }, [t]);
 
   return (
     <View style={styles.card}>
@@ -34,12 +27,6 @@ export function NotificationDebugCard() {
           </Text>
         </View>
       </View>
-
-      <TouchableOpacity style={styles.button} onPress={() => void handleRequestPermission()} activeOpacity={0.8}>
-        <Text style={styles.buttonText}>{t('debug.requestPermission')}</Text>
-      </TouchableOpacity>
-
-      {status ? <Text style={styles.status}>{status}</Text> : null}
 
     </View>
   );
@@ -78,25 +65,6 @@ const styles = StyleSheet.create({
   permissionValue: {
     color: nativeColor('steel', '#93c5fd'),
     fontWeight: '700',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-  },
-  button: {
-    alignSelf: 'flex-start',
-    paddingVertical: 6,
-    paddingHorizontal: 11,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  buttonText: {
-    color: nativeColor('body', '#cbd5e1'),
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  status: {
-    color: '#f59e0b',
-    fontSize: 11.5,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
 });

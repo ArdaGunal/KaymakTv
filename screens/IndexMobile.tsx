@@ -18,11 +18,11 @@ import TrackingAccordionList from '../components/tracking/TrackingAccordionList'
 import AktarimBandi from '../components/library/AktarimBandi';
 import { useAktarimGorunumu } from '../hooks/useAktarimGorunumu';
 import { MOBILE_PALETTE } from '../constants/mobilePalette';
+import { useUpcomingTab } from '../hooks/useUpcomingTab';
 
 export default function DizilerScreen() {
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState('izleme');
-  const [renderedTab, setRenderedTab] = useState('izleme');
+  const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
   const { t, i18n } = useTranslation('media');
   // §C33: aktarım sürerken "boş" / "senkron başarısız" YALANI gösterilmez.
   const aktarim = useAktarimGorunumu();
@@ -79,11 +79,6 @@ export default function DizilerScreen() {
     }),
     [t, i18n.language]
   );
-
-  const handleTabChange = (tab: string) => {
-    setActiveTab(tab);
-    setTimeout(() => setRenderedTab(tab), 50);
-  };
 
   const onRefresh = useCallback(async () => {
     if (!accessToken) return;

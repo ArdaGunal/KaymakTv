@@ -28,7 +28,9 @@ T.ok('Dizi bazinda karisik kaynak dogru toplanir', karisik.episodes.minutes === 
 // ── 4 · isim ekranı ──
 const kapi = oku('hooks/useAdOnayKapisi.ts');
 T.ok('Kapi yalniz adOnaylandi === false iken yonlendirir (ag hatasinda kilit yok)',
-  /p\.adOnaylandi === false\) router\.replace\('\/\(public\)\/profil-olustur'\)/.test(kapi) && /\.catch\(/.test(kapi) && /if \(!accessToken \|\| isGuest\) return;/.test(kapi));
+  /p\.adOnaylandi === false\) router\.replace\('\/\(public\)\/profil-olustur'\)/.test(kapi) &&
+  /\bcatch\s*\(error\)\s*\{\s*console\.warn\(/.test(kapi) &&
+  /if \(!accessToken \|\| isGuest\) return;/.test(kapi));
 T.ok('Kapi korumali duzende bagli', /useAdOnayKapisi\(\);/.test(oku('app/(protected)/_layout.tsx')));
 const ekran = oku('app/(public)/profil-olustur.tsx');
 // 1.0.1 Dal 1 (K4, 2026-11-15): mantik `hooks/useIsimEkrani.ts`'e tasindi; ekran yalniz cizer.

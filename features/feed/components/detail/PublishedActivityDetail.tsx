@@ -10,17 +10,20 @@ import { FeedActivity } from '../../types';
 import { useActivityActions } from '../../hooks/useActivityActions';
 import { useFeedComments } from '../../hooks/useFeedComments';
 import { useOwnRatingEdit } from '../../hooks/useOwnRatingEdit';
+import { useActivityCommentTarget } from '../../hooks/useActivityCommentTarget';
 import { useAppBack } from '../../../../hooks/useAppBack';
 import FeedCommentItem from '../FeedCommentItem';
 import ActivityDetailHero from './ActivityDetailHero';
 import ActivityActionBar from './ActivityActionBar';
 import CommentComposer from './CommentComposer';
+import { normalizeNotificationId } from '../../../notifications/services/notificationRoutes';
 
 interface Props {
   activity: FeedActivity;
   patchLocal: (patch: Partial<FeedActivity>) => void;
   /** Yorum ikonundan gelindiyse (`?yorum=1`) klavye yorum kutusunda açılır. */
   focusComposer: boolean;
+  targetCommentId: string | null;
 }
 
 /**
@@ -28,13 +31,14 @@ interface Props {
  * altında beğeni/yorum sayaçları ve eylem satırı, yorum listesi, en altta
  * sabit yorum kutusu. Eski alttan açılan yorum penceresinin yerini aldı.
  */
-export default function PublishedActivityDetail({ activity, patchLocal, focusComposer }: Props) {
+export default function PublishedActivityDetail({ activity, patchLocal, focusComposer, targetCommentId }: Props) {
   const { t } = useTranslation('feed');
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const inputRef = useRef<TextInput>(null);
   const actions = useActivityActions(activity, { onLocalPatch: patchLocal });
   const yorumlar = useFeedComments(activity.id, true);
+  const commentTarget = useActivityCommentTarget(yorumlar.comments, targetCommentId, !yorumlar.isLoading && !yorumlar.hasError);
   const geri = useAppBack();
   // C3 · Kendi yayınının düzenle/sil yolları (bugün var olanlar).
   const puan = useOwnRatingEdit(activity, actions, geri);
@@ -137,6 +141,9 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <FlatList
+        ref={commentTarget.listRef}
+        onLayout={commentTarget.onLayout}
+        onScrollToIndexFailed={commentTarget.onScrollToIndexFailed}
         style={styles.flex}
         contentContainerStyle={styles.content}
         data={yorumlar.isLoading || yorumlar.hasError ? [] : yorumlar.comments}
@@ -145,13 +152,15 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
         ListEmptyComponent={bos}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => (
-          <FeedCommentItem
-            comment={item}
-            isOwn={!!yorumlar.myUserId && item.userId === yorumlar.myUserId}
-            isLiked={yorumlar.likedCommentIds.has(item.id)}
-            onToggleLike={() => yorumlar.toggleCommentLike(item.id)}
-            onDelete={() => removeComment(item.id)}
-          />
+          <View style={targetCommentId && normalizeNotificationId(item.id) === targetCommentId ? styles.focusedComment : undefined}>
+            <FeedCommentItem
+              comment={item}
+              isOwn={!!yorumlar.myUserId && item.userId === yorumlar.myUserId}
+              isLiked={yorumlar.likedCommentIds.has(item.id)}
+              onToggleLike={() => yorumlar.toggleCommentLike(item.id)}
+              onDelete={() => removeComment(item.id)}
+            />
+          </View>
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
       />
@@ -183,6 +192,7 @@ const styles = StyleSheet.create({
   composerWrap: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   separator: { height: 1, backgroundColor: nativeColor('border', '#1a2438') },
   loading: { marginTop: 24 },
+  focusedComment: { borderRadius: 10, backgroundColor: nativeColor('surface', '#18283f') },
   empty: { alignItems: 'center', gap: 8, paddingTop: 28 },
   emptyText: { color: nativeColor('mutedDeep', '#64748b'), fontSize: 13, textAlign: 'center', marginTop: 12 },
 });

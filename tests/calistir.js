@@ -69,6 +69,8 @@ const TAKIMLAR = [
   { ad: 'yedek-lazyfetch', grup: 'yedek', dosya: 'yedek/lazyfetch-yedek.test.js', aciklama: '029: haftalik tar + sha256, tar -xf ile birebir, yarim dosya yedek sayilmaz, ayni disk reddi' },
   { ad: 'yedek-sinama', grup: 'yedek', dosya: 'yedek/sinama.test.js', aciklama: '029: geri yukleme sinamasi (butunluk, sayilar, coklu-aktif), sabah ek isleri, saglik ozeti' },
   { ad: 'bildirim-gocu', grup: 'bildirimler', dosya: 'bildirimler/istemci-gocu.test.mjs', aciklama: 'Yerel goc, yetenek kapisi ve kayit bilgileri' },
+  { ad: 'bildirim-kutu', grup: 'bildirimler', dosya: 'bildirimler/istemci-kutu.test.mjs', aciklama: 'Sunucu kutusu, imlec, okundu, silme ve tercihler' },
+  { ad: 'bildirim-izin-rota', grup: 'bildirimler', dosya: 'bildirimler/istemci-izin-rota.test.mjs', aciklama: 'Izin karti, izinli rotalar ve yorum odagi' },
   { ad: 'push-k8', grup: 'bildirimler', dosya: 'bildirimler/push-k8.test.mjs', aciklama: 'K8: kurulum kimligi, cevrimdisi cikis ve bekleyen baglar' },
   // DORDUNCU GRUP: arayuz — istemci bilesenlerinin SAF karar katmani ve
   // kaynak denetimleri (bildirimler/ ile ayni `.mjs` + TS soyma yolu).

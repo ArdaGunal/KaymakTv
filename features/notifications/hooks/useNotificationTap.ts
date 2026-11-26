@@ -1,73 +1,56 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import { logError } from '../../../utils/errorLog';
+import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { logWarning } from '../../../utils/errorLog';
+import { openNotificationPush } from '../services/openNotification';
+import { NOTIFICATION_INBOX } from '../services/notificationRoutes';
+import { changeInbox } from '../store/notificationInbox';
 
-/**
- * Bildirime tıklanınca doğru ekrana götürür (docs/design/notifications.md § 9).
- *
- * İKİ AYRI YOL VAR ve ikincisi en sık atlanan:
- *   1. Uygulama açıkken tıklama → `addNotificationResponseReceivedListener`
- *   2. 🔴 Uygulama KAPALIYKEN tıklama → bildirim uygulamayı başlatır ve
- *      yukarıdaki dinleyici kurulmadan ÖNCE olay olup biter.
- *      `getLastNotificationResponseAsync()` ile açılışta bir kez okunmazsa
- *      kullanıcı bildirime basar, uygulama ana ekranda açılır ve bildirim
- *      hiçbir şey yapmamış gibi görünür.
- *
- * ⚠️ GERİ NAVİGASYONU: buradan `router.push` ile açılan detay ekranı, yığının
- * İLK ekranı olabilir; o durumda `canGoBack()` false döner. Detay ekranları
- * `hooks/useAppBack.ts` kullandığı için (Madde 267) geri tuşu vitrine
- * atmıyor, ana ekrana düşüyor. Yeni bir hedef ekran eklerken o ekranın da
- * `useAppBack` kullandığından emin ol.
- */
+let lastHandled: string | null = null;
 
-/**
- * Soğuk başlangıç yanıtı SÜREÇ BAŞINA bir kez işlenir. Modül seviyesinde
- * olmasının sebebi: hook yeniden mount olduğunda (tema değişimi, hızlı
- * yenileme) `getLastNotificationResponseAsync()` AYNI yanıtı tekrar döndürür
- * ve kullanıcı bir daha o ekrana fırlatılırdı.
- */
-let coldStartHandled = false;
-
-export function useNotificationTap(): void {
+export function useNotificationTap(token: string | null): void {
   const router = useRouter();
-  // `router` her render'da yeni referans olabilir; dinleyiciyi yeniden
-  // kurmamak için ref üzerinden okunuyor.
   const routerRef = useRef(router);
   routerRef.current = router;
 
   useEffect(() => {
-    if (Platform.OS === 'web') return;
-
-    const navigate = (response: Notifications.NotificationResponse | null): void => {
-      const notification = response?.notification;
-      if (!notification) return;
-
-      const data = notification.request?.content?.data;
-      const link = data?.deepLink;
-      const activityId = data?.activityId;
-      const deepLink = typeof link === 'string' && link.startsWith('/') ? link
-        : typeof activityId === 'string' && activityId.length > 0 ? `/activity/${activityId}` : null;
-      if (!deepLink) return;
-
+    if (!token || Platform.OS === 'web') return;
+    let active = true;
+    let liveResponseReceived = false;
+    let lookup: { id: string; controller: AbortController } | undefined;
+    const navigate = async (response: Notifications.NotificationResponse | null) => {
+      const request = response?.notification.request;
+      if (!active || !request || request.identifier === lastHandled || request.identifier === lookup?.id) return;
+      lookup?.controller.abort();
+      const current = { id: request.identifier, controller: new AbortController() };
+      lookup = current;
+      const epoch = oturumKusagi();
+      const isCurrent = () => active && lookup === current && !current.controller.signal.aborted && epoch === oturumKusagi();
       try {
-        routerRef.current.push(deepLink as never);
-      } catch (error) {
-        // Silinmiş/geçersiz bir rotaya gitmek uygulamayı çökertmesin.
-        logError('useNotificationTap.navigate', error);
+        const destination = await openNotificationPush(token, request.content.data, current.controller.signal)
+          .catch(() => ({ route: NOTIFICATION_INBOX, rowId: undefined }));
+        if (!isCurrent()) return;
+        routerRef.current.push(destination.route as Href);
+        lastHandled = current.id;
+        if (destination.rowId) void changeInbox(token, 'okundu', destination.rowId);
+        if (isCurrent()) await Notifications.clearLastNotificationResponseAsync?.();
+      } catch {
+        logWarning('notifications.tap', new Error('Bildirim hedefi açılamadı'));
+      } finally {
+        if (lookup === current) lookup = undefined;
       }
     };
-
-    const subscription = Notifications.addNotificationResponseReceivedListener(navigate);
-
-    if (!coldStartHandled) {
-      coldStartHandled = true;
-      Notifications.getLastNotificationResponseAsync()
-        .then(navigate)
-        .catch((error) => logError('useNotificationTap.coldStart', error));
-    }
-
-    return () => subscription.remove();
-  }, []);
+    const listener = Notifications.addNotificationResponseReceivedListener((response) => {
+      liveResponseReceived = true;
+      void navigate(response);
+    });
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (!liveResponseReceived) return navigate(response);
+    }).catch(() => {
+      logWarning('notifications.tap', new Error('Son bildirim yanıtı okunamadı'));
+    });
+    return () => { active = false; lookup?.controller.abort(); listener.remove(); };
+  }, [token]);
 }

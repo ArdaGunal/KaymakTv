@@ -62,11 +62,15 @@ T.ok('Misafir kapisi var', /guestRestrictedMessage/.test(kanca));
 T.H('Rozet TTL ve kutu bos durumu');
 const graphCalls = [];
 const graph = { incomingRequestCount: 1, fetchFollowGraph: (...args) => graphCalls.push(args) };
+const emptyInbox = { rows: [], next: null, unread: 0, busy: false, loaded: true, error: null };
+let screenInbox;
+const renderInbox = (props) => screenInbox(props);
 const react = {
-  createElement: (type, props, ...children) => ({ type, props, children }),
+  createElement: (type, props, ...children) => type === renderInbox ? type(props) : { type, props, children },
   Fragment: 'Fragment',
   useEffect: (fn) => fn(),
   useState: (value) => [value, () => {}],
+  useMemo: (fn) => fn(),
   useCallback: (fn) => fn,
 };
 let requests = [];
@@ -79,7 +83,7 @@ const load = tsLoader(KOK, {
     StyleSheet: { create: (styles) => styles }, useWindowDimensions: () => ({ width: 400 }),
   },
   'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-  'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
+  'react-i18next': { useTranslation: () => ({ t: (key) => key, i18n: { language: 'tr' } }) },
   'expo-router': { useRouter: () => ({ push() {} }) },
   '../../../constants/mobilePalette': { nativeColor: () => '#000' },
   '../../constants/mobilePalette': { nativeColor: () => '#000' },
@@ -87,12 +91,14 @@ const load = tsLoader(KOK, {
   '../../components/icons': {},
   '../../../context/AuthContext': { useAuth: () => ({ accessToken: 'ornek', isGuest: false }) },
   '../../../store/followStore': { useFollowStore: (selector) => selector(graph) },
+  '../store/notificationInbox': { inboxBelongsTo: () => true, useNotificationInbox: (selector) => selector(emptyInbox) },
   '../../components/Avatar': { default: 'Avatar' },
   '../../components/settings/SettingsHeader': { SettingsHeader: 'SettingsHeader' },
   '../../hooks/useAppBack': { useAppBack: () => () => {} },
-  '../../hooks/useFollowRequests': { useFollowRequests: () => ({ requests, isLoading }) },
-  '../../features/notifications/components/EnableNotificationsBanner': { EnableNotificationsBanner: 'Banner' },
+  '../../features/notifications/hooks/useInboxScreen': { useInboxScreen: () => ({ requests, isLoading, inbox: emptyInbox }) },
+  '../../features/notifications/components/InboxList': { InboxList: renderInbox },
 });
+screenInbox = load('features/notifications/components/InboxList.tsx').InboxList;
 load('features/notifications/components/NotificationBadge.tsx').NotificationBadge();
 T.ok('Rozet grafi varsayilan TTL ve backoff ile cagirir', graphCalls.length === 1 && graphCalls[0].length === 0);
 
@@ -105,5 +111,11 @@ isLoading = true;
 T.ok('Yuklenirken bos kutu gorunmez', !JSON.stringify(screen()).includes('timeline.emptyTitle'));
 isLoading = false;
 T.ok('Istek yoksa bos kutu gorunur', JSON.stringify(screen()).includes('timeline.emptyTitle'));
+emptyInbox.rows = [{
+  id: 'row', title: 'Ornek bildirim', body: 'Icerik', read: false, createdAt: '2026-11-26T10:00:00Z',
+}];
+T.ok('Okunmamis satirin erisilebilir etiketi durumu bildirir', JSON.stringify(screen()).includes('"accessibilityLabel":"timeline.unread. Ornek bildirim'));
+emptyInbox.rows[0].read = true;
+T.ok('Okunmus satir okunmamis olarak anons edilmez', !JSON.stringify(screen()).includes('timeline.unread'));
 
 T.bitir();

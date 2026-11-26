@@ -18,14 +18,14 @@ import { groupByDateGroup } from '../../../utils/groupByDateGroup';
 import AktarimBandi from '../../../components/library/AktarimBandi';
 import { useAktarimGorunumu } from '../../../hooks/useAktarimGorunumu';
 import { nativeColor } from '../../../constants/mobilePalette';
+import { useUpcomingTab } from '../../../hooks/useUpcomingTab';
 
 export default function MoviesScreenWeb() {
   const { isDesktop } = useResponsive();
   const router = useRouter();
 
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState('izleme');
-  const [renderedTab, setRenderedTab] = useState('izleme');
+  const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
   const { t, i18n } = useTranslation('media');
   // §C33: aktarım sürerken "boş" YALANI gösterilmez (mobil ikizle aynı kural).
   const aktarim = useAktarimGorunumu();
@@ -56,11 +56,6 @@ export default function MoviesScreenWeb() {
   );
 
   const groupedUpcomingMovies = useMemo(() => groupByDateGroup(upcomingMovies), [upcomingMovies]);
-
-  const handleTabChange = useCallback((tab: string) => {
-    setActiveTab(tab);
-    setTimeout(() => setRenderedTab(tab), 50);
-  }, []);
 
   const onRefresh = useCallback(async () => {
     if (!accessToken) return;

@@ -62,15 +62,7 @@ export function onNotificationPermissionGranted(listener: () => void): () => voi
   return () => { grantListeners.delete(listener); };
 }
 
-/**
- * İzin ister.
- *
- * 🔴 BUNU UYGULAMA AÇILIŞINDA ÇAĞIRMA. iOS'ta bir kez reddedilen izin
- * uygulama içinden BİR DAHA istenemez; tek çıkış yolu kullanıcının cihaz
- * ayarlarına gitmesidir. Doğru an: kullanıcı Ayarlar'da bir bildirim
- * anahtarını İLK KEZ açtığında — anahtarın kendisi zaten niyeti anlatır,
- * ayrı bir açıklama ekranına gerek yoktur.
- */
+/** Sistem isteği kullanıcının açık izin verme eylemiyle açılır. */
 export async function requestPermission(): Promise<NotificationPermissionStatus> {
   if (!isSupportedPlatform()) return 'unsupported';
 
@@ -81,7 +73,7 @@ export async function requestPermission(): Promise<NotificationPermissionStatus>
     // `requestPermissionsAsync` çağırmak sistem diyaloğunu GÖSTERMEZ, sessizce
     // aynı reddi döndürür — kullanıcı butona basıp hiçbir şey olmadığını görür.
     if (current.granted) return 'granted';
-    if (!current.canAskAgain) return 'denied';
+    if (current.status !== 'undetermined' || !current.canAskAgain) return 'denied';
 
     const requested = await Notifications.requestPermissionsAsync();
     const status = mapStatus(requested);
@@ -89,7 +81,7 @@ export async function requestPermission(): Promise<NotificationPermissionStatus>
     return status;
   } catch (error) {
     logError('notifications.requestPermission', error);
-    return 'denied';
+    throw error;
   }
 }
 
