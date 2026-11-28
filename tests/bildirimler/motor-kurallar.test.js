@@ -71,10 +71,13 @@ test('Dizi 1 / 2 / 3 / 4 ve belgelenmiş tüm sezon sınırları', () => {
 test('Aynı gün farklı sezonlar için tek kutu ve nötr metin', () => {
   const [plan] = planla([kok(1, [bolum(1), { ...bolum(1), sezon: 3 }])]).planlar;
   assert.equal(plan.kategori, 'bolum_grup');
-  const metin = kutuMetni([{ id: 's', dil: 'tr', kategori: 'bolum_grup', baslik: 'S{sezon}', govde: '{adet}', agirlik: 1 }],
-    plan, { dil: 'tr' });
+  const sablon = { id: 's', dil: 'tr', kategori: 'bolum_grup', baslik: 'S{sezon}', govde: '{adet}', agirlik: 1 };
+  const metin = kutuMetni([sablon], plan, { dil: 'tr' });
   assert.equal(metin.sablon_id, null);
   assert.equal(metin.govde, 'Dizi · 2 yeni bölüm');
+  const duzeltme = kutuMetni([], plan, { dil: 'en', kutu_sablonu: sablon });
+  assert.equal(duzeltme.sablon_id, sablon.id);
+  assert.equal(duzeltme.govde, 'Dizi · 2 yeni bölüm');
 });
 
 test('Özet dizi birimlerinden oluşur, erken zamanı seçer ve gönderilmiş özete ekler', () => {

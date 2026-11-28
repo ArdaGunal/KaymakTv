@@ -35,6 +35,7 @@ const TAKIMLAR = [
   { ad: 'radar-takvim', grup: 'radar', dosya: 'radar/takvim.test.js', aciklama: 'Kaynak birlesimi, revizyon, ayna ve giden kutusu' },
   { ad: 'radar-ayna-bildirimi', grup: 'radar', dosya: 'radar/ayna-bildirimi.test.js', aciklama: 'Katalog onayi, ayna bildirimi kapilari ve yeniden deneme' },
   { ad: 'motor-kurallar', grup: 'motor', dosya: 'bildirimler/motor-kurallar.test.js', aciklama: 'K-52 zamanlama, gruplama, tercihler ve sablonlar' },
+  { ad: 'sablon-sql', grup: 'motor', dosya: 'bildirimler/sablon-sql.test.mjs', aciklama: '099b ve 103: 120 sablon metni taslakla birebir' },
   { ad: 'motor-akis', grup: 'motor', dosya: 'bildirimler/motor-akis.test.js', aciklama: 'GNL kapilari, Worker sozlesmesi ve idempotent teslim' },
   { ad: 'cekirdek', grup: 'lazyfetch', dosya: 'lazyfetch/cekirdek.test.js', aciklama: 'L1-L5: disk, tek-ucus, disiplin, SWR' },
   { ad: 'kopru', grup: 'lazyfetch', dosya: 'lazyfetch/trakt-koprusu.test.js', aciklama: 'M414: trakt-proxy beyaz listesi (arama acik, kapsam dar)' },
@@ -165,13 +166,15 @@ const TAKIMLAR = [
   { ad: 'otomatik', grup: 'arayuz', dosya: 'arayuz/otomatik-aktarim.test.mjs', aciklama: 'C33: kirilmaz otomatik Trakt aktarimi (motor + kaynak denetimi)' },
 ];
 
-const filtre = process.argv[2];
-const calisacak = filtre
-  ? TAKIMLAR.filter((t) => t.ad.includes(filtre) || t.grup === filtre || t.dosya.includes(filtre))
+const filtreler = process.argv.slice(2);
+const eslesir = (t, filtre) => t.ad.includes(filtre) || t.grup === filtre || t.dosya.includes(filtre);
+const calisacak = filtreler.length
+  ? TAKIMLAR.filter((t) => filtreler.some((filtre) => eslesir(t, filtre)))
   : TAKIMLAR;
 
-if (!calisacak.length) {
-  console.error(`Bilinmeyen takim/grup: "${filtre}"`);
+const bilinmeyen = filtreler.filter((filtre) => !TAKIMLAR.some((t) => eslesir(t, filtre)));
+if (bilinmeyen.length) {
+  console.error(`Bilinmeyen takim/grup: "${bilinmeyen.join('", "')}"`);
   console.error('Takimlar: ' + TAKIMLAR.map((t) => t.ad).join(', '));
   console.error('Gruplar:  ' + [...new Set(TAKIMLAR.map((t) => t.grup))].join(', '));
   process.exit(2);

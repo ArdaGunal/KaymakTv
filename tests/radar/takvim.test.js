@@ -22,6 +22,8 @@ const { resolveRequest } = require('../../server/lazyfetch/orchestrator');
 const T = baslat('RADAR TAKVIM VE GIDEN KUTUSU');
 process.env.ARCHIVE_ROOT = join(T.kok, 'arsiv');
 const simdi = Date.parse('2026-11-21T15:00:00Z');
+const tmdbBolumGunu = new Date(simdi + 10 * 86_400_000).toISOString().slice(0, 10);
+const tmdbBolumAni = `${tmdbBolumGunu}T00:00:00.000Z`;
 const A = '2026-12-05T21:15:00+03:00';
 const B = '2026-12-06T20:00:00Z';
 const TRAKT_A = '2026-12-05T18:15:00.000Z';
@@ -172,24 +174,27 @@ const sezon = (tarih, bolumler = [{ number: 1, ids: { trakt: 501 }, first_aired:
     tmdb: async (yol) => {
       istekler.push(yol);
       if (yol === '/tv/50') return { data: { id: 50, seasons: [{ id: 53, season_number: 2, episode_count: 1 }], number_of_seasons: 1 } };
-      return { data: { id: 53, season_number: 2, episodes: [{ id: 580, episode_number: 1, air_date: '2026-12-01' }] } };
+      return { data: { id: 53, season_number: 2, episodes: [{ id: 580, episode_number: 1, air_date: tmdbBolumGunu }] } };
     },
   }, dur, saat);
   const yaz = await radarYaz({ veri, beklenenRev: 0, simdi: simdi + 1 });
   assert.equal(yaz.ok, true, JSON.stringify(yaz));
   for (const girdi of yaz.girdiler) await girdi.yayinla?.();
-  const onbellek = await resolveRequest({
-    provider: 'trakt', path: traktSezonYolu, query: traktSezonSorgusu, fetcher: async () => assert.fail('Taze zarf varken istek'),
-  });
-  T.ok('Radar taze TTL varken de kaynağa gider ve onaydan sonra zarfı yeniler',
-    onbellek.status === 'fresh' && onbellek.data[0].episodes[0].first_aired === A);
+  Date.now = () => simdi + 1;
+  try {
+    const onbellek = await resolveRequest({
+      provider: 'trakt', path: traktSezonYolu, query: traktSezonSorgusu, fetcher: async () => assert.fail('Taze zarf varken istek'),
+    });
+    T.ok('Radar taze TTL varken de kaynağa gider ve onaydan sonra zarfı yeniler',
+      onbellek.status === 'fresh' && onbellek.fetchedAt === simdi && onbellek.data[0].episodes[0].first_aired === A);
+  } finally { Date.now = gercekSaat; }
   const kok = depo.takvim(dizi).kaymak_id;
   const kapali = altAgacFazlari(depo.db, [kok]);
   process.env.RADAR_ACIK = process.env.RADAR_YAZ = '1';
   const fazlar = altAgacFazlari(depo.db, [kok]).flatMap((f) => f.satirlar);
   T.ok('Trakt kesin saat ve TMDB tek basina duyurdugu bolum aynaya gider',
     fazlar.some((e) => e.type === 'episode' && e.season_number === 1 && e.first_aired === TRAKT_A) &&
-    fazlar.some((e) => e.type === 'episode' && e.season_number === 2 && e.first_aired === '2026-12-01T00:00:00.000Z') &&
+    fazlar.some((e) => e.type === 'episode' && e.season_number === 2 && e.first_aired === tmdbBolumAni) &&
     istekler.join(',') === '/shows/5,/shows/5/seasons,/tv/50,/tv/50/season/2');
 
   delete process.env.RADAR_ACIK;
@@ -216,9 +221,9 @@ const sezon = (tarih, bolumler = [{ number: 1, ids: { trakt: 501 }, first_aired:
     bellek.prepare("INSERT INTO radar_takvim (tur,trakt_id,kaymak_id,takvim_rev,kaynak_at,ayna_hazir_at,veri) VALUES ('show',5,'d',2,?,0,?)")
       .run(simdi + 5, JSON.stringify({ satirlar: [eksikSatir] }));
     const bellekFazi = altAgacFazlari(bellek, ['d']).flatMap((r) => r.satirlar).find((r) => r.kaymak_id === 'b');
-    T.ok('TMDB-yalniz 2026-12-01 eksik yanittan sonra disk ve bellek aynasinda kalir',
+    T.ok('TMDB-yalniz yayin tarihi eksik yanittan sonra disk ve bellek aynasinda kalir',
       eksikYaz.ok && !eksikYaz.tam && eksikSatir.durum === 'eksik_yanit' && eksikSatir.ayna_kaynak_at === simdi + 1 &&
-      eksikFaz.first_aired === '2026-12-01T00:00:00.000Z' && bellekFazi.first_aired === eksikFaz.first_aired);
+      eksikFaz.first_aired === tmdbBolumAni && bellekFazi.first_aired === eksikFaz.first_aired);
   } finally { bellek.close(); }
   const aynaBolum = () => altAgacFazlari(depo.db, [kok]).flatMap((f) => f.satirlar)
     .find((r) => r.type === 'episode' && r.season_number === 2)?.first_aired;
@@ -240,7 +245,7 @@ const sezon = (tarih, bolumler = [{ number: 1, ids: { trakt: 501 }, first_aired:
   const yeniArsivAyna = aynaBolum();
   hamDamga.run(simdi, kok);
   T.ok('Eksik, takipsiz ve terk yuvalar elenir; ilgisiz yeni Trakt yukunde TMDB tarihi kalir',
-    [eksikAyna, takipsizAyna, terkAyna].every((v) => v === null) && yeniArsivAyna === '2026-12-01T00:00:00.000Z');
+    [eksikAyna, takipsizAyna, terkAyna].every((v) => v === null) && yeniArsivAyna === tmdbBolumAni);
 
   const hashA = olaylariCikar(film, [], takvimCikar({ tur: 'movie', trakt: { released: '2026-12-05' } }), 2, simdi)[0];
   const hashB = olaylariCikar(film, [], takvimCikar({ tur: 'movie', trakt: { released: '2026-12-07' } }), 2, simdi)[0];

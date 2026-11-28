@@ -109,6 +109,60 @@ test('Kutu yazılırken tercih kapalıysa Worker push çağrısı kurulmaz', asy
   assert.equal(kutu.baslik, 'Dizi');
 });
 
+test('Bozuk şablon atlanır, yalnız aynı dilde geçerli şablonla kutu ve push hazırlanır', async () => {
+  const baslik = '{Test} ü\uFFFD';
+  const plan = { ...bolum, birimler: [{ ...bolum.birimler[0], baslik, sezon: null }] };
+  const bozuk = [
+    { ...sablon, id: 'boru', baslik: '|Y|e|n|i|' },
+    { ...sablon, id: 'unicode', govde: 'Bozuk \uFFFD' },
+  ];
+  const uygulanamaz = [
+    { ...sablon, id: 'yer-tutucu', govde: 'Bölüm {yer_tutucu}' },
+    { ...sablon, id: 'eksik-deger', govde: 'Sezon {sezon}' },
+  ];
+  const en = { ...sablon, id: 'en', dil: 'en', govde: 'Episode {bolum}' };
+  const digerBolum = { ...icerik, sezon: 3, bolum: 1, kimlik: 'show:1:3:1' };
+  const icerikler = [icerik, digerBolum];
+  const grup = { ...bolum, kategori: 'bolum_grup', icerikler,
+    birimler: [{ baslik: 'Dizi', sezon: null, bolum: null, icerikler }] };
+  const grupSablonu = { ...sablon, kategori: 'bolum_grup', govde: 'Sezon {sezon} · {adet} yeni bölüm' };
+  const yazilanlar = [];
+  const gidenler = [];
+  const worker = {
+    teslim: async ({ kutu, push }) => {
+      yazilanlar.push(kutu);
+      return { durum: 'uygulandi', gonderim_idler: push ? ['niyet'] : [] };
+    },
+    push: async ({ gonderim_idler }) => {
+      gidenler.push(...gonderim_idler);
+      return { sonuclar: [{ id: 'niyet', durum: 'kabul_edildi' }] };
+    },
+  };
+  const kos = (sablonlar, teslimPlani = plan) => gonderimTuru({
+    worker: { ...worker, gonderimAdaylari: async () => sayfa([{ ...aday, plan: teslimPlani, rastgele: () => 0 }]) },
+    takvimiDogrula: dogrula, sablonlar: async () => sablonlar, saat: () => simdi, dur,
+  });
+
+  const gunluk = [];
+  const oncekiWarn = console.warn;
+  console.warn = (mesaj) => gunluk.push(mesaj);
+  try {
+    const basarili = { kutu: 1, istek: 1, iptal: 0, cakisma: 0, hata: 0 };
+    assert.deepEqual(await kos([...bozuk, ...uygulanamaz, en, sablon]), basarili);
+    assert.deepEqual(await kos(bozuk), basarili);
+    assert.deepEqual(await kos([grupSablonu], grup), basarili);
+  } finally {
+    console.warn = oncekiWarn;
+  }
+  assert.deepEqual(gunluk, Array(2).fill('[Bildirim] sablon_gecersiz kategori=bolum_yakinda dil=tr'));
+  assert.deepEqual(yazilanlar.map(({ sablon_id, baslik, govde }) => [sablon_id, baslik, govde]), [
+    [sablon.id, baslik, 'Bölüm 3'],
+    [null, 'Yeni bölüm yakında', baslik],
+    [null, 'Yeni bölümler', 'Dizi · 2 yeni bölüm'],
+  ]);
+  assert.deepEqual(gidenler, ['niyet', 'niyet', 'niyet']);
+});
+
 test('Worker uygun olmayan adayın iptal nedenini çözer', async () => {
   const worker = {
     gonderimAdaylari: async () => sayfa([{ ...aday, gonderilebilir: false }]),

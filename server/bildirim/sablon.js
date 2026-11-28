@@ -12,7 +12,8 @@ const AYLAR_TR = [
 ];
 const AYLAR_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const GRAFEM = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-const YER_TUTUCU = /\{([a-z]+)\}/g;
+const YER_TUTUCU = /\{([\p{L}\p{N}_]+)\}/gu;
+const BOZUK_METIN = /\uFFFD|^\|.\|/u;
 const YEDEK_BASLIKLAR = {
   sezon_duyuru: ['Yeni sezon tarihi', 'New season date'],
   sezon_duyuru_tarihsiz: ['Yeni sezon duyuruldu', 'New season announced'],
@@ -69,14 +70,28 @@ function sablonHavuzu(oku, saat = Date.now) {
   };
 }
 
-function sablonSec(satirlar, { kategori, dil, son_sablon_id, yerTutucular, rastgele = Math.random }) {
-  const uygun = satirlar.filter((s) => s.kategori === kategori &&
-    [...s.baslik.matchAll(YER_TUTUCU), ...s.govde.matchAll(YER_TUTUCU)].every(([, k]) => yerTutucular.has(k)));
+function sablonSec(satirlar, { kategori, dil, son_sablon_id, yerTutucular, rastgele = Math.random, kutu_sablonu }) {
+  if (kutu_sablonu === null || (kutu_sablonu && kutu_sablonu.kategori !== kategori)) return;
+  const uygun = satirlar.filter((s) => s.kategori === kategori);
   const istenen = typeof dil === 'string' ? dil.toLowerCase().split('-')[0] : 'en';
   const dilHavuzu = uygun.filter((s) => s.dil === istenen);
-  const havuz = dilHavuzu.length ? dilHavuzu : uygun.filter((s) => s.dil === 'en');
-  const alternatifler = havuz.filter((s) => s.id !== son_sablon_id);
-  const adaylar = alternatifler.length ? alternatifler : havuz;
+  const havuz = kutu_sablonu
+    ? [kutu_sablonu, ...uygun.filter((s) => s.dil === kutu_sablonu.dil && s.id !== kutu_sablonu.id)]
+    : dilHavuzu.length ? dilHavuzu : uygun.filter((s) => s.dil === 'en');
+  let bozukSablonVar = false;
+  const gecerli = havuz.filter(({ baslik, govde }) => {
+    const metinler = [baslik, govde];
+    if (metinler.some((metin) => BOZUK_METIN.test(metin))) {
+      bozukSablonVar = true;
+      return false;
+    }
+    return metinler.every((metin) => [...metin.matchAll(YER_TUTUCU)].every(([, k]) => yerTutucular.has(k)));
+  });
+  if (bozukSablonVar) console.warn(`[Bildirim] sablon_gecersiz kategori=${kategori} dil=${havuz[0].dil}`);
+  if (!gecerli.length) return;
+  if (gecerli[0] === kutu_sablonu) return kutu_sablonu;
+  const alternatifler = gecerli.filter((s) => s.id !== son_sablon_id);
+  const adaylar = alternatifler.length ? alternatifler : gecerli;
   let pay = rastgele() * adaylar.reduce((n, s) => n + s.agirlik, 0);
   return adaylar.find((s) => (pay -= s.agirlik) < 0) ?? adaylar.at(-1);
 }
@@ -93,29 +108,25 @@ function kutuMetni(satirlar, plan, { dil, son_sablon_id, rastgele, kutu_sablonu 
     tarih: yayinGunu(tarih, zaman_dilimi, takvimGunu),
   };
   const yerTutucular = new Set(Object.keys(parametreler).filter((k) => parametreler[k] !== null && parametreler[k] !== ''));
-  const secilen = kutu_sablonu === undefined
-    ? sablonSec(satirlar, { kategori, dil, son_sablon_id, yerTutucular, rastgele })
-    : kutu_sablonu && sablonSec([kutu_sablonu], {
-      kategori, dil: kutu_sablonu.dil, yerTutucular, rastgele: () => 0,
-    });
+  const secilen = sablonSec(satirlar, { kategori, dil, son_sablon_id, yerTutucular, rastgele, kutu_sablonu });
   const dilSecimi = secilen?.dil ?? kutu_sablonu?.dil ?? dil;
   const tr = typeof dilSecimi === 'string' && dilSecimi.toLowerCase().split('-')[0] === 'tr';
   const degerler = { ...parametreler, tarih: tarihMetni(tarih, zaman_dilimi, secilen?.dil ?? (tr ? 'tr' : 'en'), takvimGunu) };
-  if (!secilen) {
-    const { baslik, adet } = parametreler;
-    const yedek = YEDEK_BASLIKLAR[kategori][tr ? 0 : 1];
-    let govde = baslik;
-    if (kategori.startsWith('sosyal_')) govde = tr ? 'Bildirimlerini görmek için aç.' : 'Open to view your notifications.';
-    if (kategori === 'sezon_duyuru') govde = [baslik, degerler.tarih].filter(Boolean).join(' · ');
-    if (['bolum_grup', 'sezon_yayinlandi'].includes(kategori)) govde = `${baslik} · ${adet} ${tr ? 'yeni bölüm' : 'new episodes'}`;
-    if (kategori === 'gunluk_ozet') govde = tr ? `Bugün ${adet} yapım yayında.` : `${adet} titles out today.`;
-    return { sablon_id: kutu_sablonu?.id ?? null, dil: tr ? 'tr' : 'en', baslik: yedek, govde: govde || yedek, adet, parametreler };
+  if (secilen) {
+    const isle = (metin) => metin.replace(YER_TUTUCU, (_, k) => String(degerler[k]));
+    return {
+      sablon_id: secilen.id, dil: secilen.dil, baslik: isle(secilen.baslik), govde: isle(secilen.govde),
+      adet: parametreler.adet, parametreler,
+    };
   }
-  const isle = (metin) => metin.replace(YER_TUTUCU, (_, k) => String(degerler[k]));
-  return {
-    sablon_id: secilen.id, dil: secilen.dil, baslik: isle(secilen.baslik), govde: isle(secilen.govde),
-    adet: parametreler.adet, parametreler,
-  };
+  const { baslik, adet } = parametreler;
+  const yedek = YEDEK_BASLIKLAR[kategori][tr ? 0 : 1];
+  let govde = baslik;
+  if (kategori.startsWith('sosyal_')) govde = tr ? 'Bildirimlerini görmek için aç.' : 'Open to view your notifications.';
+  if (kategori === 'sezon_duyuru') govde = [baslik, degerler.tarih].filter(Boolean).join(' · ');
+  if (['bolum_grup', 'sezon_yayinlandi'].includes(kategori)) govde = `${baslik} · ${adet} ${tr ? 'yeni bölüm' : 'new episodes'}`;
+  if (kategori === 'gunluk_ozet') govde = tr ? `Bugün ${adet} yapım yayında.` : `${adet} titles out today.`;
+  return { sablon_id: kutu_sablonu?.id ?? null, dil: tr ? 'tr' : 'en', baslik: yedek, govde: govde || yedek, adet, parametreler };
 }
 
 module.exports = { KATEGORILER, tarihMetni, basligiKisalt, sablonHavuzu, sablonSec, kutuMetni };
