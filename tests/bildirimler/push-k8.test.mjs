@@ -13,11 +13,12 @@ const id = '1800ce27-614a-43ad-9748-6f73d38c78e7';
 const metadata = { tz: 'UTC', dil: 'tr' };
 const basariliKayit = { data: { success: true, bag_nesli: '9007199254740993' } };
 
-function cihazKur() {
+function cihazKur(isDevice = true) {
   const disk = new Map();
   const istekler = [];
   let uuidSayisi = 0;
   let dismissCount = 0;
+  let tokenCagrilari = 0;
   let simdi = 1_000_000;
   let cevapla = async () => basariliKayit;
   const load = () => tsLoader(root, {
@@ -26,11 +27,14 @@ function cihazKur() {
       uuidSayisi++;
       return uuidSayisi === 1 ? id : `1800ce27-614a-43ad-9748-${String(uuidSayisi).padStart(12, '0')}`;
     } },
-    'expo-device': { isDevice: true },
+    'expo-device': { isDevice },
     'expo-notifications': {
       dismissAllNotificationsAsync: async () => { dismissCount++; },
       getPermissionsAsync: async () => ({ status: 'granted' }),
-      getExpoPushTokenAsync: async () => ({ data: token }),
+      getExpoPushTokenAsync: async () => {
+        tokenCagrilari++;
+        return { data: token };
+      },
     },
     'expo-secure-store': {
       getItemAsync: async (key) => disk.get(key) ?? null,
@@ -45,6 +49,10 @@ function cihazKur() {
       return cevapla(yol, govde);
     } } },
   }, {
+    process: { env: {
+      EXPO_PUBLIC_KAYMAK_WORKER_URL: 'https://worker.invalid',
+      EXPO_PUBLIC_AG_IZLE: process.env.EXPO_PUBLIC_AG_IZLE,
+    } },
     Date: class extends Date { static now() { return simdi; } },
     setTimeout: () => 1,
     clearTimeout() {},
@@ -54,9 +62,36 @@ function cihazKur() {
     baglar: () => JSON.parse(disk.get(baglarKey)),
     uuidSayisi: () => uuidSayisi,
     dismissCount: () => dismissCount,
+    tokenCagrilari: () => tokenCagrilari,
     yanit: (fn) => { cevapla = fn; },
     ilerle: (ms) => { simdi += ms; },
   };
+}
+
+T.H('Emulatorde push token kaydi');
+{
+  const oncekiBayrak = process.env.EXPO_PUBLIC_AG_IZLE;
+  try {
+    delete process.env.EXPO_PUBLIC_AG_IZLE;
+    const bayraksiz = cihazKur(false);
+    bayraksiz.disk.set(authKey, 'hesap-A');
+    assert.equal(await bayraksiz.load().registerPushToken('hesap-A', metadata), false);
+    assert.equal(bayraksiz.tokenCagrilari(), 0);
+    assert.equal(bayraksiz.istekler.length, 0);
+    T.ok('Bayrak yokken emulatorde Expo tokeni istenmez', true);
+
+    process.env.EXPO_PUBLIC_AG_IZLE = '1';
+    const agTest = cihazKur(false);
+    agTest.disk.set(authKey, 'hesap-A');
+    assert.equal(await agTest.load().registerPushToken('hesap-A', metadata), true);
+    assert.equal(agTest.tokenCagrilari(), 1);
+    assert.equal(agTest.istekler[0].yol, '/notifications/register');
+    assert.equal(agTest.istekler[0].body.token, token);
+    T.ok('AG test bayragi emulatorde Expo tokenini alip kaydeder', true);
+  } finally {
+    if (oncekiBayrak === undefined) delete process.env.EXPO_PUBLIC_AG_IZLE;
+    else process.env.EXPO_PUBLIC_AG_IZLE = oncekiBayrak;
+  }
 }
 
 T.H('Kurulum ve yaniti kaybolan kayit');

@@ -128,7 +128,10 @@ function currentPlatform(): PushPlatform | null {
 
 async function getExpoPushToken(): Promise<string | null> {
   try {
-    if (!Device.isDevice) return null;
+    // Google Play hizmetleri yoksa getExpoPushTokenAsync hata fırlatır. Yayında
+    // bu log gürültüsünü önlemek için emülatörü atla. --ag test paketi, Google
+    // Play hizmetli emülatörde push/K8 sınaması için token alımına izin verir.
+    if (!Device.isDevice && process.env.EXPO_PUBLIC_AG_IZLE !== "1") return null;
     const permission = await Notifications.getPermissionsAsync();
     if (permission.status !== 'granted') return null;
     const token = (await Notifications.getExpoPushTokenAsync())?.data;
