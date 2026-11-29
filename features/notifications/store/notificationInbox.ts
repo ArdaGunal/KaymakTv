@@ -58,14 +58,20 @@ function enqueue(
   return next;
 }
 
-export function refreshInbox(token: string): Promise<void> {
+export function refreshInbox(token: string, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
   const owner = withScope(token);
   if (!owner.refreshing) {
     owner.refreshing = enqueue(owner, 'load', async (current) => {
-      const page = await fetchInboxPage(token);
-      if (!current()) return;
-      owner.cursors.clear();
-      useNotificationInbox.setState({ ...page, loaded: true });
+      if (signal?.aborted) return;
+      try {
+        const page = await fetchInboxPage(token, undefined, undefined, signal);
+        if (!current() || signal?.aborted) return;
+        owner.cursors.clear();
+        useNotificationInbox.setState({ ...page, loaded: true });
+      } catch (error) {
+        if (!signal?.aborted) throw error;
+      }
     }).finally(() => { owner.refreshing = undefined; });
   }
   return owner.refreshing;

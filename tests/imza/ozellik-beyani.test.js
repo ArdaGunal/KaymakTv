@@ -8,7 +8,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('node:child_process');
 const { ozellikleriEkle, OZELLIKLER } = require('../../plugins/withOptionalFeatures');
+const { bashBul } = require('../sunucu/bash');
 
 const KOK = path.join(__dirname, '..', '..');
 let gecti = 0, kaldi = 0;
@@ -80,6 +82,29 @@ if (fs.existsSync(gercek)) {
 } else {
   console.log('  (android/ yok — gercek manifest denetimi atlandi; prebuild sonrasi yeniden kos)');
 }
+
+const betik = fs.readFileSync(path.join(KOK, 'scripts/apk-derle.sh'), 'utf8').replace(/\r\n/g, '\n');
+const bas = betik.indexOf('\ncd "$KOK/android"\n');
+const son = betik.indexOf('\nesac\n', bas);
+const bayraklar = betik.slice(bas + '\ncd "$KOK/android"\n'.length, son + '\nesac\n'.length);
+const bash = bashBul();
+if (bash && bas >= 0 && son > bas) {
+  for (const [arg, ag, google] of [['', '0', '0'], ['--ag', '1', '0'], ['--google-test', '0', '1'], ['--aab', '0', '0']]) {
+    // Yalnızca argüman bölümünü çalıştır, Android/Gradle adımlarına girme.
+    const sonuc = spawnSync(bash, ['-ec', `${bayraklar}\nbash -c 'echo "$EXPO_PUBLIC_AG_IZLE $EXPO_PUBLIC_GOOGLE_GIRIS_TEST"'`,
+      'apk-derle.sh', arg], {
+      encoding: 'utf8', env: { ...process.env, EXPO_PUBLIC_AG_IZLE: '1', EXPO_PUBLIC_GOOGLE_GIRIS_TEST: '1' },
+    });
+    kontrol(`APK bayraklari (${arg || 'varsayilan'}): AG=${ag}, Google=${google}`,
+      sonuc.status === 0 && sonuc.stdout.trim() === `${ag} ${google}`);
+  }
+} else {
+  // Bash bulunmayan ortamlarda betiğin aynı varsayılan ve AG dalını kaynakta denetle.
+  kontrol('APK bayraklari varsayilanda 0, --ag dalinda 1', bas >= 0 && son > bas &&
+    /^export EXPO_PUBLIC_AG_IZLE=0 EXPO_PUBLIC_GOOGLE_GIRIS_TEST=0$/m.test(bayraklar) &&
+    /^\s*--ag\) export EXPO_PUBLIC_AG_IZLE=1;/m.test(bayraklar));
+}
+kontrol('EAS production AG bayragi 0', require('../../eas.json').build.production.env.EXPO_PUBLIC_AG_IZLE === '0');
 
 console.log(`\n${kaldi === 0 ? '🎉 TUMU GECTI' : '🔴 BASARISIZ'} — gecen ${gecti}, kalan ${kaldi}`);
 process.exit(kaldi === 0 ? 0 : 1);

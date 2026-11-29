@@ -9,6 +9,7 @@ import * as SecureStore from '../../../utils/secureStorage';
 import axios from 'axios';
 import type { PushMetadata } from './pushMetadata';
 import { pushBaglariniOku, pushBaglariniYaz, pushKurulumunuOku, type PushBag } from './pushBagDeposu';
+import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
 
 import { logError, logWarning } from '../../../utils/errorLog';
 
@@ -156,16 +157,28 @@ const TAZELEME_ARALIGI_MS = 12 * 60 * 60 * 1000;
 const SINIR_BEKLEMESI_MS = 10 * 60 * 1000;
 let sonKayit: { anahtar: string; zaman: number } | null = null;
 let beklemeBitis = 0;
-let ucan: { auth: string; imza: string; sonuc: Promise<boolean> } | null = null;
+let ucan: { auth: string; imza: string; kusak: number; sonuc: Promise<boolean> } | null = null;
 let cikisSayisi = 0;
 let kayitDonemi = 0;
-let sonDeneme: { anahtar: string; bag: PushBag } | null = null;
+const kayitDevamDinleyicileri = new Set<() => void>();
+
+export const pushKaydiAskida = (): boolean => cikisSayisi > 0;
+
+export function onPushKaydiDevamEtti(dinleyici: () => void): () => void {
+  kayitDevamDinleyicileri.add(dinleyici);
+  return () => { kayitDevamDinleyicileri.delete(dinleyici); };
+}
 
 /** Çıkış başladıktan sonra eski oturum için yeni istek başlatılmaz. */
 export function pushKaydiniAskidaTut(): () => void {
   cikisSayisi++;
   kayitDonemi++;
-  return () => { cikisSayisi--; };
+  return () => {
+    cikisSayisi--;
+    if (cikisSayisi === 0) {
+      for (const dinleyici of kayitDevamDinleyicileri) dinleyici();
+    }
+  };
 }
 
 export function registerPushToken(
@@ -173,21 +186,23 @@ export function registerPushToken(
 ): Promise<boolean> {
   if (cikisSayisi || !isCurrent()) return Promise.resolve(false);
   const imza = JSON.stringify(metadata);
+  const kusak = oturumKusagi();
+  const donem = kayitDonemi;
   if (ucan?.auth === accessToken) {
     const mevcut = ucan;
-    const donem = kayitDonemi;
-    if (mevcut.imza === imza) return mevcut.sonuc;
-    return mevcut.sonuc.then(() => donem === kayitDonemi && registerPushToken(accessToken, metadata, isCurrent));
+    if (mevcut.kusak === kusak && mevcut.imza === imza) return mevcut.sonuc;
+    return mevcut.sonuc.then(() => kusak === oturumKusagi() && donem === kayitDonemi &&
+      registerPushToken(accessToken, metadata, isCurrent));
   }
-  const sonuc = registerTekil(accessToken, metadata, imza, kayitDonemi).finally(() => {
+  const sonuc = registerTekil(accessToken, metadata, imza, donem, kusak).finally(() => {
     if (ucan?.sonuc === sonuc) ucan = null;
   });
-  ucan = { auth: accessToken, imza, sonuc };
+  ucan = { auth: accessToken, imza, kusak, sonuc };
   return sonuc;
 }
 
-async function registerTekil(auth: string, metadata: PushMetadata, imza: string, donem: number): Promise<boolean> {
-  const oturumAcik = () => donem === kayitDonemi && !cikisSayisi;
+async function registerTekil(auth: string, metadata: PushMetadata, imza: string, donem: number, kusak: number): Promise<boolean> {
+  const oturumAcik = () => kusak === oturumKusagi() && donem === kayitDonemi && !cikisSayisi;
   let istek: PushBag | undefined;
   try {
     if (!KAYMAK_WORKER_URL || Date.now() < beklemeBitis) return false;
@@ -196,23 +211,20 @@ async function registerTekil(auth: string, metadata: PushMetadata, imza: string,
     const token = await getExpoPushToken();
     if (!token || (await getAuthToken()) !== auth || !oturumAcik()) return false;
 
-    const anahtar = JSON.stringify([platform, token, auth]);
-    const kayitAnahtari = JSON.stringify([anahtar, imza]);
+    const kayitAnahtari = JSON.stringify([platform, token, auth, kusak, imza]);
     if (sonKayit?.anahtar === kayitAnahtari && Date.now() - sonKayit.zaman < TAZELEME_ARALIGI_MS) return true;
 
     istek = await cihazIslemi(async () => {
       if (!oturumAcik()) return;
       const baglar = await pushBaglariniOku();
-      const kurulum = await pushKurulumunuOku();
-      const onceki = sonDeneme;
-      if (onceki?.anahtar === anahtar && baglar.aktif.some((bag) => bag.kurulum_id === onceki.bag.kurulum_id)) {
-        return onceki.bag;
-      }
+      const onceki = [...baglar.aktif].reverse().find((bag) => bag.token === token);
+      if (onceki && baglar.aktif.at(-1) === onceki) return onceki;
       // Yetkiyi HTTP isteğinden önce sakla. Yanıt kaybolsa da çıkışta bu bağ hedeflenebilir.
-      const bag: PushBag = { token, kurulum_id: `k8.${kurulum}.${randomUUID()}` };
+      const bag: PushBag = onceki ?? { token, kurulum_id: `k8.${await pushKurulumunuOku()}.${randomUUID()}` };
+      if (!oturumAcik()) return;
+      if (onceki) baglar.aktif = baglar.aktif.filter((aktif) => aktif !== onceki);
       baglar.aktif.push(bag);
       await pushBaglariniYaz(baglar);
-      if (oturumAcik()) sonDeneme = { anahtar, bag };
       return bag;
     });
     if (!istek || !oturumAcik() || (await getAuthToken()) !== auth || !oturumAcik()) return false;
@@ -220,7 +232,7 @@ async function registerTekil(auth: string, metadata: PushMetadata, imza: string,
     yoldakiKayitlar.add(bagAnahtari(bag));
     const res = await axios.post(
       `${KAYMAK_WORKER_URL}/notifications/register`,
-      { traktAccessToken: auth, platform, ...bag, ...metadata },
+      { traktAccessToken: auth, platform, token, kurulum_id: bag.kurulum_id, ...metadata },
       { ...pushIstekSecenekleri, timeout: 12000 },
     );
     if (res.data?.success !== true) return false;
@@ -232,7 +244,6 @@ async function registerTekil(auth: string, metadata: PushMetadata, imza: string,
       baglar.bekleyen.push(...eskiler.filter((b) => b.token !== token));
       baglar.aktif = baglar.aktif.slice(sira);
       await pushBaglariniYaz(baglar);
-      if (sonDeneme?.bag.kurulum_id === bag.kurulum_id) sonDeneme = null;
       if (oturumAcik()) sonKayit = { anahtar: kayitAnahtari, zaman: Date.now() };
     });
     return true;
@@ -256,7 +267,6 @@ async function registerTekil(auth: string, metadata: PushMetadata, imza: string,
 export async function unregisterPushToken(): Promise<boolean> {
   kayitDonemi++;
   sonKayit = null;
-  sonDeneme = null;
   beklemeBitis = 0;
   ucan = null;
   if (!currentPlatform()) return true;

@@ -8,9 +8,9 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { resetFetchState } from '../services/library/fetchers';
 import { clearMyTraktSlug } from '../services/api/myIdentity';
 import {
-  bekleyenPushBirakmalariniGonder, pushAgiDegisti, pushKaydiniAskidaTut, unregisterPushToken,
+  bekleyenPushBirakmalariniGonder, pushAgiDegisti, unregisterPushToken,
 } from '../features/notifications/services/pushTokens';
-import { resetNotificationInbox } from '../features/notifications/store/notificationInbox';
+import { bildirimCikisiniBaslat } from './bildirimCikisi';
 import { aktarimiDurdur } from '../services/import/aktarimBaglanti';
 import { useFeedStore } from '../features/feed/store/feedStore';
 import { useBenimProfilimStore } from '../store/benimProfilimStore';
@@ -113,20 +113,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     return onSessionExpired(() => {
       oturumKusaginiIlerlet();
-      resetNotificationInbox();
       stopWatchedOutbox();
       stopHiddenOutbox();
+      const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
+      void unregisterPushToken().finally(pushKaydiniDevamEttir);
       console.warn('[Auth] Oturum süresi doldu, kullanıcı çıkışa alınıyor.');
+      // Misafir kipinin süresi dolacak bir oturumu yoktur.
       setAccessToken(null);
-      // `setIsGuest(false)` BİLİNÇLİ OLARAK KALDIRILDI (2026-08-30): "oturum
-      // sona erdi" TANIM GEREĞİ giriş yapmış bir kullanıcıyla ilgilidir;
-      // misafirin sona erecek bir oturumu YOKTUR. Gerçek bir kullanıcı için
-      // bu satır zaten no-op'tu (`saveTokens` isGuest'i çoktan false yapar),
-      // ama misafir için YIKICIYDI: `traktGuestMode` diskte 'true' kalırken
-      // bellekteki `isGuest` false'a düşüyor, `(protected)/_layout.tsx`
-      // kullanıcıyı karşılama ekranına atıyor ve iki kaynak uygulama yeniden
-      // açılana kadar tutarsız kalıyordu. Kök neden traktClient.ts'te
-      // kapatıldı; bu satır üçüncü kalkan.
     });
   }, []);
 
@@ -142,7 +135,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // kimliğe bağlı önbellekler çıkıştakiyle aynı biçimde sıfırlanır; oturum KAPANMAZ.
   useEffect(() => onKimlikDegisti(() => {
     oturumKusaginiIlerlet();
-    resetNotificationInbox();
+    const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
+    void unregisterPushToken().finally(pushKaydiniDevamEttir);
     useFollowStore.getState().reset();
     useFeedStore.getState().reset();
     // M544: kendi profilim (disk + RAM) — önceki hesabın adı/sayıları sızmasın.
@@ -312,18 +306,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const removeKeys = async () => {
     oturumKusaginiIlerlet(); // M538: yoldaki eski-oturum istekleri artık hiçbir şey yazmaz (D8 yarışı)
-    resetNotificationInbox();
-    const pushKaydiniDevamEttir = pushKaydiniAskidaTut();
+    let pushKaydiniDevamEttir: (() => void) | undefined;
     try {
-      // ── §C33 / M430: otomatik aktarım motoru TOKEN'LARDAN ÖNCE durur ──
-      // Aksi hâlde silme ile bir sonraki render arasında adım atan şerit
-      // boş token'la "yenileme" deniyor, Discord'a hata ve oturum-sona-erdi
-      // sinyali düşüyordu.
+      // §C33 / M430: Boş token'la yenilemeye başlamadan aktarım ve kuyrukları durdur.
       aktarimiDurdur();
       stopWatchedOutbox();
       stopHiddenOutbox();
-
-      // K8: bağı önce diske al. Oturumsuz bırakma arkada çalışır.
+      pushKaydiniDevamEttir = bildirimCikisiniBaslat();
+      // K8: Bağ önce diske alınır. Worker'a bırakma isteği oturumsuz yürür.
       await unregisterPushToken();
 
       await SecureStore.deleteItemAsync('traktAccessToken');
@@ -371,7 +361,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } catch (error) {
       console.error('Error removing keys:', error);
     } finally {
-      pushKaydiniDevamEttir();
+      pushKaydiniDevamEttir?.();
     }
   };
 

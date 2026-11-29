@@ -117,6 +117,28 @@ test('Takvim değişimi ve dilim değişimi tamamlanmış bölümü yeniden gön
   assert.deepEqual(planla([dizi], { izlenen: ['show:1:2:1'] }).planlar, []);
 });
 
+test('Vadesi gelen tekil teslim aynı gün yeni bölümlerle özetlenmez', () => {
+  const kokler = [1, 2, 3, 4].map((id) => kok(id, [bolum(1)]));
+  const [ilk] = planla(kokler.slice(0, 1)).planlar;
+  const onceki = [{ ...ilk, id: 'ilk', durum: 'bekliyor' }];
+  const vade = T(ilk.planlanan_an);
+  const vadeOncesi = planla(kokler.slice(0, 3), { onceki }, vade - 1);
+  assert.deepEqual(vadeOncesi.korunanlar, []);
+  assert.equal(vadeOncesi.planlar[0].kategori, 'gunluk_ozet');
+  assert.deepEqual(vadeOncesi.planlar[0].bolum_kimlikleri, ['show:1:2:1', 'show:2:2:1', 'show:3:2:1']);
+
+  const vadesinde = planla(kokler.slice(0, 3), { onceki }, vade);
+  assert.deepEqual(vadesinde.korunanlar, ['ilk']);
+  assert.deepEqual(vadesinde.duzeltmeler, []);
+  assert.deepEqual(vadesinde.planlar.map((p) => p.bolum_kimlikleri), [['show:2:2:1'], ['show:3:2:1']]);
+  assert.ok(vadesinde.planlar.every((p) => p.kategori !== 'gunluk_ozet'));
+
+  const ozetli = planla(kokler, { onceki }, vade);
+  assert.deepEqual(ozetli.korunanlar, ['ilk']);
+  assert.equal(ozetli.planlar[0].kategori, 'gunluk_ozet');
+  assert.deepEqual(ozetli.planlar[0].bolum_kimlikleri, ['show:2:2:1', 'show:3:2:1', 'show:4:2:1']);
+});
+
 test('Gönderilmiş dizinin sonradan eklenen bölümü ikinci push veya özet üretmez', () => {
   const [oncekiPlan] = planla([kok(1, [bolum(1)])]).planlar;
   const yeni = planla([kok(1, [bolum(1), bolum(2)]), kok(2, [bolum(1)]), kok(3, [bolum(1)])], {

@@ -20,6 +20,7 @@
     "production": {
       "autoIncrement": true,
       "env": {
+        "EXPO_PUBLIC_AG_IZLE": "0",
         "EXPO_PUBLIC_DAGITIM": "play"
       },
       "android": {

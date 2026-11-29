@@ -39,12 +39,12 @@ function parseRow(raw: unknown): InboxRow | null {
 
 async function request(
   token: string, path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown,
-  params?: Record<string, string | number>,
+  params?: Record<string, string | number>, signal?: AbortSignal,
 ) {
   const url = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL?.replace(/\/+$/, '');
   if (!url) throw new Error('Bildirim sunucusu tanımlı değil');
   const response = await axios.request({
-    url: `${url}/bildirim/${path}`, method, data, params,
+    url: `${url}/bildirim/${path}`, method, data, params, signal,
     headers: { Authorization: `Bearer ${token}` }, timeout: 8000,
   });
   const result = notificationObject(response.data);
@@ -53,11 +53,11 @@ async function request(
 }
 
 export async function fetchInboxPage(
-  token: string, once?: string, size = PAGE_SIZE,
+  token: string, once?: string, size = PAGE_SIZE, signal?: AbortSignal,
 ): Promise<InboxPage> {
   const result = await request(token, 'kutu', 'GET', undefined, {
     yetenekler: CAPABILITY, sayfa: size, ...(once ? { once } : {}),
-  });
+  }, signal);
   if (!Array.isArray(result.satirlar) || (result.sonraki !== null &&
     (typeof result.sonraki !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(result.sonraki)))
     || typeof result.okunmamis !== 'number' || !Number.isSafeInteger(result.okunmamis) || result.okunmamis < 0) {

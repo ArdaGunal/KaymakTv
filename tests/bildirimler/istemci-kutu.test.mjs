@@ -22,6 +22,8 @@ const prefs = { ...initialPrefs };
 let epoch = 0;
 let failDelete = false;
 let defer;
+let requestSignal;
+let tapTimeout;
 const load = tsLoader(root, {
   zustand: { create: (init) => {
     let state = init();
@@ -31,6 +33,7 @@ const load = tsLoader(root, {
     };
   } },
   '../../../services/auth/oturumDenetimi': { oturumKusagi: () => epoch },
+  '../../feed/services/supabaseClient': { supabase: {} },
   axios: { default: { request: async (config) => {
     calls.push(json(config));
     const path = new URL(config.url).pathname;
@@ -39,6 +42,7 @@ const load = tsLoader(root, {
       return { data: { success: true, tercih: { ...prefs, ignored: true } } };
     }
     if (path === '/bildirim/kutu') {
+      requestSignal = config.signal;
       const data = config.params.once === 'page_2' ? {
         satirlar: [row(first), row(second)], sonraki: null, okunmamis: 2,
       } : {
@@ -52,7 +56,12 @@ const load = tsLoader(root, {
     }
     return { data: { success: !(path === '/bildirim/sil' && failDelete) } };
   } } },
-}, { process: { env: { EXPO_PUBLIC_KAYMAK_WORKER_URL: 'https://worker.invalid///' } } });
+}, {
+  process: { env: { EXPO_PUBLIC_KAYMAK_WORKER_URL: 'https://worker.invalid///' } },
+  AbortController,
+  setTimeout: (fn, ms) => { assert.equal(ms, 3000); tapTimeout = fn; return fn; },
+  clearTimeout: () => { tapTimeout = undefined; },
+});
 
 const api = load('features/notifications/services/notificationApi.ts');
 const { useNotificationInbox, refreshInbox, loadMoreInbox, changeInbox, resetNotificationInbox, getCachedInboxRow } =
@@ -106,8 +115,30 @@ await old;
 assert.equal(state().rows.length, 0);
 assert.equal(state().loaded, false);
 assert.match(fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8'),
-  /const removeKeys = async \(\) => \{[^]*?resetNotificationInbox\(\);[^]*?await unregisterPushToken\(\);/);
+  /const removeKeys = async \(\) => \{[^]*?bildirimCikisiniBaslat\(\);[^]*?await unregisterPushToken\(\);/);
 T.ok('Cikis sirasi bayat sunucu yanitinin kutuyu geri doldurmasini engeller', true);
+
+const { openNotificationPush } = load('features/notifications/services/openNotification.ts');
+for (const cancel of [false, true]) {
+  resetNotificationInbox();
+  const network = Promise.withResolvers();
+  defer = network.promise;
+  const tap = new AbortController();
+  const destination = openNotificationPush(token, { kutu_id: first }, tap.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  const inFlight = refreshInbox(token);
+  assert.equal(requestSignal.aborted, false);
+  if (cancel) tap.abort();
+  else tapTimeout();
+  assert.equal((await destination).route, '/notifications');
+  assert.equal(requestSignal.aborted, true);
+  assert.equal(tapTimeout, undefined);
+  network.resolve();
+  await inFlight;
+  assert.equal(state().loaded, false);
+}
+defer = undefined;
+T.ok('Zaman asimi ve dokunma iptali HTTP sinyaline ulasir, gec gelen yanit kutuyu doldurmaz', true);
 
 T.H('Bes sunucu tercihi');
 assert.deepEqual(Array.from(api.PREFERENCE_KEYS), keys);

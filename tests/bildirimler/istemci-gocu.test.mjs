@@ -40,9 +40,13 @@ function fixture({ os = 'android', version = 35 } = {}) {
   let foreground;
   let dispose;
   let previousDeps;
+  const retryRef = {};
+  const timers = new Map();
+  const identityListeners = new Set();
+  const epochListeners = new Set();
   const plain = (value) => JSON.parse(JSON.stringify(value));
   const load = () => tsLoader(root, {
-    react: { useEffect(effect, deps) {
+    react: { useRef: (current) => { retryRef.current ??= current; return retryRef; }, useEffect(effect, deps) {
       if (previousDeps?.every((dep, i) => dep === deps[i])) return;
       dispose?.();
       previousDeps = deps;
@@ -98,8 +102,14 @@ function fixture({ os = 'android', version = 35 } = {}) {
     },
     '../../utils/errorLog': { logWarning() {} },
     '../../../utils/errorLog': { logWarning: (_, error) => warnings.push(error.message), logError() {} },
-    '../../../services/auth/oturumDenetimi': { oturumKusagi: () => state.epoch },
-    '../../feed/services/profile': { getMyProfile: async (access) => ({ userId: access === auth ? userA : userB }) },
+    '../../../services/auth/oturumDenetimi': {
+      oturumKusagi: () => state.epoch,
+      onOturumKusagiDegisti: (listener) => { epochListeners.add(listener); return () => epochListeners.delete(listener); },
+    },
+    '../../../services/auth/benKimligi': {
+      onKimlikDegisti: (listener) => { identityListeners.add(listener); return () => identityListeners.delete(listener); },
+    },
+    '../../feed/services/profile': { getMyProfile: async (access) => ({ userId: access === 'hesap-B' ? userB : userA }) },
     '../../feed/services/userBlocks': {
       MY_USER_ID_STORAGE_KEY: 'myIdentity.supabaseUserId',
       isValidUserId: (id) => id === userA || id === userB,
@@ -116,9 +126,23 @@ function fixture({ os = 'android', version = 35 } = {}) {
         return { data: { success: true } };
       },
     } },
+  }, {
+    setTimeout: (fn, delay) => { timers.set(fn, delay); return fn; },
+    clearTimeout: (fn) => { timers.delete(fn); },
   });
+  const advanceEpoch = () => {
+    state.epoch++;
+    for (const listener of epochListeners) listener();
+  };
   return {
-    load, local, secure, posts, puts, events, state, i18n, nativeCalls, warnings,
+    load, local, secure, posts, puts, events, state, i18n, nativeCalls, warnings, timers, advanceEpoch,
+    changeIdentity: () => { for (const listener of identityListeners) listener(); advanceEpoch(); },
+    runRetry: (delay) => {
+      assert.deepEqual([...timers.values()], [delay]);
+      const [fn] = timers.keys();
+      timers.delete(fn);
+      fn();
+    },
     foreground: () => foreground(),
     close: () => dispose?.(),
   };
@@ -173,6 +197,27 @@ T.H('Hesaba bagli goc, cikis ve tekrar giris');
   assert.equal(f.puts.length, 0);
   assert.ok(legacy.every((key) => !f.local.has(key)));
   T.ok('Oturumsuz ilk acilista sahipsiz tercih sonraki hesaba atanmaz', true);
+}
+
+for (const sameSession of [true, false]) {
+  const f = fixture();
+  const migration = f.load()('features/notifications/services/notificationMigration.ts');
+  f.local.delete('myIdentity.supabaseUserId');
+  f.state.plansRemain = true;
+  assert.equal(await migration.ensureNotificationMigration(auth), false);
+  assert.equal(f.secure.has(migrationKey), false);
+  const next = sameSession ? 'yenilenmis-token' : 'hesap-B';
+  if (!sameSession) f.advanceEpoch();
+  f.secure.set('traktAccessToken', next);
+  f.state.plansRemain = false;
+  assert.equal(await migration.ensureNotificationMigration(next), true);
+  assert.equal(f.puts.length, sameSession ? 1 : 0);
+  if (sameSession) {
+    assert.equal(f.puts[0].auth, `Bearer ${next}`);
+    assert.equal(f.puts[0].body.tumu, false);
+    assert.deepEqual(JSON.parse(f.secure.get(migrationKey)).accounts, { [userA]: { status: 'done' } });
+  }
+  T.ok(sameSession ? 'Token yenilenince eski tercihin sahibi korunur' : 'Kusak degisince eski tercih yeni hesaba atanmaz', true);
 }
 
 {
@@ -278,6 +323,62 @@ T.H('Kanal veya goc eksikken kayit; hazir olunca yetenek ve metadata');
   g.close();
   T.ok('Goc ve dort kanal ayri ayri yetenek kapisini tutar', true);
   T.ok('Tz/dil degisimi 12 saati beklemez ve ayni metadata ile yeniden kayit gitmez', true);
+}
+
+T.H('Goc tekrar zamanlayicisi ve kimlik degisimi');
+{
+  const f = fixture();
+  const { usePushRegistration } = f.load()('features/notifications/hooks/usePushRegistration.ts');
+  f.state.plansRemain = true;
+  usePushRegistration(auth, false);
+  await flush();
+  for (const delay of [30_000, 120_000, 600_000]) {
+    f.runRetry(delay);
+    await flush();
+  }
+  assert.equal(f.events.filter((event) => event === 'verify').length, 4);
+  assert.equal(f.timers.size, 0);
+  f.close();
+  T.ok('Basarisiz goc 30 sn, 2 dk ve 10 dk sonra en cok uc kez denenir', true);
+}
+
+for (const action of ['success', 'logout', 'identity', 'unmount']) {
+  const f = fixture();
+  const { usePushRegistration } = f.load()('features/notifications/hooks/usePushRegistration.ts');
+  f.state.failedPut = true;
+  usePushRegistration(auth, false);
+  await flush();
+  assert.deepEqual([...f.timers.values()], [30_000]);
+  f.state.failedPut = false;
+  if (action === 'success') f.foreground();
+  if (action === 'logout') f.advanceEpoch();
+  if (action === 'identity') f.changeIdentity();
+  if (action === 'unmount') f.close();
+  if (action !== 'success') assert.equal(f.timers.size, 0);
+  await flush();
+  assert.equal(f.timers.size, 0);
+  if (action === 'success' || action === 'identity') {
+    assert.deepEqual(f.posts.at(-1).body.yetenekler, ['sunucu_bildirim_v1']);
+    assert.equal(f.puts.length, 2);
+  } else {
+    assert.equal(f.puts.length, 1);
+  }
+  f.close();
+  T.ok(`${action}: bekleyen goc tekrari iptal edilir`, true);
+}
+
+{
+  const f = fixture();
+  const { usePushRegistration } = f.load()('features/notifications/hooks/usePushRegistration.ts');
+  usePushRegistration(auth, false);
+  await flush();
+  assert.equal(f.posts.length, 1);
+  f.changeIdentity();
+  await flush();
+  assert.equal(f.posts.length, 2);
+  assert.deepEqual(f.posts[0].body, f.posts[1].body);
+  f.close();
+  T.ok('Kimlik olayi token ve metadata ayniyken kaydi hemen yeniler', true);
 }
 
 T.bitir();

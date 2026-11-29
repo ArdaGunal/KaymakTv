@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import yardimci from '../yardimci.js';
 import { tsLoader } from '../ts-test-loader.mjs';
@@ -18,22 +19,36 @@ function cihazKur(isDevice = true) {
   const istekler = [];
   let uuidSayisi = 0;
   let dismissCount = 0;
+  let clearCount = 0;
   let tokenCagrilari = 0;
+  let expoToken = token;
+  let userId = 'hesap-A';
+  let temizlik = async () => {};
+  let inboxResets = 0;
   let simdi = 1_000_000;
   let cevapla = async () => basariliKayit;
-  const load = () => tsLoader(root, {
-    'react-native': { Platform: { OS: 'android' } },
+  const loader = () => tsLoader(root, {
+    react: { useEffect: (effect) => effect(), useRef: (current) => ({ current }) },
+    'react-native': {
+      Platform: { OS: 'android' },
+      AppState: { addEventListener: () => ({ remove() {} }) },
+    },
+    '@react-native-community/netinfo': { default: { addEventListener: () => () => {} } },
+    'react-i18next': { useTranslation: () => ({ i18n: { language: 'tr', getFixedT: () => (key) => key } }) },
+    'expo-localization': { useCalendars: () => [], useLocales: () => [] },
     'expo-crypto': { randomUUID: () => {
       uuidSayisi++;
       return uuidSayisi === 1 ? id : `1800ce27-614a-43ad-9748-${String(uuidSayisi).padStart(12, '0')}`;
     } },
     'expo-device': { isDevice },
     'expo-notifications': {
-      dismissAllNotificationsAsync: async () => { dismissCount++; },
+      setNotificationHandler() {},
+      dismissAllNotificationsAsync: async () => { dismissCount++; await temizlik(); },
+      clearLastNotificationResponseAsync: async () => { clearCount++; },
       getPermissionsAsync: async () => ({ status: 'granted' }),
       getExpoPushTokenAsync: async () => {
         tokenCagrilari++;
-        return { data: token };
+        return { data: expoToken };
       },
     },
     'expo-secure-store': {
@@ -42,6 +57,15 @@ function cihazKur(isDevice = true) {
       deleteItemAsync: async (key) => { disk.delete(key); },
     },
     '../../../utils/errorLog': { logError() {}, logWarning() {} },
+    '../channels': { ensureNotificationChannels: async () => true },
+    '../permissions': { onNotificationPermissionGranted: () => () => {} },
+    '../services/notificationMigration': { ensureNotificationMigration: async () => true },
+    '../services/pushMetadata': { readPushMetadata: () => ({ ...metadata }) },
+    '../../features/feed/services/userBlocks': {
+      getMySupabaseUserId: async () => userId,
+      setMySupabaseUserId: async (id) => { userId = id; },
+    },
+    '../features/notifications/store/notificationInbox': { resetNotificationInbox: () => { inboxResets++; } },
     axios: { default: { post: async (url, body) => {
       const yol = new URL(url).pathname;
       const govde = JSON.parse(JSON.stringify(body));
@@ -56,12 +80,17 @@ function cihazKur(isDevice = true) {
     Date: class extends Date { static now() { return simdi; } },
     setTimeout: () => 1,
     clearTimeout() {},
-  })('features/notifications/services/pushTokens.ts');
+  });
   return {
-    disk, istekler, load,
+    disk, istekler, loader,
+    load: () => loader()('features/notifications/services/pushTokens.ts'),
     baglar: () => JSON.parse(disk.get(baglarKey)),
     uuidSayisi: () => uuidSayisi,
     dismissCount: () => dismissCount,
+    clearCount: () => clearCount,
+    inboxResets: () => inboxResets,
+    tokenDegistir: (deger) => { expoToken = deger; },
+    temizligiBeklet: (bitis) => { temizlik = () => bitis; },
     tokenCagrilari: () => tokenCagrilari,
     yanit: (fn) => { cevapla = fn; },
     ilerle: (ms) => { simdi += ms; },
@@ -95,6 +124,24 @@ T.H('Emulatorde push token kaydi');
 }
 
 T.H('Kurulum ve yaniti kaybolan kayit');
+{
+  const C = cihazKur();
+  C.disk.set(authKey, 'hesap-A');
+  assert.equal(await C.load().registerPushToken('hesap-A', metadata), true);
+  const ilk = C.baglar().aktif[0];
+  const yeniSurec = C.load();
+  const uuidSayisi = C.uuidSayisi();
+  assert.equal(await yeniSurec.registerPushToken('hesap-A', metadata), true);
+  assert.equal(C.istekler.at(-1).body.kurulum_id, ilk.kurulum_id);
+  assert.equal(C.uuidSayisi(), uuidSayisi);
+  T.ok('Ayni hesapta soguk acilis ayni kurulum_id degerini kullanir', true);
+  C.yanit(async (yol) => yol === '/notifications/release' ? { status: 204 } : basariliKayit);
+  C.tokenDegistir('ExponentPushToken[yeni]');
+  assert.equal(await yeniSurec.registerPushToken('hesap-A', metadata), true);
+  assert.notEqual(C.baglar().aktif[0].kurulum_id, ilk.kurulum_id);
+  assert.equal(C.uuidSayisi(), uuidSayisi + 1);
+  T.ok('Yeni Expo tokeni yeni bag alir', true);
+}
 {
   const C = cihazKur();
   const app = C.load();
@@ -147,6 +194,62 @@ T.H('Kurulum ve yaniti kaybolan kayit');
 }
 
 T.H('Cikis, geciken kayit ve hesap degisimi');
+{
+  const C = cihazKur();
+  const load = C.loader();
+  const app = load('features/notifications/services/pushTokens.ts');
+  const { usePushRegistration } = load('features/notifications/hooks/usePushRegistration.ts');
+  const { benKimliginiDogrula, onKimlikDegisti } = load('services/auth/benKimligi.ts');
+  const { oturumKusaginiIlerlet } = load('services/auth/oturumDenetimi.ts');
+  const { bildirimCikisiniBaslat } = load('context/bildirimCikisi.ts');
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const auth = 'ayni-oturum-tokeni';
+  let cozumlenenHesap = 'hesap-A';
+  let sunucuBagi;
+  C.disk.set(authKey, auth);
+  C.yanit(async (yol, govde) => {
+    if (yol === '/notifications/release') return { status: 503 };
+    assert.equal(govde.traktAccessToken, auth);
+    if (sunucuBagi?.sahip !== cozumlenenHesap && sunucuBagi?.kurulum_id === govde.kurulum_id) {
+      return { data: { success: false } };
+    }
+    sunucuBagi = { sahip: cozumlenenHesap, kurulum_id: govde.kurulum_id };
+    return basariliKayit;
+  });
+  const kayitIstekleri = () => C.istekler.filter(({ yol }) => yol === '/notifications/register');
+  usePushRegistration(auth, false);
+  await flush();
+  const eski = C.baglar().aktif[0];
+  assert.deepEqual(sunucuBagi, { sahip: 'hesap-A', kurulum_id: eski.kurulum_id });
+
+  const kaynak = fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8');
+  const dinleyici = kaynak.slice(kaynak.indexOf('useEffect(() => onKimlikDegisti('), kaynak.indexOf('// Simetrik abonelik'));
+  assert.match(dinleyici, /oturumKusaginiIlerlet\(\);\s*const pushKaydiniDevamEttir = bildirimCikisiniBaslat\(\);\s*void unregisterPushToken\(\)\.finally\(pushKaydiniDevamEttir\);/);
+  onKimlikDegisti(() => {
+    oturumKusaginiIlerlet();
+    const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
+    void app.unregisterPushToken().finally(pushKaydiniDevamEttir);
+  });
+  const temizlikBitisi = Promise.withResolvers();
+  C.temizligiBeklet(temizlikBitisi.promise);
+  cozumlenenHesap = 'hesap-B';
+  assert.equal(await benKimliginiDogrula(cozumlenenHesap), true);
+  await flush();
+  assert.deepEqual(C.baglar(), { aktif: [], bekleyen: [eski] });
+  assert.equal(C.inboxResets(), 1);
+  assert.equal(C.dismissCount(), 1);
+  assert.equal(kayitIstekleri().length, 1);
+  temizlikBitisi.resolve();
+  await flush();
+
+  assert.equal(kayitIstekleri().length, 2);
+  const yeni = kayitIstekleri()[1].body;
+  assert.equal(yeni.token, eski.token);
+  assert.notEqual(yeni.kurulum_id, eski.kurulum_id);
+  assert.deepEqual(sunucuBagi, { sahip: 'hesap-B', kurulum_id: yeni.kurulum_id });
+  assert.deepEqual(C.baglar(), { aktif: [{ token, kurulum_id: yeni.kurulum_id }], bekleyen: [eski] });
+  T.ok('Ayni tokenin hesabi degisince eski bag kuyruga girer ve aski sonrasi yeni hesap yeni kurulum_id ile kaydolur', true);
+}
 {
   const C = cihazKur();
   const app = C.load();
@@ -205,9 +308,29 @@ T.H('SecureStore gecisi ve bozuk kayit');
 T.H('Cikista tepsi temizligi');
 {
   const cihaz = cihazKur();
-  assert.equal(await cihaz.load().unregisterPushToken(), true);
+  const load = cihaz.loader();
+  const app = load('features/notifications/services/pushTokens.ts');
+  const { bildirimCikisiniBaslat } = load('context/bildirimCikisi.ts');
+  cihaz.disk.set(authKey, 'hesap-A');
+  assert.equal(await app.registerPushToken('hesap-A', metadata), true);
+  app.pushAgiDegisti(false);
+  cihaz.disk.delete(authKey); // traktClient süre dolunca oturum anahtarlarını önce siliyor.
+  const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
+  assert.equal(cihaz.inboxResets(), 1);
+  assert.equal(await app.unregisterPushToken(), true);
+  assert.equal(cihaz.baglar().aktif.length, 0);
+  assert.equal(cihaz.baglar().bekleyen.length, 1);
+  assert.equal(cihaz.clearCount(), 1);
   assert.equal(cihaz.dismissCount(), 1);
-  T.ok('K8 cikisi tepsiyi bosaltir', true);
+  cihaz.disk.set(authKey, 'hesap-B');
+  assert.equal(await app.registerPushToken('hesap-B', metadata), false);
+  pushKaydiniDevamEttir();
+  assert.equal(await app.registerPushToken('hesap-B', metadata), true);
+  const auth = fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8');
+  const expiration = auth.slice(auth.indexOf('return onSessionExpired('), auth.indexOf('const removeKeysRef'));
+  assert.match(expiration, /bildirimCikisiniBaslat\(\)[^]*?unregisterPushToken\(\)\.finally\(pushKaydiniDevamEttir\)/);
+  assert.doesNotMatch(expiration, /setIsGuest\(/);
+  T.ok('Oturum suresi dolunca ortak cikis kutuyu sifirlar, oturumsuz bagi kuyruklar, tepsiyi ve son yaniti temizler', true);
 }
 
 T.bitir();

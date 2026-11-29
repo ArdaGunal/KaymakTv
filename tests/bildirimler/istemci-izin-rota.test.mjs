@@ -188,12 +188,17 @@ for (const obsolete of [
 T.ok('Izin teklifi odak ve AppState ile denetlenir; eski komponent ve depo dosyalari yok', true);
 
 T.H('Izinli rota ve eski Expo verisi');
+let coldRow = null;
+let inboxRefreshes = 0;
 const load = tsLoader(root, {
   '../../feed/services/supabaseClient': { supabase: {} },
-  '../store/notificationInbox': { getCachedInboxRow: () => null },
+  '../store/notificationInbox': {
+    getCachedInboxRow: (_, rowId) => coldRow?.id === rowId ? coldRow : null,
+    refreshInbox: async () => { inboxRefreshes++; },
+  },
   axios: { default: {} },
   react: {},
-});
+}, { AbortController });
 const routes = load('features/notifications/services/notificationRoutes.ts');
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const comment = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -248,8 +253,10 @@ const modern = await openNotificationPush('hesap', { kutu_id: id.toUpperCase(), 
 });
 assert.equal(modern.route, upcoming);
 assert.equal(modern.rowId, id);
+assert.equal(inboxRefreshes, 0);
 assert.equal((await openNotificationPush('hesap', { kutu_id: id }, signal)).route, inbox);
-T.ok('Yalniz kutu_id ayni hesabin belleginden cozulur; bulunamazsa HTTP taramasi yapmadan kutuya duser', true);
+assert.equal(inboxRefreshes, 1);
+T.ok('Yalniz kutu_id bellekte yoksa kutu bir kez yenilenir; ikinci arama da bossa kutu acilir', true);
 
 const navigated = [];
 const read = [];
@@ -257,7 +264,7 @@ let listener;
 let cleared = 0;
 let cleanupTap;
 const response = (identifier, data) => ({ notification: { request: { identifier, content: { data } } } });
-const cold = response('cold', { deepLink: '/account' });
+const cold = response('cold', { kutu_id: comment });
 const active = response('active', { deepLink: path, kutu_id: id });
 let cachedResponse = cold;
 let finishOldLookup;
@@ -279,6 +286,10 @@ const tap = tsLoader(root, {
       return new Promise((resolve) => { finishOldLookup = resolve; });
     }
     if (data.fail) return Promise.reject(new Error('ag hatasi'));
+    if (data.kutu_id === comment) return openNotificationPush(token, data, signal, undefined, undefined, async () => {
+      inboxRefreshes++;
+      coldRow = { id: comment, target: { rota: 'dizi', trakt_id: 42 } };
+    });
     return openNotificationPush(token, data, signal);
   } },
   '../store/notificationInbox': { changeInbox: (...args) => read.push(args) },
@@ -288,8 +299,9 @@ await tick();
 listener(cold);
 listener(active);
 await tick();
-assert.deepEqual(navigated, [inbox, path]);
-assert.deepEqual(read, [['hesap', 'okundu', id]]);
+assert.deepEqual(navigated, ['/show/42', path]);
+assert.deepEqual(read, [['hesap', 'okundu', comment], ['hesap', 'okundu', id]]);
+assert.equal(inboxRefreshes, 2);
 assert.equal(cleared, 2);
 T.ok('Soguk ve acik uygulama dokunuslari ayni izin kontrolunden gecer, yinelenen yanit atlanir', true);
 cachedResponse = response('slow', { deepLink: path, slow: true });
@@ -301,7 +313,7 @@ await tick();
 assert.equal(oldSignal.aborted, true);
 finishOldLookup({ route: '/movie/72' });
 await tick();
-assert.deepEqual(navigated, [inbox, path, path]);
+assert.deepEqual(navigated, ['/show/42', path, path]);
 assert.equal(cleared, 3);
 cachedResponse = response('failed', { fail: true });
 listener(cachedResponse);

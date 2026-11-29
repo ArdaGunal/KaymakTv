@@ -26,7 +26,9 @@ set -euo pipefail
 KOK="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$KOK/android"
 
-unset EXPO_PUBLIC_AG_IZLE EXPO_PUBLIC_GOOGLE_GIRIS_TEST EXPO_PUBLIC_DAGITIM
+# Expo .env dosyalarını yeniden yüklese de betik değerleri önceliklidir.
+export EXPO_PUBLIC_AG_IZLE=0 EXPO_PUBLIC_GOOGLE_GIRIS_TEST=0
+unset EXPO_PUBLIC_DAGITIM
 # Dagitim kanali (YAYIN_ONCESI_PLAN Adim 1): bu betigin APK'lari yan yuklenir → guncelleme dugmesi
 # indirme sayfasini acar. Play paketi (AAB) 'play' ile derlenir (eas.json production ve --aab).
 # Her derlemede ACIKCA ayarlanir: Metro onbellegi eski degeri tasimasin.

@@ -99,7 +99,7 @@ async function removeLegacyKeys(): Promise<void> {
   if (keys.length) await AsyncStorage.multiRemove(keys);
 }
 
-let initialSession: { epoch: number; token: string | null } | undefined;
+let initialSession: { epoch: number; signedIn: boolean } | undefined;
 let flight: { token: string | null; session: number; result: Promise<boolean> } | undefined;
 
 async function migrate(token: string | null, session: number): Promise<boolean> {
@@ -117,7 +117,7 @@ async function migrate(token: string | null, session: number): Promise<boolean> 
   const captureLegacy = async (allowNetwork: boolean) => {
     if (state.legacy !== null) return;
     const prefs = readPrefs(await AsyncStorage.getItem(LEGACY_PREFS_KEY));
-    if (token && session === initialSession?.epoch && token === initialSession.token && Object.keys(prefs).length) {
+    if (token && session === initialSession?.epoch && initialSession.signedIn && Object.keys(prefs).length) {
       if (!await current()) throw new Error('Oturum değişti');
       const storedId = await AsyncStorage.getItem(MY_USER_ID_STORAGE_KEY);
       if (!isValidUserId(storedId) && !allowNetwork) return;
@@ -164,7 +164,7 @@ async function migrate(token: string | null, session: number): Promise<boolean> 
 export function ensureNotificationMigration(token: string | null): Promise<boolean> {
   if (Platform.OS === 'web') return Promise.resolve(false);
   const session = oturumKusagi();
-  initialSession ??= { epoch: session, token };
+  initialSession ??= { epoch: session, signedIn: !!token };
   if (flight?.session === session && flight.token === token) return flight.result;
   const previous = flight?.result;
   const result = Promise.resolve(previous).then(() =>

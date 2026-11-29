@@ -124,11 +124,15 @@ function planlariHesapla({ girdi, kokler, simdi, motorBaslangic }) {
   const bitenler = new Map(tamamlanan.map((p) => [p.dedupe_anahtari, p]));
   const ozetler = new Set(tamamlanan.filter((p) => p.kategori === 'gunluk_ozet').map((p) => p.dedupe_anahtari));
   const bekleyenUyeler = new Set();
-  const korunanPlanlar = onceki.filter((p) => p.durum === 'bekliyor' &&
-    p.icerikler.every((u) => takipli.has(kokKimligi(u))) && p.icerikler.some((u) => {
-      const kok = takipli.get(kokKimligi(u));
-      return !aynayaHazir(kok) || kok.satirlar.some((s) => s.sezon === u.sezon && s.bolum === u.bolum && s.durum === 'eksik_yanit');
-    }));
+  // Vadesi gelen teslim gönderimde olabilir. Üyeleri yeni gruplara katma.
+  const korunanPlanlar = onceki.filter((p) => p.durum === 'bekliyor' && (
+    Date.parse(p.planlanan_an) <= simdi || (
+      p.icerikler.every((u) => takipli.has(kokKimligi(u))) && p.icerikler.some((u) => {
+        const kok = takipli.get(kokKimligi(u));
+        return !aynayaHazir(kok) || kok.satirlar.some((s) => s.sezon === u.sezon && s.bolum === u.bolum && s.durum === 'eksik_yanit');
+      })
+    )
+  ));
   const korunanAnahtarlar = new Set(korunanPlanlar.map((p) => p.dedupe_anahtari));
   const korunanUyeler = new Set(korunanPlanlar.filter((p) => !duyuruMu(p)).flatMap((p) => p.icerikler.map((u) => u.kimlik)));
   for (const p of onceki) {

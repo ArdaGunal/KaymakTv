@@ -30,7 +30,7 @@ T.ok('GIRIS-G-02: Google girisi HERKESE ACIK (tek satir, kapatmak = false)', /ex
 const envDosyalari = ['.env', '.env.local', '.env.production'].filter(var_);
 T.ok('.env dosyalarinda bayrak YOK (web/yayin paketine gomulmesin)', envDosyalari.every((f) => !/EXPO_PUBLIC_GOOGLE_GIRIS_TEST/.test(oku(f))), envDosyalari.join(','));
 const derle = oku('scripts/apk-derle.sh');
-T.ok('apk-derle.sh yayin derlemesinde bayragi SILIYOR', /unset EXPO_PUBLIC_AG_IZLE EXPO_PUBLIC_GOOGLE_GIRIS_TEST/.test(derle));
+T.ok('apk-derle.sh yayin derlemesinde bayragi 0 olarak aktarir', /^export [^\r\n]*\bEXPO_PUBLIC_GOOGLE_GIRIS_TEST=0\b/m.test(derle));
 T.ok('--google-test ayri adla cikiyor (yanlislikla yuklenmesin)', /--google-test\) export EXPO_PUBLIC_GOOGLE_GIRIS_TEST=1;.*EK="-GOOGLE-TEST"/.test(derle));
 
 T.H('Dugme + mantik');
