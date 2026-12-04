@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { akisCanliliginaAboneOl, akisCanlilikSekmeleri } from '../services/akisCanlilik';
 import { useFollowStore } from '../../../store/followStore';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { useFeedStore } from '../store/feedStore';
 
 export function useFeedRealtime(etkin: boolean, misafir: boolean, epoch: number, token: string | null, sahip: string | null): void {
@@ -10,15 +11,21 @@ export function useFeedRealtime(etkin: boolean, misafir: boolean, epoch: number,
   useEffect(() => {
     if (!etkin) return;
     if (!misafir) void useFollowStore.getState().fetchFollowGraph();
+    let etkinAbonelik = true;
     const canlilik = akisCanliliginaAboneOl(misafir, epoch, (yazar, tablo) => {
       const takipte = !!yazar && useFollowStore.getState().connectionStates[yazar] === 'following';
-      const { guncellemeBildir } = useFeedStore.getState();
-      akisCanlilikSekmeleri(tablo, yazar, sahipRef.current, takipte).forEach(guncellemeBildir);
+      void akisCanlilikSekmeleri(tablo, yazar, sahipRef.current, takipte, misafir).then((sekmeler) => {
+        if (!etkinAbonelik || epoch !== oturumKusagi()) return;
+        sekmeler.forEach(useFeedStore.getState().guncellemeBildir);
+      }).catch((error) => {
+        if (etkinAbonelik && epoch === oturumKusagi()) console.warn("[Akış] Güncelleme denetlenemedi:", error);
+      });
     });
     const app = AppState.addEventListener('change', (durum) => {
       if (durum === 'active') canlilik.oneGeldi();
     });
     return () => {
+      etkinAbonelik = false;
       canlilik.birak();
       app.remove();
     };

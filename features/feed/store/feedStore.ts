@@ -75,6 +75,12 @@ export function akisListesiniOku(anahtar: AkisListeAnahtari) {
   return useFeedStore.getState().listeler[anahtar] ?? BOS_AKIS_LISTESI;
 }
 
+export function agdanGelenAkisaBildir(sekme: AkisSekmesi | null): boolean {
+  if (!sekme || akisListesiniOku(sekme).kaynak !== 'ag') return false;
+  useFeedStore.getState().guncellemeBildir(sekme);
+  return true;
+}
+
 export function akisIsteginiBirak(anahtar: AkisListeAnahtari, sahip?: symbol) {
   if (istekler.get(anahtar)?.sahip !== sahip) return;
   istekler.delete(anahtar);

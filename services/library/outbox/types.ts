@@ -23,12 +23,13 @@ export function validateJob(job: WatchedJob, owner: string): boolean {
 
 
 /** Eski günlüklerde niyet yoktur. Yazılmış parçalar korunur. */
-export function izlemeNiyetleriniTamamla<T extends WatchedDraft>(job: T): T {
+export function izlemeNiyetleriniTamamla<T extends WatchedDraft>(job: T, diskten: boolean): T {
   if (job.parts.every((p) => p.niyet !== undefined)) return job;
   const bekleyenler = job.parts.map((p, i) => ({ p, i })).filter(({ p }) => !p.kaymakDone);
-  const eski = 'feedDone' in job && job.feedDone === false;
-  if (eski && job.mediaType === 'show' && job.parts.some((p) => p.episodes === '*')) return job;
-  const adaylar = eski && job.mediaType === "show"
+  const eski = diskten && job.parts.every((p) => p.niyet === undefined);
+  const yayimlandi = eski && 'feedDone' in job && job.feedDone === true;
+  if (eski && !yayimlandi && job.mediaType === 'show' && job.parts.some((p) => p.episodes === '*')) return job;
+  const adaylar = yayimlandi ? [] : eski && job.mediaType === 'show'
     ? bekleyenler.filter(({ p }) => (p.season ?? 0) > 0 && Array.isArray(p.episodes)) : bekleyenler;
   const temsilci = adaylar.reduce((son, aday) =>
     (aday.p.season ?? -1) >= (son?.p.season ?? -1) ? aday : son, adaylar[0]);

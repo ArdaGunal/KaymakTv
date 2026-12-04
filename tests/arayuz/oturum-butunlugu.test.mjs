@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { DatabaseSync } from 'node:sqlite';
+import { tarayici } from './oturum-tarayici.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,7 +72,7 @@ const kimlik = oku('services/auth/benKimligi.ts');
 T.ok('Hesap kimliği değişince oturum kuşağı ve profil deposu yenilenir', /oturumKusaginiIlerlet\(\)[\s\S]*?setMySupabaseUserId\(sunucuId\)/.test(kimlik) && /onOturumKusagiDegisti\(\(\) => useBenimProfilimStore\.getState\(\)\.sifirla\(\)\)/.test(oku('store/benimProfilimStore.ts')));
 T.ok('Hesap kimliği değişince takip deposu ve diski sıfırlanır', /onOturumKusagiDegisti\(\(\) => useFollowStore\.getState\(\)\.reset\(\)\)/.test(oku('store/followStore.ts')) && /AsyncStorage\.removeItem\(STORAGE_KEY\)/.test(oku('store/followStore.ts')));
 T.ok('Engel ve kimlik önbellekleri aynı kuşakta sıfırlanır', /onOturumKusagiDegisti\(\(\) => \{\s*invalidateMySupabaseUserId\(\);\s*invalidateBlockedUserIds\(\);/.test(oku('features/feed/services/userBlocks.ts')) && /onOturumKusagiDegisti\(clearMyTraktSlug\)/.test(oku('services/api/myIdentity.ts')));
-T.ok('Süresi dolan oturum tam çıkış yoluna gider', /onSessionExpired\(\(\) => \{ void removeKeysRef\.current\(\)/.test(auth));
+T.ok('Süre dolması oturumu kapatır, tam cihaz temizliği açık çıkışta yapılır', /onSessionExpired\(\(\) => \{ void removeKeysRef\.current\("sureDoldu"\)/.test(auth) && /if \(neden === "cikis"\) \{\s*await cihazAnahtarlariniSil\(\)/.test(auth));
 
 T.H('(d) Baglama / Hesap Sec oncesi bekleyen is uyarisi');
 T.ok('Trakt baglama baslamadan sorulur', /if \(!\(await bekleyenIsOnayi\(\)\)\) return;\s*await traktBaglamaNiyetiYaz\(\);/.test(oku('hooks/useGirisYontemleri.ts')));
@@ -90,7 +89,6 @@ for (const dil of ['tr', 'en']) {
   T.ok(`${dil}: hesapDegisimBekleyenMetin {{n}} + yineDeDevam`, /\{\{n\}\}/.test(s.hesapDegisimBekleyenMetin || '') && !!s.yineDeDevam);
 }
 
-const require = createRequire(import.meta.url);
 const uuidA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const uuidB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const hedef = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -107,57 +105,6 @@ async function davranis(ad, sinama) {
 }
 
 T.H("2b3 · Gerçek istemci modülleri");
-
-function tarayici(t) {
-  // Üretimdeki web AsyncStorage ve secureStorage aynı tarayıcı deposunu kullanır.
-  // Bu koşuda depolama için Node'un SQLite motoru, ağ için yerel yanıtlar kullanılır.
-  const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE storage (k TEXT PRIMARY KEY, v TEXT)');
-  const storage = {
-    getItem: (k) => db.prepare('SELECT v FROM storage WHERE k = ?').get(k)?.v ?? null,
-    setItem: (k, v) => db.prepare('INSERT OR REPLACE INTO storage VALUES (?, ?)').run(k, v),
-    removeItem: (k) => db.prepare('DELETE FROM storage WHERE k = ?').run(k),
-    key: (i) => db.prepare('SELECT k FROM storage ORDER BY rowid LIMIT 1 OFFSET ?').get(i)?.k ?? null,
-    get length() { return db.prepare('SELECT count(*) AS n FROM storage').get().n; },
-  };
-  const eskiWindow = globalThis.window;
-  globalThis.window = { localStorage: storage, navigator: { language: "tr-TR" } };
-  t.after(() => { globalThis.window = eskiWindow; db.close(); });
-  const ag = {
-    axios: async (config) => { throw new Error('Beklenmeyen istek ' + config.url); },
-    fetch: async (url) => { throw new Error('Beklenmeyen fetch ' + url); },
-  };
-  const axios = require('axios').create({
-    adapter: async (config) => {
-      const sonuc = await ag.axios(config);
-      const yanit = { config, status: sonuc.status ?? 200, headers: sonuc.headers ?? {}, data: sonuc.data };
-      if (yanit.status >= 400) throw new (require('axios').AxiosError)('HTTP ' + yanit.status, undefined, config, undefined, yanit);
-      return yanit;
-    },
-  });
-  const asyncStorage = require('@react-native-async-storage/async-storage/lib/commonjs/AsyncStorage');
-  const load = tsLoader(root, {
-    axios: { default: axios },
-    '@react-native-async-storage/async-storage': asyncStorage,
-    '@supabase/supabase-js': require('@supabase/supabase-js'),
-    zustand: require('zustand'),
-    'react-native': { Platform: { OS: 'web' } },
-    'expo-secure-store': {},
-    'react-native-url-polyfill/auto': {},
-    'expo-localization': { getLocales: () => [{ languageTag: 'tr-TR' }] },
-    i18next: { default: require('i18next').createInstance() },
-    'react-i18next': require('react-i18next'),
-  }, {
-    localStorage: storage, window: globalThis.window, performance, AbortController, Request, Response, Headers, URL,
-    fetch: (...args) => ag.fetch(...args),
-    process: { env: {
-      EXPO_PUBLIC_KAYMAK_WORKER_URL: 'https://worker.invalid',
-      EXPO_PUBLIC_SUPABASE_URL: 'https://db.invalid',
-      EXPO_PUBLIC_SUPABASE_ANON_KEY: 'public-test-id',
-    } },
-  });
-  return { load, storage, ag };
-}
 
 await davranis('soğuk açılışta misafir işareti eski erişim anahtarını bastırır', async (t) => {
   const { load, storage, ag } = tarayici(t);
@@ -180,8 +127,8 @@ await davranis('soğuk açılışta misafir işareti eski erişim anahtarını b
   assert.equal((await anahtar.diskOturumunuOku()).token, 'B');
 });
 
-await davranis('A süresi dolar → B açılır: kütüphane, takip ve iki kuyruk senkron sıfırlanır', async (t) => {
-  const { load, storage, ag } = tarayici(t);
+await davranis('A süresi dolar → B açılır: kütüphane, takip ve iki kuyruk sıfırlanır, A günlükleri aynı sahibin girişine kalır', async (t) => {
+  const { load, storage, ag, authProvider } = tarayici(t);
   const anahtar = load('services/auth/oturumAnahtarlari.ts');
   const epoch = load('services/auth/sessionEpoch.ts');
   const trakt = load('services/api/traktClient.ts');
@@ -196,13 +143,24 @@ await davranis('A süresi dolar → B açılır: kütüphane, takip ve iki kuyru
   const bekleyenGizleme = Promise.withResolvers();
   const red = Promise.withResolvers();
   const gecikmis = Promise.withResolvers();
+  let cevrimdisi = true;
+  const gonderilen = [];
   ag.axios = (config) => {
-    const yol = new URL(config.url).pathname;
-    if (yol === '/library/hidden') return bekleyenGizleme.promise;
+    const yol = new URL(config.url, 'https://yerel.invalid').pathname;
+    if (yol === '/library/hidden' || yol === '/library/watched') {
+      if (cevrimdisi) return bekleyenGizleme.promise;
+      gonderilen.push([yol, JSON.parse(config.data).traktAccessToken]);
+      return { data: { success: true, yazilan: 1 } };
+    }
+    if (yol === '/library/sync') return { data: { success: true, gizliDiziler: [101], gizliFilmler: [] } };
+    if (yol === '/sync/history') return { data: { added: { movies: 1 } } };
+    if (yol === '/api/trakt-proxy') return { data: {} };
     if (yol === '/auth/trakt/token') { gecikmis.resolve(); return red.promise; }
     throw new Error('Beklenmeyen yol ' + yol);
   };
   await anahtar.uyeAnahtarlariniYaz('A', 'kasa-A');
+  const auth = authProvider();
+  await firsat();
   await kimlik.setMySupabaseUserId(uuidA);
   await izleme.startWatchedOutbox('A');
   await gizleme.startHiddenOutbox('A');
@@ -214,43 +172,47 @@ await davranis('A süresi dolar → B açılır: kütüphane, takip ve iki kuyru
   assert.equal(useWatchedOutboxStore.getState().pendingCount, 1);
   assert.equal(useHiddenOutboxStore.getState().pendingCount, 1);
   assert.equal(useFollowStore.getState().connectionStates[hedef], 'following');
-  let temizlenen;
-  let cikis;
+  const kimlikler = ['kaymak-watched-outbox-v1:', 'kaymak-hidden-outbox-v1:'].map((onEk) => onEk + uuidA);
+  const gunlukler = kimlikler.map((k) => storage.getItem(k));
+  assert.ok(gunlukler.every((g) => JSON.parse(g).jobs.length === 1));
   const temizligiBeklet = Promise.withResolvers();
-  trakt.onSessionExpired(() => {
-    anahtar.oturumGecisiniBaslat();
-    temizlenen = {
-      library: useLibraryStore.getState().favShows.length,
-      takip: Object.keys(useFollowStore.getState().connectionStates).length,
-      izleme: useWatchedOutboxStore.getState().pendingCount,
-      gizleme: useHiddenOutboxStore.getState().pendingCount,
-    };
-    cikis = epoch.oturumDiskIsi(async () => {
-      await temizligiBeklet.promise;
-      await anahtar.oturumAnahtarlariniKapat();
-    });
-  });
+  void epoch.oturumDiskIsi(() => temizligiBeklet.promise);
   const sonaErdi = assert.rejects(trakt.refreshAccessToken(), /sona erdi/);
   await gecikmis.promise;
   red.resolve({ status: 401, data: { code: 'invalid_token' } });
   await sonaErdi;
-  assert.deepEqual(temizlenen, { library: 0, takip: 0, izleme: 0, gizleme: 0 });
+  assert.equal(useLibraryStore.getState().favShows.length, 0);
+  assert.equal(Object.keys(useFollowStore.getState().connectionStates).length, 0);
+  assert.equal(useWatchedOutboxStore.getState().pendingCount, 0);
+  assert.equal(useHiddenOutboxStore.getState().pendingCount, 0);
   const oncekiKusak = epoch.oturumKusagi();
-  anahtar.oturumGecisiniBaslat();
-  const giris = epoch.oturumDiskIsi(() => anahtar.uyeAnahtarlariniYaz('B', null));
+  const giris = auth.saveTokens('B', 'kasa-B', uuidB);
   assert.ok(epoch.oturumKusagi() > oncekiKusak);
   temizligiBeklet.resolve();
   bekleyenGizleme.resolve({ status: 503, data: {} });
-  await Promise.all([cikis, giris]);
+  await giris;
   assert.equal(storage.getItem('traktAccessToken'), 'B');
   assert.equal((await safeMultiGet([CACHE_KEYS.favShows]))[CACHE_KEYS.favShows], null);
   assert.equal(storage.getItem('kaymak-follow-storage-v2'), null);
-  await kimlik.setMySupabaseUserId(uuidB);
   await izleme.startWatchedOutbox('B');
   await gizleme.startHiddenOutbox('B');
   assert.equal(useWatchedOutboxStore.getState().pendingCount, 0);
   assert.equal(useHiddenOutboxStore.getState().pendingCount, 0);
   assert.deepEqual(Array.from(useLibraryStore.getState().favShows), []);
+  assert.deepEqual(kimlikler.map((k) => storage.getItem(k)), gunlukler);
+  assert.deepEqual(gonderilen, []);
+  cevrimdisi = false;
+  await auth.saveTokens('A-yeni', 'kasa-A-yeni', uuidA);
+  await izleme.startWatchedOutbox('A-yeni');
+  await gizleme.startHiddenOutbox('A-yeni');
+  await izleme.flushWatchedOutbox();
+  await firsat();
+  assert.deepEqual(gonderilen.sort(), [['/library/hidden', 'A-yeni'], ['/library/watched', 'A-yeni']]);
+  assert.ok(kimlikler.every((k) => JSON.parse(storage.getItem(k)).jobs.length === 0));
+  await izleme.queueWatched({ mediaType: 'movie', mediaId: 102, watchedAt: new Date().toISOString(), parts: [{}] });
+  assert.equal(JSON.parse(storage.getItem(kimlikler[0])).jobs.length, 1);
+  await auth.removeKeys();
+  assert.ok(kimlikler.every((k) => storage.getItem(k) === null));
 });
 
 await davranis('A mutasyonları hata ile döndüğünde B kütüphanesi ve takibi geri alınmaz', async (t) => {
@@ -385,6 +347,40 @@ await davranis('429 ve 503 beklerken banner yeniden denemeyi hemen başlatır', 
   await izleme.retryWatchedOutbox(); await firsat();
   assert.equal(useWatchedOutboxStore.getState().pendingCount, 0);
   assert.deepEqual(damgalar, Array.from({ length: 3 }, () => ['2026-12-04T08:00:00Z', 'tekil']));
+});
+
+
+await davranis('Vazgeç onayı yalnız başarısız işleri diskten çıkarır', async (t) => {
+  const { load, storage, ag, render } = tarayici(t);
+  const kimlik = load('features/feed/services/userBlocks.ts');
+  const { useWatchedOutboxStore } = load('store/watchedOutboxStore.ts');
+  const izleme = load('services/library/outbox/runtime.ts');
+  const { useWatchedOutboxDiscard } = load('hooks/useWatchedOutboxDiscard.ts');
+  let vazgec;
+  let onay = false;
+  globalThis.window.confirm = () => onay;
+  ag.axios = async (config) => {
+    assert.ok(config.url.endsWith('/library/watched'));
+    const body = JSON.parse(config.data);
+    return { status: body.trakt.movieId === 101 ? 409 : 503, data: { code: 'test' } };
+  };
+  await kimlik.setMySupabaseUserId(uuidA);
+  await izleme.startWatchedOutbox('kaymak_session_v1.A');
+  for (const mediaId of [101, 102]) {
+    await izleme.queueWatched({ mediaType: 'movie', mediaId, watchedAt: '2026-12-04T08:00:00Z', parts: [{}] });
+  }
+  render(() => { vazgec = useWatchedOutboxDiscard(); return null; });
+  izleme.resumeWatchedOutbox();
+  await firsat();
+  const gunluk = () => JSON.parse(storage.getItem('kaymak-watched-outbox-v1:' + uuidA)).jobs;
+  assert.deepEqual(gunluk().map((j) => [j.mediaId, j.basarisiz]), [[101, 409], [102, undefined]]);
+  await vazgec();
+  assert.equal(gunluk().length, 2);
+  onay = true;
+  await vazgec();
+  assert.deepEqual(gunluk().map((j) => j.mediaId), [102]);
+  assert.equal(useWatchedOutboxStore.getState().failedIds.length, 0);
+  assert.equal(useWatchedOutboxStore.getState().pendingCount, 1);
 });
 
 T.bitir();

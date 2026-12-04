@@ -42,7 +42,7 @@ const engine = createWatchedOutbox({
     const pendingShowIds = [...new Set(jobs.filter((j) => j.mediaType === 'show').map((j) => j.mediaId))];
     const bekliyor = hasError || Date.now() < retryAt;
     useWatchedOutboxStore.setState({ pendingCount: jobs.length, pendingShowIds, hasError: bekliyor,
-      failedCount: basarisiz.length, failedStatus: basarisiz.at(-1)?.basarisiz, ...(bekliyor ? {} : { durum: undefined }) });
+      failedIds: basarisiz.map((job) => job.id), failedStatus: basarisiz.at(-1)?.basarisiz, ...(bekliyor ? {} : { durum: undefined }) });
     if (!jobs.length) return;
     const store = useLibraryStore.getState();
     store.setShowProgressMap(store.showProgressMap);
@@ -133,6 +133,19 @@ export async function retryWatchedOutbox() {
     if (expected !== version) return;
     useWatchedOutboxStore.setState({ saveError: true });
     logError("watchedOutbox.retryFailed", error);
+  }
+}
+
+export async function discardFailedWatchedOutbox(ids: readonly string[]) {
+  if (!useWatchedOutboxStore.getState().ready) return;
+  const expected = version;
+  try {
+    await engine.discardFailed(ids);
+    if (expected === version) useWatchedOutboxStore.setState({ saveError: false });
+  } catch (error) {
+    if (expected !== version) return;
+    useWatchedOutboxStore.setState({ saveError: true });
+    logError("watchedOutbox.discardFailed", error);
   }
 }
 

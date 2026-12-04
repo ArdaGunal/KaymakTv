@@ -84,11 +84,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
-  useEffect(() => onSessionExpired(() => { void removeKeysRef.current(); }), []);
+  useEffect(() => onSessionExpired(() => { void removeKeysRef.current("sureDoldu"); }), []);
 
   // M525 (b): hesabın oturum belgesi Worker'da geçersiz (hesap silindi — ör. başka cihazda
   // «Hesap Seç») → hayalet oturumda kalma; D8 tam çıkış. `removeKeys` aşağıda tanımlı → ref.
-  const removeKeysRef = useRef<() => Promise<void>>(async () => {});
+  const removeKeysRef = useRef<(neden?: "cikis" | "sureDoldu") => Promise<void>>(async () => {});
   useEffect(() => onHesapGecersiz(() => {
     console.warn('[Auth] Hesap artık yok (invalid_token) — çıkış yapılıyor.');
     void removeKeysRef.current();
@@ -233,7 +233,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     });
   };
 
-  const removeKeys = async () => {
+  const removeKeys = async (neden: "cikis" | "sureDoldu" = "cikis") => {
     yeniOturum();
     aktarimiDurdur();
     kuralOnayiniUnut();
@@ -243,9 +243,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const temizlik = oturumDiskIsi(async () => {
       await pushBirakma;
       await oturumAnahtarlariniKapat();
-      await cihazAnahtarlariniSil();
-      await googleOturumunuKapat();
-      await gorselOnbelleginiSil();
+      if (neden === "cikis") {
+        await cihazAnahtarlariniSil();
+        await googleOturumunuKapat();
+        await gorselOnbelleginiSil();
+      }
     });
     try {
       await temizlik;
@@ -271,7 +273,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         saveGoogleSession,
         updateMyProfile,
         loginAsGuest,
-        removeKeys,
+        removeKeys: () => removeKeys(),
       }}
     >
       {children}

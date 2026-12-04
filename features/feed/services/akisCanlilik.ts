@@ -7,17 +7,22 @@ type OlayTablosu = 'feed_posts' | 'system_events';
 let yetkiSirasi: Promise<void> = Promise.resolve();
 let kanalSirasi = 0;
 
-export function akisCanlilikSekmeleri(tablo: OlayTablosu | undefined, yazar: string | undefined, sahip: string | null, takipte: boolean): ('takip' | 'kesfet')[] {
-  if (yazar && yazar === sahip && tablo === 'feed_posts') return [];
-  return yazar && (yazar === sahip || takipte) ? ['kesfet', 'takip'] : ['kesfet'];
+export async function akisCanlilikSekmeleri(tablo: OlayTablosu, yazar: string, sahip: string | null, takipte: boolean, misafir: boolean): Promise<("takip" | "kesfet")[]> {
+  if (tablo === "system_events") return !misafir && (yazar === sahip || takipte) ? ["takip"] : [];
+  if (yazar === sahip) return [];
+  if (misafir) return ["kesfet"]; // Misafir INSERT politikasında yalnız açık hesaplar var.
+  const sekmeler: ("takip" | "kesfet")[] = takipte ? ["takip"] : [];
+  const { data, error } = await supabase.rpc("kaymak_hesap_acik", { p_kullanici: yazar }, { get: true });
+  if (error) console.warn("[Akış] Gönderi yazarının görünürlüğü alınamadı:", error);
+  if (!error && data === true) sekmeler.push("kesfet");
+  return sekmeler;
 }
 
-export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncellemeBildir: (yazar?: string, tablo?: OlayTablosu) => void) {
+export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncellemeBildir: (yazar: string, tablo: OlayTablosu) => void) {
   let kapali = false;
   let kanal: RealtimeChannel | undefined;
   let deneme = 0;
   let aboneAni: number | null = null;
-  let baglandi = false;
   let zamanlayici: ReturnType<typeof setTimeout> | undefined;
   const guncel = () => !kapali && epoch === oturumKusagi();
 
@@ -55,11 +60,11 @@ export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncelle
     if (!guncel()) return;
     const yeni = supabase.channel(`akis-guncellemeleri-${epoch}-${++kanalSirasi}`);
     kanal = yeni;
-    const bildir = (yazar?: unknown, tablo?: OlayTablosu) => {
-      if (guncel() && kanal === yeni) guncellemeBildir(typeof yazar === "string" ? yazar : undefined, tablo);
+    const bildir = (yazar: unknown, tablo: OlayTablosu) => {
+      if (guncel() && kanal === yeni && typeof yazar === "string") guncellemeBildir(yazar, tablo);
     };
     yeni.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'feed_posts' }, ({ new: satir }) => {
-      if (satir.tur !== 'inceleme' && (!misafir || satir.tur === 'gonderi')) bildir(satir.user_id, 'feed_posts');
+      if (satir.akista !== false && satir.tur !== 'inceleme' && (!misafir || satir.tur === 'gonderi')) bildir(satir.user_id, 'feed_posts');
     });
     if (!misafir) yeni.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'system_events' }, ({ new: satir }) => {
       bildir(satir.user_id, 'system_events');
@@ -68,8 +73,6 @@ export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncelle
       if (!guncel() || kanal !== yeni) return;
       if (durum === 'SUBSCRIBED') {
         aboneAni = Date.now();
-        if (baglandi) bildir();
-        baglandi = true;
       }
       if (durum !== 'CLOSED') return;
       kanal = undefined;

@@ -385,14 +385,16 @@ T.H('Kalıcı katalog hatası kuyruğu ve silme öncesi boşaltmayı durdurmaz')
 
 {
   const y = harness();
-  const eski = { ...draft(), id: '102', owner: 'A', trakt: false, feedDone: false,
-    parts: [{ season: 0, episodes: [9] }, { season: 2, episodes: [1, 2] }, { season: 1, episodes: '*' }] };
-  y.disk.set('kaymak-watched-outbox-v1:A', JSON.stringify({ version: 1, jobs: [eski] }));
+  // 1.0.2 enqueue işi aynen yayar. Plan 'activity' taşır, sezon yolu '*' bırakabilir.
+  const eski = { ...draft(), id: '102', owner: 'A', trakt: false, activity: { season: 2, episode: 2 },
+    parts: [{ season: 0, episodes: [9] }, { season: 1, episodes: [1] }, { season: 2, episodes: [1, 2] }] };
+  const sezon = { ...draft(), id: '103', owner: 'A', trakt: false, parts: [{ season: 3, episodes: '*' }] };
+  y.disk.set('kaymak-watched-outbox-v1:A', JSON.stringify({ version: 1, jobs: [eski, sezon] }));
   const niyetler = [];
-  y.ports.kaymak = async (j, p) => { niyetler.push([p.season, p.niyet, j.watchedAt]); };
+  y.ports.kaymak = async (j, p) => { niyetler.push([p.season, p.niyet, j.watchedAt, Array.isArray(p.episodes)]); };
   await y.engine.start(A); await y.engine.drain();
-  T.ok('1.0.2 feedDone:false: özel sezon ve genişletme yerine son uygun sezon temsilci olur',
-    niyetler.map(([sezon, niyet]) => sezon + ':' + niyet).join() === '0:yok,1:yok,2:toplu_temsilci'
-    && niyetler.every(([, , damga]) => damga === at));
+  T.ok('1.0.2 niyetsiz işler son uygun sezonu temsilci yapar ve damgayı korur',
+    niyetler.map(([s, n]) => s + ':' + n).join() === '0:yok,1:yok,2:toplu_temsilci,3:toplu_temsilci'
+    && niyetler.every(([, , damga, cozuldu]) => damga === at && cozuldu));
 }
 T.bitir();

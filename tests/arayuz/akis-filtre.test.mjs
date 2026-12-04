@@ -238,3 +238,16 @@ test('gizlilik degisimi yerel kart silmez, sonraki okuma yeni anlikla kartlari y
   assert.equal(cagrilar[1][1].p_anlik, undefined);
   assert.deepEqual(ids(o.useFeedStore, 'takip'), []);
 });
+
+test('öne dönüşte ağ listesi için yalnız etkin sekmenin şeridi artar', async () => {
+  let okuma = 0;
+  const o = ortam(async () => { okuma++; return sayfa([kart(2)]); });
+  const oku = () => o.akisSayfasiniOku('takip', false);
+  assert.equal(o.agdanGelenAkisaBildir('takip'), false);
+  await o.akisIstegi('takip', oku);
+  assert.equal(o.agdanGelenAkisaBildir('takip'), true);
+  assert.equal(okuma, 1);
+  assert.deepEqual(ids(o.useFeedStore, 'takip'), [id(2)]);
+  assert.equal(o.useFeedStore.getState().bildirim.takip, 1);
+  assert.equal(o.useFeedStore.getState().bildirim.kesfet, 0);
+});

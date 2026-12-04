@@ -29,7 +29,7 @@ export function oturumKorumasiniAl(): (() => boolean) & { dogrula: () => void } 
 
 let diskSirasi: Promise<unknown> = Promise.resolve();
 
-/** Oturum anahtarlar?na yazma ve ??k?? temizli?i ayn? s?rada ?al???r. */
+/** Oturum anahtarlarına yazma ve çıkış temizliği aynı sırada çalışır. */
 export function oturumDiskIsi<T>(is: () => Promise<T>): Promise<T> {
   const sonuc = diskSirasi.then(is);
   diskSirasi = sonuc.catch(() => {});

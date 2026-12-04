@@ -69,7 +69,7 @@ export function createWatchedOutbox(ports: Ports) {
           || !data.jobs.every((j: WatchedJob) => validateJob(j, s.owner))) {
           throw new Error('İşaretleme günlüğü okunamadı; korunuyor, üzerine yazılmadı.');
         }
-        jobs = data.jobs.map(izlemeNiyetleriniTamamla);
+        jobs = data.jobs.map((job: WatchedJob) => izlemeNiyetleriniTamamla(job, true));
         if (jobs.some((job, i) => job !== data.jobs[i])) await save(s.owner, jobs);
         if (!valid(s, gen)) return;
       }
@@ -80,7 +80,7 @@ export function createWatchedOutbox(ports: Ports) {
   const enqueue = async (draft: WatchedDraft) => {
     const s = requireSession();
     const gen = generation;
-    const job: WatchedJob = { ...izlemeNiyetleriniTamamla(draft), id: `${Date.now()}-${++counter}-${Math.random().toString(36).slice(2)}`, owner: s.owner, trakt: s.trakt };
+    const job: WatchedJob = { ...izlemeNiyetleriniTamamla(draft, false), id: `${Date.now()}-${++counter}-${Math.random().toString(36).slice(2)}`, owner: s.owner, trakt: s.trakt };
     if (!validateJob(job, s.owner)) throw new Error('Geçersiz işaretleme işlemi.');
     await lock(async () => {
       if (!valid(s, gen)) throw new Error('İşaretleme oturumu değişti.');
@@ -135,7 +135,7 @@ export function createWatchedOutbox(ports: Ports) {
             // aynı anda yüklenmesin. Kalanlar en çok 4'lü dalgalarla. Her parçanın
             // kontrol noktası kendi yazması bitince diske iner; kill/replay yalnız
             // bitmemiş parçaları tekrarlar. Trakt aşağıda SIRALI kalır.
-            const niyetli = izlemeNiyetleriniTamamla(job);
+            const niyetli = izlemeNiyetleriniTamamla(job, true);
             if (niyetli !== job) {
               job = niyetli;
               await update(s, gen, job.id, job);
@@ -217,5 +217,19 @@ export function createWatchedOutbox(ports: Ports) {
       bildir();
     });
   };
-  return { start, stop, enqueue, drain, retryFailed, current: () => session, pending };
+  const discardFailed = (ids: readonly string[]) => {
+    const s = requireSession();
+    const gen = generation;
+    const secilenler = new Set(ids);
+    return lock(async () => {
+      if (!valid(s, gen)) return;
+      const next = jobs.filter((job) => job.basarisiz === undefined || !secilenler.has(job.id));
+      if (next.length === jobs.length) return;
+      await save(s.owner, next);
+      if (!valid(s, gen)) return;
+      jobs = next;
+      bildir();
+    });
+  };
+  return { start, stop, enqueue, drain, retryFailed, discardFailed, current: () => session, pending };
 }

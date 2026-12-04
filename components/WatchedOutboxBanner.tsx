@@ -6,14 +6,17 @@ import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi
 import { useWatchedOutboxStore } from '../store/watchedOutboxStore';
 import { retryWatchedOutbox } from '../services/library/outbox/runtime';
 import { useHiddenOutboxStore } from '../store/hiddenOutboxStore';
+import { useWatchedOutboxDiscard } from '../hooks/useWatchedOutboxDiscard';
 import { resumeHiddenOutbox } from '../services/library/hiddenOutbox/runtime';
 
 /** Başarı = cihazda kalıcı. Sunucuya henüz gitmediyse bu bilgi saklanmaz. */
 export default function WatchedOutboxBanner() {
-  const { pendingCount, hasError, ready, saveError, durum, failedCount, failedStatus } = useWatchedOutboxStore();
+  const { pendingCount, hasError, ready, saveError, durum, failedIds, failedStatus } = useWatchedOutboxStore();
   const hidden = useHiddenOutboxStore();
   const { t } = useTranslation('common');
   const insets = useSafeAreaInsets();
+  const failedCount = failedIds.length;
+  const vazgec = useWatchedOutboxDiscard();
   const watchedVisible = !!(pendingCount || hasError || saveError);
   if (!failedCount && !watchedVisible && !hidden.pendingCount && !hidden.hasError && !hidden.saveError) return null;
   const beklemeAnahtari = akisYazimHataAnahtari({ durum });
@@ -28,6 +31,9 @@ export default function WatchedOutboxBanner() {
     {((ready && (hasError || failedCount)) || (hidden.ready && hidden.hasError && !hidden.saveError)) && <Pressable
       onPress={() => { if (ready) void retryWatchedOutbox(); resumeHiddenOutbox(true); }} accessibilityRole="button">
       <Text style={styles.retry}>{t('retry')}</Text>
+    </Pressable>}
+    {ready && failedCount > 0 && <Pressable onPress={vazgec} accessibilityRole="button">
+      <Text style={styles.retry}>{t("watchedDiscard")}</Text>
     </Pressable>}
   </View>;
 }

@@ -328,7 +328,7 @@ T.H('Cikista tepsi temizligi');
   assert.equal(await app.registerPushToken('hesap-B', metadata), true);
   const auth = fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8');
   const expiration = auth.slice(auth.indexOf('useEffect(() => onSessionExpired('), auth.indexOf('const removeKeysRef'));
-  assert.match(expiration, /onSessionExpired\(\(\) => \{ void removeKeysRef\.current\(\)/);
+  assert.match(expiration, /onSessionExpired\(\(\) => \{ void removeKeysRef\.current\("sureDoldu"\)/);
   assert.match(auth.slice(auth.indexOf("const removeKeys = async")), /bildirimCikisiniBaslat\(\)[^]*?const pushBirakma = unregisterPushToken\(\)[^]*?await pushBirakma;[^]*?finally \{\s*pushKaydiniDevamEttir\(\)/);
   assert.doesNotMatch(expiration, /setIsGuest\(/);
   T.ok('Oturum suresi dolunca ortak cikis kutuyu sifirlar, oturumsuz bagi kuyruklar, tepsiyi ve son yaniti temizler', true);

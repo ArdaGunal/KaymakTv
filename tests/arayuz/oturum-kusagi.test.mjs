@@ -116,7 +116,7 @@ T.H('Baglanti');
 const auth = oku('context/AuthContext.tsx');
 const govde = auth.slice(auth.indexOf('const removeKeys = async'));
 const yeniOturum = auth.slice(auth.indexOf('const yeniOturum'), auth.indexOf('const saveTokens'));
-T.ok('removeKeys oturum kuşağını ağ ve cihaz temizliğinden önce ilerletir', /const removeKeys = async \(\) => \{\s*yeniOturum\(\);/.test(govde) && /oturumGecisiniBaslat\(\);/.test(yeniOturum) && /oturumKusaginiIlerlet\(\);/.test(oku('services/auth/oturumAnahtarlari.ts')));
+T.ok('removeKeys oturum kuşağını ağ ve cihaz temizliğinden önce ilerletir', /const removeKeys = async \(neden: "cikis" \| "sureDoldu" = "cikis"\) => \{\s*yeniOturum\(\);/.test(govde) && /oturumGecisiniBaslat\(\);/.test(yeniOturum) && /oturumKusaginiIlerlet\(\);/.test(oku('services/auth/oturumAnahtarlari.ts')));
 const birak = oku('hooks/useYeniHesapBirak.ts');
 T.ok('Yeni hesabi birak: kusak Worker silmesinden ONCE ilerler', birak.indexOf('oturumKusaginiIlerlet();') > -1 && birak.indexOf('oturumKusaginiIlerlet();') < birak.indexOf('await yeniHesabiBirak(accessToken);'));
 T.bitir();

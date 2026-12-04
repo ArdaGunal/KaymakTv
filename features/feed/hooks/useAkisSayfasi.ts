@@ -3,7 +3,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useAuth } from '../../../context/AuthContext';
 import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { akisSayfasiniOku, type AkisKaynagi, type AkisDevami } from '../services/akisOku';
-import { akisIstegi, akisIsteginiBirak, akisListesiniOku, BOS_AKIS_LISTESI, useFeedStore, type AkisListeAnahtari } from '../store/feedStore';
+import { agdanGelenAkisaBildir, akisIstegi, akisIsteginiBirak, akisListesiniOku, BOS_AKIS_LISTESI, useFeedStore, type AkisListeAnahtari } from '../store/feedStore';
 import { akisiDisktenOku, akisiDiskeYaz } from '../store/feedDiskCache';
 import { getMySupabaseUserId } from '../services/userBlocks';
 import { useMyUserId } from './useMyUserId';
@@ -79,7 +79,7 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
 
   useFeedRealtime(!!sekme && !isLoading && (isGuest || !!accessToken && !!sahip), isGuest, epoch, accessToken, sahip);
   useOneGelince(() => {
-    void yenile();
+    if (!agdanGelenAkisaBildir(sekme)) void yenile();
   }, etkin);
 
   return {
