@@ -10,7 +10,7 @@ type Ports = {
   kaymak: (job: WatchedJob, part: WatchedPart, session: OutboxSession) => Promise<void>;
   trakt: (job: WatchedJob, part: WatchedPart, session: OutboxSession) => Promise<void>;
   refresh: (session: OutboxSession) => Promise<void>;
-  changed: (jobs: WatchedJob[], error: boolean) => void;
+  changed: (jobs: WatchedJob[], error: boolean, basarisiz: WatchedJob[]) => void;
 };
 
 /** Yaz-önce günlüğü. Tek sürücü, seri disk güncellemeleri, sabit tarih damgası. */
@@ -22,6 +22,7 @@ export function createWatchedOutbox(ports: Ports) {
   let serial = Promise.resolve();
   let flight: Promise<void> | null = null;
   let counter = 0;
+  let hataliIzlemeyiTazele = false;
   const lock = <T>(work: () => Promise<T>): Promise<T> => {
     const task = serial.then(work);
     serial = task.then(() => {}, () => {});
@@ -30,6 +31,8 @@ export function createWatchedOutbox(ports: Ports) {
   const valid = (s: OutboxSession, gen: number) => session === s && generation === gen;
   const save = (owner: string, list: WatchedJob[]) =>
     ports.write(OUTBOX_PREFIX + owner, JSON.stringify({ version: 1, jobs: list }));
+  const pending = () => jobs.filter((job) => job.basarisiz === undefined);
+  const bildir = (error = false) => ports.changed(pending(), error, jobs.filter((job) => job.basarisiz !== undefined));
   const requireSession = () => {
     if (!session || !loaded) throw new Error('İşaretleme kuyruğu için oturum henüz hazır değil.');
     return session;
@@ -40,7 +43,7 @@ export function createWatchedOutbox(ports: Ports) {
     await save(s.owner, next);
     if (!valid(s, gen)) throw new Error('İşaretleme oturumu değişti.');
     jobs = next;
-    ports.changed(jobs, false);
+    bildir();
   });
 
   const stop = () => {
@@ -48,7 +51,8 @@ export function createWatchedOutbox(ports: Ports) {
     session = null;
     loaded = false;
     jobs = [];
-    ports.changed([], false);
+    hataliIzlemeyiTazele = false;
+    bildir();
   };
   const start = async (s: OutboxSession) => {
     stop();
@@ -70,7 +74,7 @@ export function createWatchedOutbox(ports: Ports) {
         if (!valid(s, gen)) return;
       }
       loaded = true;
-      ports.changed(jobs, false);
+      bildir();
     });
   };
   const enqueue = async (draft: WatchedDraft) => {
@@ -85,90 +89,115 @@ export function createWatchedOutbox(ports: Ports) {
       await save(s.owner, next);
       if (!valid(s, gen)) throw new Error('İşaretleme oturumu değişti.');
       jobs = next;
-      ports.changed(jobs, false);
+      bildir();
     });
     return job;
   };
   const drain = (): Promise<void> => {
     if (flight) return flight;
-    if (!session || !loaded || jobs.length === 0) return Promise.resolve();
+    if (!session || !loaded || !hataliIzlemeyiTazele && pending().length === 0) return Promise.resolve();
     const s = session;
     const gen = generation;
     const run = async () => {
       try {
-        while (valid(s, gen) && jobs.length > 0) {
-          const pendingJob = jobs.find((j) => !izlemeIsiTamam(j));
+        while (valid(s, gen) && pending().length > 0) {
+          const pendingJob = pending().find((j) => !izlemeIsiTamam(j));
           if (!pendingJob) {
-            const completed = new Set(jobs.map((j) => j.id));
+            const completed = new Set(pending().map((j) => j.id));
             await ports.refresh(s);
+            if (!valid(s, gen)) return;
+            hataliIzlemeyiTazele = false;
             await lock(async () => {
               if (!valid(s, gen)) return;
               const next = jobs.filter((j) => !completed.has(j.id));
               await save(s.owner, next);
               if (!valid(s, gen)) return;
               jobs = next;
-              ports.changed(jobs, false);
+              bildir();
             });
             continue;
           }
           let job = JSON.parse(JSON.stringify(pendingJob)) as WatchedJob;
-          for (const part of job.parts) {
-            if (!valid(s, gen)) return;
-            if (part.episodes === '*') {
-              part.episodes = await ports.expand(job, part, s);
-              if (!part.episodes.length) throw new Error('İşaretlenecek bölüm bulunamadı.');
+          try {
+            for (const part of job.parts) {
+              if (!valid(s, gen)) return;
+              if (part.episodes === '*') {
+                part.episodes = await ports.expand(job, part, s);
+                if (!part.episodes.length) throw { durum: 400 };
+                await update(s, gen, job.id, job);
+              }
+            }
+            // M465 · H7: bizim yazmamız aynı damgayla tekrar güvenli (idempotent)
+            // → çok sezonlu plan sezon sezon SIRAYLA değil. Ölçüm: 4 sezon ≈
+            // 4 × 1,3 sn ≈ 5,6 sn bekliyordu. 🔴 İLK PARÇA TEK BAŞINA: katalogda
+            // eksik varsa Worker o yazmada Pi'den çeker (`cozVeGerekirseCek`);
+            // paralel yazmalar aynı eksiği görüp Pi'nin TEK kovalı oran sınırına
+            // aynı anda yüklenmesin. Kalanlar en çok 4'lü dalgalarla. Her parçanın
+            // kontrol noktası kendi yazması bitince diske iner; kill/replay yalnız
+            // bitmemiş parçaları tekrarlar. Trakt aşağıda SIRALI kalır.
+            const niyetli = izlemeNiyetleriniTamamla(job);
+            if (niyetli !== job) {
+              job = niyetli;
               await update(s, gen, job.id, job);
             }
-          }
-          // M465 · H7: bizim yazmamız aynı damgayla tekrar güvenli (idempotent)
-          // → çok sezonlu plan sezon sezon SIRAYLA değil. Ölçüm: 4 sezon ≈
-          // 4 × 1,3 sn ≈ 5,6 sn bekliyordu. 🔴 İLK PARÇA TEK BAŞINA: katalogda
-          // eksik varsa Worker o yazmada Pi'den çeker (`cozVeGerekirseCek`);
-          // paralel yazmalar aynı eksiği görüp Pi'nin TEK kovalı oran sınırına
-          // aynı anda yüklenmesin. Kalanlar en çok 4'lü dalgalarla. Her parçanın
-          // kontrol noktası kendi yazması bitince diske iner; kill/replay yalnız
-          // bitmemiş parçaları tekrarlar. Trakt aşağıda SIRALI kalır.
-          const bekleyen = job.parts.filter((p) => !p.kaymakDone && p.niyet !== 'toplu_temsilci');
-          const kaymakYaz = async (part: WatchedPart) => {
-            await ports.kaymak(job, part, s);
-            part.kaymakDone = true;
-            await update(s, gen, job.id, job);
-          };
-          if (bekleyen.length > 0) await kaymakYaz(bekleyen[0]);
-          for (let i = 1; i < bekleyen.length; i += KAYMAK_DALGA) {
-            if (!valid(s, gen)) return;
-            const dalga = await Promise.allSettled(bekleyen.slice(i, i + KAYMAK_DALGA).map(kaymakYaz));
-            const hata = dalga.find((sonuc) => sonuc.status === 'rejected');
-            if (hata?.status === 'rejected') throw hata.reason;
-          }
-          for (const part of job.parts) {
-            if (!valid(s, gen)) return;
-            if (!part.kaymakDone && part.niyet === 'toplu_temsilci') await kaymakYaz(part);
-          }
-          for (let i = 0; i < job.parts.length; i++) {
-            let part = job.parts[i];
-            if (!valid(s, gen)) return;
-            if (job.trakt && !part.traktDone) {
-              if (!valid(s, gen)) return;
-              // Trakt POST idempotent DEĞİL: uçuş notu önce diske, belirsiz
-              // uçuşun tekrarında adaptör geçmişi kontrol edip yalnız eksik yazar.
-              const replay = !!part.traktStarted;
-              part.traktStarted = true;
+            const bekleyen = job.parts.filter((p) => !p.kaymakDone && p.niyet !== 'toplu_temsilci');
+            const kaymakYaz = async (part: WatchedPart) => {
+              await ports.kaymak(job, part, s);
+              part.kaymakDone = true;
               await update(s, gen, job.id, job);
+            };
+            if (bekleyen.length > 0) await kaymakYaz(bekleyen[0]);
+            for (let i = 1; i < bekleyen.length; i += KAYMAK_DALGA) {
               if (!valid(s, gen)) return;
-              await ports.trakt(job, { ...part, traktStarted: replay }, s);
-              part.traktDone = true;
-              await update(s, gen, job.id, job);
+              const dalga = await Promise.allSettled(bekleyen.slice(i, i + KAYMAK_DALGA).map(kaymakYaz));
+              const hata = dalga.find((sonuc) => sonuc.status === 'rejected');
+              if (hata?.status === 'rejected') throw hata.reason;
             }
+            for (const part of job.parts) {
+              if (!valid(s, gen)) return;
+              if (!part.kaymakDone && part.niyet === 'toplu_temsilci') await kaymakYaz(part);
+            }
+            for (let i = 0; i < job.parts.length; i++) {
+              const part = job.parts[i];
+              if (!valid(s, gen)) return;
+              if (job.trakt && !part.traktDone) {
+                if (!valid(s, gen)) return;
+                // Trakt POST idempotent DEĞİL: uçuş notu önce diske, belirsiz
+                // uçuşun tekrarında adaptör geçmişi kontrol edip yalnız eksik yazar.
+                const replay = !!part.traktStarted;
+                part.traktStarted = true;
+                await update(s, gen, job.id, job);
+                if (!valid(s, gen)) return;
+                await ports.trakt(job, { ...part, traktStarted: replay }, s);
+                part.traktDone = true;
+                await update(s, gen, job.id, job);
+              }
+            }
+            if (!valid(s, gen)) return;
+            // Hızlı bir turun bütün yazmaları biter, sonra TEK tam tazeleme.
+          } catch (error) {
+            if (!valid(s, gen)) return;
+            const hata = error as { durum?: number; response?: { status?: number } };
+            const durum = hata.response?.status ?? hata.durum;
+            if (durum !== 400 && durum !== 403 && durum !== 404 && durum !== 409 && durum !== 410 && durum !== 422) throw error;
+            // Son geçerli kontrol noktası, kısmi ve belirsiz ACK alan yazmaları korur.
+            const kayit = jobs.find((j) => j.id === job.id) ?? pendingJob;
+            await update(s, gen, job.id, { ...kayit, basarisiz: durum });
+            if (valid(s, gen)) hataliIzlemeyiTazele = true;
           }
-          if (!valid(s, gen)) return;
-          // Hızlı bir turun bütün yazmaları biter, sonra TEK tam tazeleme.
+        }
+        if (hataliIzlemeyiTazele && valid(s, gen)) {
+          await ports.refresh(s);
+          if (valid(s, gen)) {
+            hataliIzlemeyiTazele = false;
+            bildir();
+          }
         }
       } catch (error) {
         // Oturum kapandıysa eski uçuşun sonucu yeni hesaba uygulanmaz.
         // Diskteki son checkpoint aynı sahibin sonraki girişinde sürdürülür.
         if (!valid(s, gen)) return;
-        ports.changed(jobs, true);
+        bildir(true);
         throw error;
       }
     };
@@ -176,5 +205,17 @@ export function createWatchedOutbox(ports: Ports) {
     flight = promise;
     return promise;
   };
-  return { start, stop, enqueue, drain, current: () => session, pending: () => jobs };
+  const retryFailed = async () => {
+    const s = requireSession();
+    const gen = generation;
+    await lock(async () => {
+      if (!valid(s, gen) || !jobs.some((j) => j.basarisiz !== undefined)) return;
+      const next = jobs.map(({ basarisiz, ...job }) => job);
+      await save(s.owner, next);
+      if (!valid(s, gen)) return;
+      jobs = next;
+      bildir();
+    });
+  };
+  return { start, stop, enqueue, drain, retryFailed, current: () => session, pending };
 }

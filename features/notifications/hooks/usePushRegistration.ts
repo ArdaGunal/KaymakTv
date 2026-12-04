@@ -10,7 +10,7 @@ import { onNotificationPermissionGranted } from '../permissions';
 import { ensureNotificationMigration } from '../services/notificationMigration';
 import { readPushMetadata } from '../services/pushMetadata';
 import { onPushKaydiDevamEtti, pushKaydiAskida, registerPushToken } from '../services/pushTokens';
-import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { onKimlikDegisti } from '../../../services/auth/benKimligi';
 
 const MIGRATION_RETRY_DELAYS = [30_000, 120_000, 600_000];

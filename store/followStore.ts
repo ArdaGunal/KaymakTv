@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fetchKaymakGraph, type KaymakGraf } from '../services/api/kaymakSocial';
+import { fetchKaymakGraph, followKaymakUser, unfollowKaymakUser, type KaymakGraf } from '../services/api/kaymakSocial';
 import type { ConnectionState } from '../hooks/useFollowState';
-import { oturumKusagi } from '../services/auth/oturumDenetimi';
+import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../services/auth/sessionEpoch';
 import { CACHE_TTL } from '../utils/cacheTTL';
 import { logError } from '../utils/errorLog';
 
@@ -57,11 +57,13 @@ interface FollowState {
 // her SOĞUK AÇILIŞTA zaten kabul edilmiş olan tazelik sözleşmesi çöpe atılıyor
 // ve akış ağı beklemek zorunda kalıyordu. Diske yazmak yeni bir bayatlık
 // penceresi icat etmiyor — var olan sözleşmeyi soğuk açılışa taşıyor.
+let diskSirasi: Promise<unknown> = Promise.resolve();
+
 const persistState = (
   connectionStates: Record<string, ConnectionState>,
   fetchedAt: number
 ): void => {
-  AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ connectionStates, fetchedAt })).catch((error) => {
+  diskSirasi = diskSirasi.then(() => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ connectionStates, fetchedAt }))).catch((error) => {
     // Diskte kalıcılık başarısız olsa bile RAM'deki state doğru — kullanıcıyı
     // bir Alert'le rahatsız etmeye gerek yok, ama sessizce yutmak yerine
     // teşhis edilebilir olsun diye kalıcı hata günlüğüne düşer (bkz.
@@ -81,9 +83,12 @@ const persistState = (
 // siliyordu — kullanıcının "bazen takip etmiyormuş gibi görünüyor" şikayetinin
 // kök nedeni buydu. Çözüm: hidrasyon HER ZAMAN önce garanti edilir.
 const hydrate = async (): Promise<void> => {
+  const guncel = oturumKorumasiniAl();
   try {
+    await diskSirasi;
+    if (!guncel()) return;
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (raw) {
+    if (guncel() && raw) {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.connectionStates) {
         // `fetchedAt` diskten geliyorsa liste "çekilmiş" sayılır — TTL'i hâlâ
@@ -282,47 +287,31 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
     // F6 ile `fetchedAt` de diske yazıldığı için bu daha da tehlikeli:
     // liste "taze" görünüp ağa hiç çıkılmadan kullanılabilirdi.
     hydrationPromise = null;
-    AsyncStorage.removeItem(STORAGE_KEY).catch((error) =>
+    diskSirasi = diskSirasi.then(() => AsyncStorage.removeItem(STORAGE_KEY)).catch((error) =>
       logError('followStore.reset.clearStorage', error)
     );
   }
 }));
 
-/**
- * Takip listesi "bayat" mı — yani son tazeleme denemesi BAŞARISIZ oldu ve
- * elimizdeki liste TTL'i geçmiş mi?
- *
- * UI bunu okuyup kullanıcıya görünür bir not gösteriyor (AI_RULES §2: sessiz
- * başarısızlık yasak). Liste ekranda çalışmaya devam ediyor ama kullanıcının
- * "bu liste güncel olmayabilir" bilgisine hakkı var.
- *
- * ⚠️ Yalnızca `lastFailedAt` yetmez: 60 saniye önce başarısız olup 3 dakika
- * önce başarıyla çekilmiş bir liste hâlâ tazedir, rozet gösterilmemeli.
- */
-export function selectIsFollowingListStale(state: FollowState): boolean {
-  if (state.lastFailedAt === 0) return false;
-  return Date.now() - state.fetchedAt >= CACHE_TTL.SYNC_INTERVAL;
-}
+onOturumKusagiDegisti(() => useFollowStore.getState().reset());
 
-/**
- * Takip edilen kullanıcıların **`users.id`** listesi — bu store'un zaten
- * tuttuğu `connectionStates`'ten türetilir, AYRI bir ağ isteği YAPILMAZ.
- *
- * 🪪 ESKİ ADI `getFollowingSlugs` İDİ. Slug döndürmediği için adı da
- * değişti: `feedApi` artık dönen değeri DOĞRUDAN `feed_posts.user_id`
- * filtresinde kullanıyor, arada bir slug→uuid çevirisi YOK (o adım M337'de
- * silindi).
- *
- * `pending` (onay bekleyen) durumlar BİLİNÇLİ OLARAK dışarıda — henüz
- * onaylanmamış bir takip isteği, o kişinin aktivitelerini görme hakkı vermez.
- */
-export async function getFollowingUserIds(): Promise<string[]> {
-  await useFollowStore.getState().fetchFollowGraph();
-  const { connectionStates } = useFollowStore.getState();
-  return Object.keys(connectionStates).filter((id) => connectionStates[id] === 'following');
+export async function takipDurumunuDegistir(userId: string, takipEt: boolean) {
+  const guncel = oturumKorumasiniAl();
+  const { setOptimisticState, connectionStates } = useFollowStore.getState();
+  const onceki = connectionStates[userId] ?? "none";
+  setOptimisticState(userId, takipEt ? "following" : "none");
+  try {
+    if (takipEt) {
+      const durum = await followKaymakUser(userId);
+      if (!guncel()) return null;
+      setOptimisticState(userId, durum === "istek" ? "pending" : "following");
+      return { akisDegisti: durum !== "istek" };
+    }
+    await unfollowKaymakUser(userId);
+    return guncel() ? { akisDegisti: onceki === "following" } : null;
+  } catch (error) {
+    if (!guncel()) return null;
+    setOptimisticState(userId, onceki);
+    throw error;
+  }
 }
-
-// Hidrasyonu uygulama açılışında hemen tetikle (kimse henüz `fetchFollowGraph`
-// çağırmamış olsa bile) — `ensureHydrated()` idempotent olduğundan ilk
-// `fetchFollowGraph` çağrısı zaten bitmiş olan bu promise'i anında geçer.
-ensureHydrated();

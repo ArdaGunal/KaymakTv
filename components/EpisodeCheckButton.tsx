@@ -1,3 +1,5 @@
+import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
+import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import React, { useRef, useState } from 'react';
 import { TouchableOpacity, StyleSheet } from 'react-native';
 import { chooseAsync, notify } from '../utils/confirmDialog';
@@ -65,6 +67,7 @@ export default function EpisodeCheckButton({
   const performCheckIn = (plan: IsaretlemePlani[] | null) => {
     if (busyRef.current) return;
     busyRef.current = true;
+    const guncel = oturumKorumasiniAl();
     const myRequestId = ++requestIdRef.current;
     const watchedInfo = { season, episode };
     // M439: başlangıç kilidi disk ACK'ine kadar; yeşil sonra gösterilir.
@@ -81,6 +84,7 @@ export default function EpisodeCheckButton({
 
     mutationPromise
       .then((newProgress) => {
+        if (!guncel()) return;
         // M439: mutasyon artık YEREL KALICI ACK verir; ağ turu beklenmez.
         // Günlük setItem tamamlanmadan yeşil başarı gösterme.
         if (requestIdRef.current !== myRequestId) return;
@@ -112,7 +116,7 @@ export default function EpisodeCheckButton({
       })
       .catch((error) => {
         console.error(error);
-        notify(t('common:error'), t('episodeMarkError'));
+        if (guncel()) notify(t('common:error'), t(akisYazimHataAnahtari(error) ?? 'media:episodeMarkError'));
         // Bu tepki hâlâ güncelse (üstüne yeni bir dokunuş binmediyse) iyimser
         // görünümü geri al. Aksi halde daha yeni bir işlemi bozmamak için dokunma.
         serbestBirak();
@@ -150,6 +154,7 @@ export default function EpisodeCheckButton({
     const sezonSayisi = plan.length;
     // GORSEL-01: uygulamanın koyu kutusu. Dışarı dokunma / geri tuşu = hiçbir şey
     // işaretleme (eski yerel Alert Android'de kapatılamıyordu).
+    const guncel = oturumKorumasiniAl();
     void chooseAsync(
       t('skippedEpisodesTitle'),
       sezonSayisi > 1
@@ -158,6 +163,7 @@ export default function EpisodeCheckButton({
       t('common:markPreviousToo'),
       t('markOnlyThisEpisode', 'Yalnızca Bu Bölüm')
     ).then((secim) => {
+      if (!guncel()) return;
       if (secim === 'primary') performCheckIn(plan);
       else if (secim === 'secondary') performCheckIn(null);
     });

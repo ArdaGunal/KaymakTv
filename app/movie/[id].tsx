@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../../services/auth/sessionEpoch';
 import React, { useState } from 'react';
 import { filmIzlemeSayisi, izlendiMetni } from '../../utils/izlemeSayisi';
 import { geriAlmaSor } from '../../utils/izlemeGeriAlma';
@@ -7,7 +8,6 @@ import DetailHeroSkeleton from '../../components/skeletons/DetailHeroSkeleton';
 
 import { useLocalSearchParams, Stack } from 'expo-router';
 import { Check, CheckCheck } from '../../components/icons';
-
 
 import LoadFailedState from '../../components/LoadFailedState';
 import { useMovieDetail } from '../../hooks/useMovieDetail';
@@ -111,28 +111,28 @@ export default function MovieDetailScreen() {
   const isWatched = playCount > 0;
   const isWatchlisted = watchlistMovies?.some((m: any) => m.movie?.ids?.trakt === traktIdNum);
   const isFavorited = favMovies?.some((m: any) => m.movie?.ids?.trakt === traktIdNum);
-  // "Bırak" eylemi: Trakt'ta filmler için `calendar` bölümünden gizlenmiş mi
-  // (bkz. hideItemTrakt/unhideItemTrakt, dizilerdeki `progress_watched`in film
-  // karşılığı). Diziler sayfasındaki isHidden ile birebir aynı mekanizma.
   const isHidden = hiddenMovieIds.includes(traktIdNum);
 
   const handleRate = async (rating: number) => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
     }
-    // StarSlider zaten 1-10 dahili ölçekte değer döndürür (Trakt ile aynı) — tekrar ×2 yapılmamalı.
     try {
       setLocalRating(traktIdNum, 'movie', rating);
       await rateMedia(traktIdNum, 'movie', rating);
     } catch (e) {
-      removeLocalRating(traktIdNum, 'movie');
+      if (!guncel()) return;
+      if (userRating != null) setLocalRating(traktIdNum, 'movie', userRating);
+      else removeLocalRating(traktIdNum, 'movie');
       notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingSaveError'));
       console.error(e);
     }
   };
 
   const handleRemoveRating = async () => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
@@ -141,6 +141,7 @@ export default function MovieDetailScreen() {
       removeLocalRating(traktIdNum, 'movie');
       await unrateMedia(traktIdNum, 'movie');
     } catch (e) {
+      if (!guncel()) return;
       if (userRating != null) setLocalRating(traktIdNum, 'movie', userRating);
       notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingRemoveError'));
       console.error(e);
@@ -148,6 +149,7 @@ export default function MovieDetailScreen() {
   };
 
   const handleToggleWatched = async () => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
@@ -156,43 +158,44 @@ export default function MovieDetailScreen() {
     try {
       setActionLoading(true);
       if (isWatched) {
-        // 2+ izlemede doğrudan silinmez: son izleme / hepsi (onaylı) seçilir; 1x'te davranış aynı.
         const secim = await geriAlmaSor(t, playCount);
+        if (!guncel()) return;
         if (secim === 'son') await unwatchLastMoviePlay(traktIdNum);
         else if (secim === 'tumu') await deleteMediaFromHistory(traktIdNum, 'movie');
       } else {
         await markMovieAsWatched(traktIdNum, movieData);
       }
     } catch (e) {
+      if (!guncel()) return;
       console.error(e);
-      notify(t('common:error'), t('common:actionFailedMessage'));
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:actionFailedMessage'));
     } finally {
       setActionLoading(false);
     }
   };
 
   const handleRewatch = async () => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
     }
     try {
       await markMovieAsWatched(traktIdNum, movieData);
-      setRewatchSnackbarVisible(true);
+      if (guncel()) setRewatchSnackbarVisible(true);
     } catch (e) {
+      if (!guncel()) return;
       console.error(e);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:actionFailedMessage'));
     }
   };
 
   const isReleased = movieData?.released ? new Date(movieData.released) <= new Date() : true;
   const compactWebActions = Platform.OS === 'web' && !layout.isDesktopWeb;
 
-  // Sayısal kimliksiz bağlantıda kanca ağa hiç çıkmaz; iskelet sonsuza dek kalırdı (C34).
   if (isLoading && traktIdNum) {
     return <DetailHeroSkeleton />;
   }
-
-  // 🔴 Y17: eskiden "Film bulunamadı" — YANLIŞ TEŞHİS. Film duruyor,
   // yalnızca yüklenemedi; üstelik "Tekrar Dene" sunulmuyordu.
   if (hasError || !movieData) {
     return (
@@ -203,8 +206,6 @@ export default function MovieDetailScreen() {
       />
     );
   }
-
-  // Masaüstü web'de bağımsız satır; native ve dar web'de MediaHero içinde.
   const watchButton = isReleased ? (
           <TouchableOpacity
             style={[styles.actionButton, (Platform.OS !== 'web' || compactWebActions) && styles.nativeActionButton, isWatched && styles.actionButtonActive]}

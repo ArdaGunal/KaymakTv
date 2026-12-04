@@ -1,3 +1,4 @@
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import axios from 'axios';
 import { kuralOnayiZorunlu } from '../../../services/kuralOnayiKapisi';
 import { profilYamasiOnayIsterMi } from '../../../utils/kuralOnayi';
@@ -114,7 +115,7 @@ export function estimateCooldownRetryAt(usernameUpdatedAt: string | null): Date 
 
 // M461 · Eşzamanlı çağrılar (useMyProfile + useMyTraktProfile + useProfilePrivacy
 // aynı anda) tek isteği paylaşır. Anahtar token: farklı hesaplar asla karışmaz.
-export const getMyProfile = tekUcus((token: string) => token, getMyProfileTekil);
+export const getMyProfile = tekUcus((token: string) => oturumKusagi() + ':' + token, getMyProfileTekil);
 
 async function getMyProfileTekil(traktAccessToken: string): Promise<MyProfile> {
   if (!KAYMAK_WORKER_URL) throw new Error('EXPO_PUBLIC_KAYMAK_WORKER_URL tanımlı değil.');

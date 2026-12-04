@@ -207,7 +207,7 @@ T.H('Kaynak entegrasyonu ve guvenlik sinirlari');
 const source = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const auth = source('context/AuthContext.tsx');
 const cleanup = auth.slice(auth.indexOf('const removeKeys'));
-T.ok('Cikista hidden surucu token silinmeden once durur', cleanup.indexOf('stopHiddenOutbox()') < cleanup.indexOf("deleteItemAsync('traktAccessToken')"));
+T.ok('Cikista hidden surucu token silinmeden once durur', /onOturumKusagiDegisti\(stopHiddenOutbox\)/.test(fs.readFileSync(path.join(root, 'services/library/hiddenOutbox/runtime.ts'), 'utf8')) && cleanup.indexOf('yeniOturum()') < cleanup.indexOf('await oturumAnahtarlariniKapat()'));
 // M517 · D8 (kullanici 2026-10-13): M439'un «cikista kuyruk korunur» kurali KALKTI —
 // cikis kuyruk dahil her seyi siler, bekleyen is varsa once uyarir (tests/arayuz/cikis-denetimi).
 T.ok('Cikista iki journal oneki de SILINIR (D8; uyari cikistan once)', cleanup.includes('await cihazAnahtarlariniSil();') && !cleanup.includes('startsWith(HIDDEN_OUTBOX_PREFIX)'));

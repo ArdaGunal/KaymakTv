@@ -69,7 +69,7 @@ T.H('d) Inceleme: yazilan spoiler degeri');
 const inceleme = oku('features/feed/services/feedReviews.ts');
 T.ok('Yanittaki noteSpoiler dogrulanir ve moderasyon degeri kullanilir',
   inceleme.includes("typeof response.data.noteSpoiler !== 'boolean'") && inceleme.includes("const noteSpoiler: boolean = response.data.noteSpoiler;"));
-T.ok('Sonuc tipinde noteSpoiler var ve akistaki kart yamanir',
-  inceleme.includes('updated: boolean; noteSpoiler: boolean') && inceleme.includes('patchActivity(activityId, { note: input.body, noteSpoiler })'));
+T.ok('Sonuc tipinde noteSpoiler var ve akistaki kart sunucudan yenilenir',
+  inceleme.includes('updated: boolean; noteSpoiler: boolean') && inceleme.includes('invalidateAfterReviewChange(input.showId, input.mediaType, input.episodeNumber)') && /function invalidateAfterReviewChange[\s\S]*?invalidateFeedCache/.test(inceleme));
 
 T.bitir();

@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
 // M439: geri alma davranışı korundu; önce kalıcı ekleme kuyruğu tamamlanır.
 import { removeEpisodeFromHistoryTrakt, removeSeasonFromHistoryTrakt } from '../../traktApi';
 import * as libraryApi from '../../api/library';
@@ -11,9 +12,12 @@ import { kaymakYoluMu } from './yazimKapisi';
 import { nesliArtir, ilerlemeNesli, mevcutIlerleme, kaymakIlerlemeTazele, tazelemeyiPlanla, geriAlVeyaTazele, izlenmeyenDiziyiDusur } from './progressState';
 
 export const unwatchEpisode = async (showId: number, season: number, episode: number) => {
+  const guncel = oturumKorumasiniAl();
   await flushWatchedOutbox();
+  guncel.dogrula();
   let previousState: any = null;
   const kaymak = await kaymakYoluMu();
+  guncel.dogrula();
   // 🔴 NESLİ HEMEN ARTIR: bu andan itibaren uçuşta olan her tazeleme
   // BAYATTIR (bkz. yarış koruması notu). Yazma başarısız olsa bile artırmak
   // doğru — bayat bir yanıtı yazmaktansa bir tazelemeyi atlamak güvenli.
@@ -38,6 +42,7 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
       () => libraryApi.unwatchEpisode(showId, season, episode),
       kaymak ? null : () => removeEpisodeFromHistoryTrakt(showId, season, episode),
     );
+    guncel.dogrula();
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);
 
     // Geri alınan bölüm akıştan da düşmeli — aksi halde kullanıcı "izlemedim"
@@ -73,6 +78,7 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
     tazelemeyiPlanla(showId);
     return yerel;
   } catch (error) {
+    guncel.dogrula();
     console.error(`[API ERROR] İşlem başarısız, eski haline (Rollback) dönülüyor!`, error);
     logError('mutations.progress.unwatchEpisode', error);
     recordMutationResult('unwatchEpisode', false);
@@ -82,9 +88,12 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
 };
 
 export const unwatchSeason = async (showId: number, season: number) => {
+  const guncel = oturumKorumasiniAl();
   await flushWatchedOutbox();
+  guncel.dogrula();
   let previousState: any = null;
   const kaymak = await kaymakYoluMu();
+  guncel.dogrula();
   // 🔴 NESLİ HEMEN ARTIR: bu andan itibaren uçuşta olan her tazeleme
   // BAYATTIR (bkz. yarış koruması notu). Yazma başarısız olsa bile artırmak
   // doğru — bayat bir yanıtı yazmaktansa bir tazelemeyi atlamak güvenli.
@@ -109,6 +118,7 @@ export const unwatchSeason = async (showId: number, season: number) => {
       () => libraryApi.unwatchSeason(showId, season),
       kaymak ? null : () => removeSeasonFromHistoryTrakt(showId, season),
     );
+    guncel.dogrula();
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);
 
     // Bkz. unwatchEpisode'daki aynı not — geri alınan sezonun TÜM bölümleri
@@ -141,6 +151,7 @@ export const unwatchSeason = async (showId: number, season: number) => {
     tazelemeyiPlanla(showId);
     return yerel;
   } catch (error) {
+    guncel.dogrula();
     console.error(`[API ERROR] İşlem başarısız, eski haline (Rollback) dönülüyor!`, error);
     logError('mutations.progress.unwatchSeason', error);
     recordMutationResult('unwatchSeason', false);

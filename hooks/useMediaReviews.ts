@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { hataAskiMetni } from '../services/kuralOnayiKapisi';
 import { useAuth } from '../context/AuthContext';
-import { onOturumKusagiDegisti, oturumKusagi } from '../services/auth/oturumDenetimi';
+import { onOturumKusagiDegisti, oturumKusagi } from '../services/auth/sessionEpoch';
 import { fetchMediaReviews } from '../features/feed/services/feedApi';
 import { getMySupabaseUserId } from '../features/feed/services/userBlocks';
 import { useAkisBegenisi } from '../features/feed/hooks/useAkisBegenisi';

@@ -123,7 +123,7 @@ export default function CardMenu({ onEdit, onDelete, onDeleteWatch, onShare, onR
     }
   };
 
-  const rowCount = [onEdit, onDelete, onShare, onReport, onBlock].filter(Boolean).length;
+  const rowCount = [onEdit, onDelete, onDeleteWatch, onShare, onReport, onBlock].filter(Boolean).length;
   const estimatedMenuHeight = rowCount * ROW_HEIGHT + 12;
   const minTop = insets.top + EDGE_MARGIN;
   const maxTop = Math.max(screenHeight - insets.bottom - estimatedMenuHeight - EDGE_MARGIN, minTop);

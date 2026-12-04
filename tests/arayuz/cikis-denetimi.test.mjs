@@ -64,13 +64,14 @@ const govde = auth.slice(auth.indexOf('const removeKeys = async'), auth.indexOf(
 T.ok('removeKeys tum cihaz anahtarlarini siliyor', govde.includes('await cihazAnahtarlariniSil();'));
 T.ok('Eski kuyruk istisnasi (OUTBOX_PREFIX filtresi) YOK', !/startsWith\(OUTBOX_PREFIX\)|startsWith\(HIDDEN_OUTBOX_PREFIX\)/.test(auth));
 T.ok('Google yerel oturumu ve gorsel onbellegi kapaniyor', govde.includes('await googleOturumunuKapat();') && govde.includes('await gorselOnbelleginiSil();'));
-T.ok('Push bagi oturum silinmeden ONCE yerel kuyruga aliniyor', govde.indexOf('await unregisterPushToken();') > -1 && govde.indexOf('await unregisterPushToken();') < govde.indexOf("SecureStore.deleteItemAsync('traktAccessToken')"));
+const anahtarlar = oku('services/auth/oturumAnahtarlari.ts');
+T.ok('Push bagi oturum silinmeden ONCE yerel kuyruga aliniyor', govde.indexOf('const pushBirakma = unregisterPushToken();') > -1 && govde.indexOf('await pushBirakma;') < govde.indexOf('await oturumAnahtarlariniKapat();') && /await kimlikAnahtarlariniSil\(\)/.test(anahtarlar));
 
 // K8: cihaz kimligi ve bekleyen push birakmalari hesapsiz acilista kullanilir.
 const pushDeposu = oku('features/notifications/services/pushBagDeposu.ts');
 T.ok('K8 cihaz kimligi ve birakma kuyrugu cikistan sonra kalir',
   ['kaymakPushKurulumV2', 'kaymakPushBaglarV2'].every((anahtar) =>
-    pushDeposu.includes(`'${anahtar}'`) && !govde.includes(`SecureStore.deleteItemAsync('${anahtar}')`)));
+    pushDeposu.includes(`'${anahtar}'`) && !(govde + anahtarlar).includes(`SecureStore.deleteItemAsync('${anahtar}')`)));
 // Diger SecureStore anahtarlari cikista silinmeli (web'de localStorage).
 const tara = (dir, out = []) => {
   for (const ad of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
@@ -83,7 +84,7 @@ const tara = (dir, out = []) => {
 const dosyalar = ['app', 'components', 'context', 'features', 'hooks', 'services', 'store', 'utils'].flatMap((d) => tara(d));
 const yazilan = new Set();
 for (const f of dosyalar) for (const m of oku(f).matchAll(/SecureStore\.setItemAsync\(\s*['"`]([^'"`]+)['"`]/g)) yazilan.add(m[1]);
-const eksik = [...yazilan].filter((k) => !govde.includes(`SecureStore.deleteItemAsync('${k}')`));
+const eksik = [...yazilan].filter((k) => !(govde + anahtarlar).includes(`SecureStore.deleteItemAsync('${k}')`));
 T.ok(`Yazilan ${yazilan.size} SecureStore anahtarinin HEPSI cikista siliniyor`, yazilan.size >= 6 && eksik.length === 0, eksik.join(','));
 
 T.H('Uyari (useSettings.handleLogout)');

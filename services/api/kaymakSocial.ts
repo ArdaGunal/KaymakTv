@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl, oturumKusagi } from '../auth/sessionEpoch';
 import axios from 'axios';
 import { tekUcus } from '../../utils/tekUcus';
 import { geciciseBirKezDaha } from '../../utils/geciciseTekrarla';
@@ -88,6 +89,7 @@ export const aramaCokKisaMi = (yanit: any): boolean =>
   yanit?.code === 'cok_kisa' || /en az \d+ karakter/i.test(String(yanit?.message || ''));
 
 const sosyalIstek = async (yol: string, govde: Record<string, unknown>): Promise<any> => {
+  const guncel = oturumKorumasiniAl();
   if (!KAYMAK_WORKER_URL) throw new Error('EXPO_PUBLIC_KAYMAK_WORKER_URL tanımlı değil.');
 
   try {
@@ -96,12 +98,14 @@ const sosyalIstek = async (yol: string, govde: Record<string, unknown>): Promise
     // "Bir şeyler ters gitti" görüyor, hangi katmanın düştüğü ise hiçbir
     // yerde yazmıyordu (canlıda ısırdı, M333).
     const token = await SecureStore.getItemAsync('traktAccessToken');
+    guncel.dogrula();
 
     const res = await axios.post(
       `${KAYMAK_WORKER_URL}${yol}`,
       { ...govde, traktAccessToken: token },
       { headers: { 'Content-Type': 'application/json' }, timeout: 15000 },
     );
+    guncel.dogrula();
     return res.data;
   } catch (error: any) {
     const durum = error?.response?.status;
@@ -187,13 +191,14 @@ export interface KaymakGraf {
 // M461 · Tek uçuş: profil ilk açılışında aynı graf eşzamanlı 2–3 kez isteniyordu.
 // Pencere yalnız bir isteğin süresi; bitince sonraki çağrı yine taze okur.
 export const fetchKaymakGraph = tekUcus(
-  (targetUserId?: string) => targetUserId || '<ben>',
-  async (targetUserId?: string): Promise<KaymakGraf> =>
-    // HIZ-01 (M542): salt-okur — ilk geçici hatada «Takip listesi güncellenemedi» sarı notu yerine
-    // bir kez daha (canlıda ilk girişte not çıkıp az sonra kayboluyordu).
-    (await geciciseBirKezDaha(() =>
-      sosyalIstek('/social/graph', targetUserId ? { targetUserId } : {}),
-    )) as KaymakGraf,
+  (targetUserId?: string) => oturumKusagi() + ':' + (targetUserId || '<ben>'),
+  async (targetUserId?: string): Promise<KaymakGraf> => {
+    const guncel = oturumKorumasiniAl();
+    return geciciseBirKezDaha(() => {
+      guncel.dogrula();
+      return sosyalIstek('/social/graph', targetUserId ? { targetUserId } : {});
+    });
+  },
 );
 
 /**

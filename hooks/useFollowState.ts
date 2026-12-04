@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { oturumKusagi } from '../services/auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { invalidateFeedCache } from '../features/feed/services/feedApi';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-import { followKaymakUser, unfollowKaymakUser } from '../services/api/kaymakSocial';
-import { useFollowStore } from '../store/followStore';
+import { takipDurumunuDegistir, useFollowStore } from '../store/followStore';
 import { recordMutationResult } from '../utils/metrics';
 import { confirmAsync, notify } from '../utils/confirmDialog';
 
@@ -63,7 +62,6 @@ export function useFollowState(
   );
   const isFetched = useFollowStore((s) => s.isFetched);
   const fetchFollowGraph = useFollowStore((s) => s.fetchFollowGraph);
-  const setOptimisticState = useFollowStore((s) => s.setOptimisticState);
 
   let connectionState: ConnectionState = initialConnectionState;
   if (targetUserId) {
@@ -96,36 +94,30 @@ export function useFollowState(
     }
   }, [targetUserId, accessToken, isGuest, skipFetch, isFetched, fetchFollowGraph]);
 
-  const execUnfollow = async (userId: string, previousState: ConnectionState) => {
-    const epoch = oturumKusagi();
-    setIsFollowPending(true);
-    // Optimistic Update (UI'ı anında none yap)
-    setOptimisticState(userId, 'none');
+  useEffect(() => onOturumKusagiDegisti(() => setIsFollowPending(false)), []);
 
+  const degistir = useCallback(async (userId: string, takipEt: boolean) => {
+    const guncel = oturumKorumasiniAl();
+    const olay = takipEt ? "followUser" : "unfollowUser";
+    setIsFollowPending(true);
     try {
-      // 🔑 TEK UÇ İKİ İŞİ YAPIYOR: takibi bırakır VE gönderilmiş bekleyen
-      // isteği geri çeker. Bu yüzden burada "hangi durumdayım" dallanması
-      // YOK — bayat bir ekranın yanlış ucu çağırması imkânsız.
-      await unfollowKaymakUser(userId);
-      if (epoch !== oturumKusagi()) return;
-      if (previousState === 'following') invalidateFeedCache();
-      recordMutationResult('unfollowUser', true);
-    } catch (err) {
-      console.warn('[useFollowState] Unfollow failed:', err);
-      recordMutationResult('unfollowUser', false);
-      // Hata durumunda eski state'e geri çevir (Rollback)
-      setOptimisticState(userId, previousState);
-      // Önceden yalnızca console.warn ile sessizce yutuluyordu — kullanıcı
-      // butona basıp hiçbir tepki görmüyordu. Artık en azından bir işlemin
-      // başarısız olduğu görünür (bkz. "takip isteği gitmiyor" bug raporu).
+      const sonuc = await takipDurumunuDegistir(userId, takipEt);
+      if (!guncel() || !sonuc) return;
+      if (sonuc.akisDegisti) invalidateFeedCache();
+      recordMutationResult(olay, true);
+    } catch (error) {
+      if (!guncel()) return;
+      console.warn("[useFollowState] Takip değiştirilemedi:", error);
+      recordMutationResult(olay, false);
       showFollowErrorAlert(t);
     } finally {
-      setIsFollowPending(false);
+      if (guncel()) setIsFollowPending(false);
     }
-  };
+  }, [t]);
 
   const toggleFollow = useCallback(async () => {
     if (!targetUserId || isFollowPending) return;
+    const guncel = oturumKorumasiniAl();
 
     if (!accessToken || isGuest) {
       notify(t('error', 'Hata'), t('guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
@@ -145,44 +137,14 @@ export function useFollowState(
         isRequest ? t('withdrawRequestConfirm', 'Geri Çek') : t('unfollowConfirm', 'Çık'),
         t('cancel', 'İptal')
       );
-      if (confirmed) {
-        await execUnfollow(targetUserId, previousState);
+      if (confirmed && guncel()) {
+        await degistir(targetUserId, false);
       }
       return;
     }
 
-    // Takip Etme İşlemi (Optimistic Update)
-    const previousState = connectionState;
-    const epoch = oturumKusagi();
-    setIsFollowPending(true);
-    setOptimisticState(targetUserId, 'following');
-
-    try {
-      // 🔑 Sunucu hedefin gizliliğine göre `takip` ya da `istek` döndürüyor —
-      // istemci bunu TAHMİN ETMİYOR. Gizli hesaba istek atan kullanıcıya
-      // "takip ediyorsun" göstermek, arayüzün yalan söylemesi olurdu.
-      const durum = await followKaymakUser(targetUserId);
-      if (epoch !== oturumKusagi()) return;
-      if (durum !== 'istek') invalidateFeedCache();
-      setOptimisticState(targetUserId, durum === 'istek' ? 'pending' : 'following');
-      recordMutationResult('followUser', true);
-    } catch (err: any) {
-      // ⛔ 409 ÖZEL DALI KALDIRILDI: Trakt "zaten istek gönderilmiş" için 409
-      // dönüyordu. Bizim `/social/follow` ucu `ignore-duplicates` ile
-      // idempotent — çift istek HATA değil, sessiz no-op + `success`.
-      console.warn('[useFollowState] Follow failed:', err);
-      recordMutationResult('followUser', false);
-      // Hata durumunda geri al (Rollback)
-      setOptimisticState(targetUserId, previousState);
-      // Önceden yalnızca console.warn ile sessizce yutuluyordu — kullanıcı
-      // butona basıp "takip ediliyor" görüp sonra hiçbir açıklama olmadan
-      // eski haline döndüğünü görüyordu (bkz. "takip isteği gitmiyor" bug
-      // raporu). Artık en azından bir hata olduğu görünür.
-      showFollowErrorAlert(t);
-    } finally {
-      setIsFollowPending(false);
-    }
-  }, [targetUserId, connectionState, isFollowPending, accessToken, isGuest, t, setOptimisticState]);
+    await degistir(targetUserId, true);
+  }, [targetUserId, connectionState, isFollowPending, accessToken, isGuest, t, degistir]);
 
   return { connectionState, isLoadingConnection, isFollowPending, toggleFollow };
 }

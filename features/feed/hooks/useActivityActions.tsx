@@ -21,7 +21,7 @@ import {
   invalidateFeedCache,
   invalidateMediaReviewsCache,
 } from '../services/feedApi';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { buildMediaHref } from '../utils/feedNavigation';
 import { isUserPublished } from '../utils/activityKind';
 import { useOpenEpisode } from './useOpenEpisode';
@@ -37,9 +37,9 @@ import { useOpenEpisode } from './useOpenEpisode';
  */
 export function useActivityActions(
   activity: FeedActivity,
-  options: { onLocalPatch?: (patch: Partial<FeedActivity>) => void } = {}
+  options: { onLocalPatch?: (patch: Partial<FeedActivity>) => void; onCardIdChanged?: (id: string) => void } = {}
 ) {
-  const { onLocalPatch } = options;
+  const { onLocalPatch, onCardIdChanged } = options;
   const { t } = useTranslation('feed');
   const paylasHedefi = usePaylasim();
   const router = useRouter();
@@ -52,14 +52,15 @@ export function useActivityActions(
   const isOwnActivity = !!myUserId && myUserId === activity.user.id;
   const published = isUserPublished(activity);
   // Yorum yalnız kullanıcının yayınına (Worker `handleFeedComment` aynı kural).
-  const canComment = published;
+  const canComment = published && !!accessToken && !isGuest;
+  const izlemeNotu = published && (activity.activityType === 'watched_episode' || activity.activityType === 'watched_movie');
   const hasShow = activity.showId != null && activity.mediaType != null;
 
   const { begeniler, degistir, uye } = useAkisBegenisi();
   const begeni = begeniler.get(`activity:${activity.id}`);
-  const canLike = published && uye;
+  const canLike = published && uye && begeni?.sayac !== null;
   const isLikedByMe = begeni?.begendim ?? activity.isLikedByMe ?? false;
-  const likeCount = begeni?.sayac ?? activity.likeCount;
+  const likeCount = begeni ? begeni.sayac : activity.likeCount;
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export function useActivityActions(
     setNoteError(null);
     try {
       const metin = note.trim() || null;
-      const izlemeNotu = published && (activity.activityType === 'watched_episode' || activity.activityType === 'watched_movie');
+      if (!metin && !izlemeNotu) return;
       if (!metin && izlemeNotu) {
         const guncel = await akisKartiniOku(activity.id, false);
         if (epoch !== oturumKusagi()) return;
@@ -108,7 +109,9 @@ export function useActivityActions(
           invalidateMediaReviewsCache(activity.showId, activity.mediaType, activity.episodeNumber);
         }
       } else {
+        if (saved.id !== activity.id) useFeedStore.getState().removeActivity(activity.id);
         invalidateFeedCache();
+        if (saved.id !== activity.id) onCardIdChanged?.(saved.id);
       }
       setNoteModalVisible(false);
     } catch (error: any) {
@@ -217,6 +220,7 @@ export function useActivityActions(
       if (epoch !== oturumKusagi()) return;
       invalidateFeedCache();
       await refreshLibrary().catch((error) => console.warn('[Kütüphane] Yenileme tamamlanamadı:', error));
+      return epoch === oturumKusagi();
     } catch (error) {
       if (epoch === oturumKusagi()) notify(t('common:error'), t(akisYazimHataAnahtari(error) ?? 'feed:deleteWatchError'));
     }
@@ -238,6 +242,7 @@ export function useActivityActions(
     visible: noteModalVisible,
     initialNote: activity.note ?? '',
     initialSpoiler: !!activity.noteSpoiler,
+    allowEmpty: izlemeNotu,
     saving: isSavingNote,
     error: noteError,
     onSave: saveNote,

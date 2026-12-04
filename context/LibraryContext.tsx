@@ -1,8 +1,9 @@
-import React, { createContext, useMemo, useCallback, useEffect, useRef } from 'react';
+import React, { createContext, useMemo, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore, LibraryState } from '../store/useLibraryStore';
 import * as LibraryService from '../services/libraryService';
+import { onOturumKusagiDegisti, oturumKusagi } from '../services/auth/sessionEpoch';
 import { useAuth } from './AuthContext';
 
 export const LibraryContext = createContext<any>({});
@@ -13,14 +14,15 @@ export const LibraryContext = createContext<any>({});
 export const LibraryProvider = ({ children }: { children: React.ReactNode }) => {
   const { accessToken, isLoading: authIsLoading } = useAuth();
 
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   React.useEffect(() => {
     LibraryService.setLibraryToken(accessToken);
     if (accessToken && !authIsLoading) {
       LibraryService.loadCache().then(() => {
-        LibraryService.fetchFreshData(accessToken);
+        if (epoch === oturumKusagi()) LibraryService.fetchFreshData(accessToken);
       });
     }
-  }, [accessToken, authIsLoading]);
+  }, [accessToken, authIsLoading, epoch]);
 
   // KRİTİK EKSİK (cihazlar arası senkron kopukluğu — bkz. docs/HISTORY.md
   // Madde 101): eskiden `fetchFreshData` yalnızca (1) soğuk açılışta VE (2)

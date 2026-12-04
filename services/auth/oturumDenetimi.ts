@@ -24,8 +24,6 @@ export async function oturumHalaBuMu(token: string): Promise<boolean> {
   }
 }
 
-export { oturumKusagi, oturumKusaginiIlerlet, onOturumKusagiDegisti } from './sessionEpoch';
-
 /**
  * Faz 6: «diğer cihazlardan çık» sürerken bu cihazın belgesi de değişiyor. Worker sürümü artırdı ama yeni
  * belge henüz diske yazılmadıysa, yoldaki istekler 401 alır: bu «hesap silindi» DEĞİLDİR, çıkış yapılmaz.

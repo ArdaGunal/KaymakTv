@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { kuralOnayiZorunlu } from '../../../services/kuralOnayiKapisi';
-import { supabase } from './supabaseClient';
+import { oturumKorumasiniAl } from '../../../services/auth/sessionEpoch';
+import { akisUyeBelgesiniDogrula, supabase } from './supabaseClient';
 
 // Akış Sosyal Katmanı — Kişisel Not/Alıntı, Yorum, Beğeni. bkz.
 // docs/design/FEED_SOCIAL_PLAN.md. Okuma doğrudan Supabase'ten (anon key + RLS
@@ -53,12 +54,16 @@ function mapCommentRow(row: CommentRow): FeedComment {
 }
 
 /** Bir aktivitenin yorumları, eskiden yeniye (KaymakTV'nin kendi Supabase'inde). */
-export async function fetchComments(activityId: string): Promise<FeedComment[]> {
+export async function fetchComments(activityId: string, misafir = false): Promise<FeedComment[]> {
+  const guncel = oturumKorumasiniAl();
+  if (!misafir) await akisUyeBelgesiniDogrula();
+  if (!guncel()) return [];
   const { data, error } = await supabase
     .from('comments')
     .select(COMMENT_COLUMNS)
     .eq('activity_id', activityId)
     .order('created_at', { ascending: true });
+  if (!guncel()) return [];
   if (error) throw error;
   return ((data ?? []) as unknown as CommentRow[]).map(mapCommentRow);
 }
@@ -150,9 +155,13 @@ export async function setLike(
 
 // Yorum beğenileri yorum listesiyle sınırlıdır. Kart beğenisi RPC yanıtında gelir.
 export async function getMyLikedCommentIds(myUserId: string, commentIds?: string[]): Promise<Set<string>> {
+  const guncel = oturumKorumasiniAl();
+  await akisUyeBelgesiniDogrula();
+  if (!guncel()) return new Set();
   let query = supabase.from('feed_comment_likes').select('comment_id').eq('user_id', myUserId);
   if (commentIds && commentIds.length > 0) query = query.in('comment_id', commentIds);
   const { data, error } = await query;
+  if (!guncel()) return new Set();
   if (error) throw error;
   return new Set(((data ?? []) as { comment_id: string }[]).map((r) => r.comment_id));
 }

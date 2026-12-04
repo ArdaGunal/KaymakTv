@@ -4,9 +4,13 @@ let kusak = 0;
 const kusakDinleyicileri = new Set<Dinleyici>();
 export const oturumKusagi = (): number => kusak;
 /** Senkron — `removeKeys`in ilk satırı; ondan sonra çözülen eski istekler hiçbir şey yazmaz. */
-export function oturumKusaginiIlerlet(): void {
+export function oturumKusaginiIlerlet(): number {
   kusak++;
-  for (const dinleyici of kusakDinleyicileri) dinleyici();
+  for (const dinleyici of kusakDinleyicileri) {
+    try { dinleyici(); }
+    catch (error) { console.warn("[Oturum] Kuşak dinleyicisi sıfırlanamadı:", error); }
+  }
+  return kusak;
 }
 
 export function onOturumKusagiDegisti(dinleyici: Dinleyici): () => void {
@@ -14,3 +18,20 @@ export function onOturumKusagiDegisti(dinleyici: Dinleyici): () => void {
   return () => { kusakDinleyicileri.delete(dinleyici); };
 }
 
+
+export function oturumKorumasiniAl(): (() => boolean) & { dogrula: () => void } {
+  const baslangic = kusak;
+  const guncel = () => baslangic === kusak;
+  return Object.assign(guncel, {
+    dogrula: () => { if (!guncel()) throw new Error("Oturum değişti."); },
+  });
+}
+
+let diskSirasi: Promise<unknown> = Promise.resolve();
+
+/** Oturum anahtarlar?na yazma ve ??k?? temizli?i ayn? s?rada ?al???r. */
+export function oturumDiskIsi<T>(is: () => Promise<T>): Promise<T> {
+  const sonuc = diskSirasi.then(is);
+  diskSirasi = sonuc.catch(() => {});
+  return sonuc;
+}

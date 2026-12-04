@@ -12,7 +12,7 @@ import { useResponsive } from '../../../hooks/useResponsive';
 import { useFollowState } from '../../../hooks/useFollowState';
 import { usePublicProfileIdentity } from '../../../features/publicProfile/hooks/usePublicProfileIdentity';
 import { useAkisSayfasi } from '../../../features/feed/hooks/useAkisSayfasi';
-import { FeedListFooter } from '../../../features/feed/components/FeedListStates';
+import { FeedListFooter, FeedRetryBanner } from '../../../features/feed/components/FeedListStates';
 import { usePublicProfileLibrary } from '../../../features/publicProfile/hooks/usePublicProfileLibrary';
 import PublicProfileMobile from '../../../screens/PublicProfileMobile';
 import AkisKartSatiri from '../../../features/feed/components/AkisKartSatiri';
@@ -269,8 +269,11 @@ export default function PublicProfileScreenWeb() {
                 ) : (
                   activityData.map((item) => <AkisKartSatiri key={item.id} kart={item} />)
                 )}
+                <>
+                {isActivityError && activityData.length > 0 && <FeedRetryBanner profil onRetry={refreshActivity} />}
                 <FeedListFooter isLoadingMore={aktiviteler.isLoadingMore} loadMoreFailed={aktiviteler.loadMoreFailed}
                   hasMore={aktiviteler.hasMore} hasData={activityData.length > 0} onRetryLoadMore={aktiviteler.retryLoadMore} />
+              </>
               </View>
             ) : (
               <View style={styles.gridContainer}>

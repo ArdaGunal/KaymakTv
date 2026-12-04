@@ -1,3 +1,4 @@
+import { onOturumKusagiDegisti, oturumDiskIsi } from '../../auth/sessionEpoch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMySupabaseUserId } from '../../../features/feed/services/userBlocks';
 import { isKaymakSessionToken, refreshAccessToken } from '../../api/traktClient';
@@ -19,7 +20,7 @@ function persistVisibleHidden() {
   void safeStorageSet(CACHE_KEYS.hiddenMovieIds, JSON.stringify(store.hiddenMovieIds));
 }
 const engine = createHiddenOutbox({
-  read: (key) => AsyncStorage.getItem(key), write: (key, value) => AsyncStorage.setItem(key, value),
+  read: (key) => AsyncStorage.getItem(key), write: (key, value) => oturumDiskIsi(() => AsyncStorage.setItem(key, value)),
   send: sendHidden, snapshot: readHiddenSnapshot,
   apply: (snapshot) => {
     const store = useLibraryStore.getState();
@@ -70,6 +71,7 @@ export async function queueHidden(draft: HiddenDraft) {
     await starting?.promise;
     if (expected !== version) throw new Error('Gizleme oturumu değişti.');
     await engine.enqueue(draft);
+    if (expected !== version) return;
     useHiddenOutboxStore.setState({ saveError: false });
     resumeHiddenOutbox();
   } catch (error) {
@@ -80,8 +82,9 @@ export async function queueHidden(draft: HiddenDraft) {
     throw error;
   }
 }
-export function resumeHiddenOutbox() {
-  if (Date.now() < retryAt) return;
+export function resumeHiddenOutbox(hemen = false) {
+  if (!hemen && Date.now() < retryAt) return;
+  if (hemen) retryAt = 0;
   const expected = version;
   void engine.drain().then(() => {
     if (expected === version && useHiddenOutboxStore.getState().ready && engine.pending().length) resumeHiddenOutbox();
@@ -96,3 +99,5 @@ export function resumeHiddenOutbox() {
     if (status === 401 && engine.current()?.trakt) void refreshAccessToken().catch(() => {});
   });
 }
+
+onOturumKusagiDegisti(stopHiddenOutbox);

@@ -1,7 +1,7 @@
 import axios from 'axios';
-import { oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { supabase } from './supabaseClient';
+import { akisUyeBelgesiniDogrula, supabase } from './supabaseClient';
 import * as SecureStore from '../../../utils/secureStorage';
 import { getMyTraktSlug } from '../../../services/api/myIdentity';
 import { isKaymakSessionToken } from '../../../services/api/traktClient';
@@ -211,8 +211,10 @@ export async function getBlockedUserIds(force = false): Promise<Set<string>> {
 }
 
 async function engelleriOku(): Promise<Set<string>> {
-  const myId = await getMySupabaseUserId();
-  if (!myId) return new Set<string>();
+  const guncel = oturumKorumasiniAl();
+  await akisUyeBelgesiniDogrula();
+  const myId = guncel() ? await getMySupabaseUserId() : null;
+  if (!guncel() || !myId) throw new Error("Engel listesi için üye kimliği alınamadı");
 
   const [blockedByMeRes, blockingMeRes] = await Promise.all([
     supabase.from('user_blocks').select('blocked_id').eq('blocker_id', myId),
@@ -231,6 +233,9 @@ async function engelleriOku(): Promise<Set<string>> {
  *  Kaldır" mı gösterileceğine karar vermek için. `getBlockedUserIds`'teki
  *  (yönsüz, "engelleyen VEYA engellenen") birleşimden FARKLI bir soru. */
 export async function amIBlocking(myUserId: string, targetUserId: string): Promise<boolean> {
+  const guncel = oturumKorumasiniAl();
+  await akisUyeBelgesiniDogrula();
+  if (!guncel()) return false;
   const { data, error } = await supabase
     .from('user_blocks')
     .select('id')
@@ -238,7 +243,7 @@ export async function amIBlocking(myUserId: string, targetUserId: string): Promi
     .eq('blocked_id', targetUserId)
     .maybeSingle();
   if (error) throw error;
-  return !!data;
+  return guncel() && !!data;
 }
 
 export interface BlockedUser {
@@ -253,8 +258,10 @@ export interface BlockedUser {
 // engelledim gösterilir (beni engelleyenlerin listesi kasıtlı olarak
 // gösterilmiyor, kullanıcıya "seni kim engelledi" bilgisini vermiyoruz).
 export async function getMyBlockedUsers(): Promise<BlockedUser[]> {
-  const myId = await getMySupabaseUserId();
-  if (!myId) return [];
+  const guncel = oturumKorumasiniAl();
+  await akisUyeBelgesiniDogrula();
+  const myId = guncel() ? await getMySupabaseUserId() : null;
+  if (!myId || !guncel()) return [];
 
   // `users`e giden İKİ FK (blocker_id, blocked_id) var — PostgREST'e hangisi
   // olduğunu `!blocked_id` ile açıkça söylüyoruz, aksi halde "belirsiz ilişki"
@@ -264,6 +271,7 @@ export async function getMyBlockedUsers(): Promise<BlockedUser[]> {
     .select('created_at, blocked:users!blocked_id(id, trakt_slug, username, avatar_url)')
     .eq('blocker_id', myId)
     .order('created_at', { ascending: false });
+  if (!guncel()) return [];
   if (error) throw error;
 
   return ((data ?? []) as any[])
@@ -316,3 +324,8 @@ export async function unblockUser(traktAccessToken: string, hedef: EngelHedefi):
   if (!response.data?.success) throw new Error(response.data?.message || 'İşlem başarısız.');
   invalidateBlockedUserIds();
 }
+
+onOturumKusagiDegisti(() => {
+  invalidateMySupabaseUserId();
+  invalidateBlockedUserIds();
+});

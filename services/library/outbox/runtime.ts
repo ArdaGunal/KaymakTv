@@ -1,3 +1,4 @@
+import { onOturumKusagiDegisti, oturumDiskIsi } from '../../auth/sessionEpoch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMySupabaseUserId } from '../../../features/feed/services/userBlocks';
 import { isKaymakSessionToken, refreshAccessToken } from '../../api/traktClient';
@@ -16,7 +17,7 @@ let retryAt = 0;
 let starting: { token: string; version: number; promise: Promise<void> } | null = null;
 const engine = createWatchedOutbox({
   read: (key) => AsyncStorage.getItem(key),
-  write: (key, value) => AsyncStorage.setItem(key, value),
+  write: (key, value) => oturumDiskIsi(() => AsyncStorage.setItem(key, value)),
   expand: expandWatchedSeason, kaymak: writeKaymakWatched,
   trakt: writeTraktWatched,
   refresh: async (s) => {
@@ -34,12 +35,14 @@ const engine = createWatchedOutbox({
     void safeStorageSet(CACHE_KEYS.watchedShows, JSON.stringify(useLibraryStore.getState().watchedShows));
     void safeStorageSet(CACHE_KEYS.watchedMovies, JSON.stringify(useLibraryStore.getState().watchedMovies));
   },
-  changed: (jobs, hasError) => {
+  changed: (jobs, hasError, basarisiz) => {
     setWatchedProjection(jobs);
     // Sunucu okuması ve disk checkpoint'i bitene kadar kart nihai caughtUp
     // sayılmaz. Identiteler hesap değişiminde changed([]) ile temizlenir.
     const pendingShowIds = [...new Set(jobs.filter((j) => j.mediaType === 'show').map((j) => j.mediaId))];
-    useWatchedOutboxStore.setState({ pendingCount: jobs.length, pendingShowIds, hasError, ...(hasError ? {} : { durum: undefined }) });
+    const bekliyor = hasError || Date.now() < retryAt;
+    useWatchedOutboxStore.setState({ pendingCount: jobs.length, pendingShowIds, hasError: bekliyor,
+      failedCount: basarisiz.length, failedStatus: basarisiz.at(-1)?.basarisiz, ...(bekliyor ? {} : { durum: undefined }) });
     if (!jobs.length) return;
     const store = useLibraryStore.getState();
     store.setShowProgressMap(store.showProgressMap);
@@ -118,10 +121,29 @@ export function resumeWatchedOutbox() {
     if (status === 401 && engine.current()?.trakt) void refreshAccessToken().catch(() => {});
   });
 }
+export async function retryWatchedOutbox() {
+  const expected = version;
+  try {
+    await engine.retryFailed();
+    if (expected !== version) return;
+    retryAt = 0;
+    useWatchedOutboxStore.setState({ saveError: false });
+    resumeWatchedOutbox();
+  } catch (error) {
+    if (expected !== version) return;
+    useWatchedOutboxStore.setState({ saveError: true });
+    logError("watchedOutbox.retryFailed", error);
+  }
+}
+
 /** Geri alma/silme önceki bekleyen eklemeyi SOLLAMAZ. Ağ yoksa silme yapılmaz. */
 export async function flushWatchedOutbox() {
   if (!engine.current()) throw new Error('İşaretleme oturumu hazır değil.');
+  const expected = version;
   await engine.drain();
+  if (expected !== version) throw new Error("İşaretleme oturumu değişti.");
   if (engine.pending().length) throw new Error('Önce bekleyen işaretlemelerin gönderilmesi gerekiyor.');
   clearSettledProjection();
 }
+
+onOturumKusagiDegisti(stopWatchedOutbox);

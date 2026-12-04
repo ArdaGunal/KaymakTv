@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { logWarning } from '../../../utils/errorLog';
 import { getPermissionStatus } from '../permissions';
 import { recordPermissionChoice, readPermissionOffer, type PermissionOffer } from '../services/permissionOffer';

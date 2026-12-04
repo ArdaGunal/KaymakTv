@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '../../../context/AuthContext';
-import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { begeniOkumaSurumu, begeniOkumasiniUygula } from '../services/begeniKuyrugu';
 import { akisKartiniOku } from '../services/akisOku';
 import { isMarathonActivity, type FeedActivity, type FeedItem } from '../types';
@@ -11,7 +11,7 @@ export function useActivityDetail(id: string | null) {
   const { accessToken, isGuest, isLoading } = useAuth();
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   const kapsam = id && !isLoading ? `${epoch}:${isGuest}:${id}` : null;
-  const [sonuc, setSonuc] = useState<{ kapsam: string; kart: FeedItem | null } | null>(null);
+  const [sonuc, setSonuc] = useState<{ kapsam: string; kart: FeedItem | null; hata?: boolean } | null>(null);
   const sira = useRef(0);
   const degisiklik = useFeedStore((s) => s.degisiklik);
 
@@ -25,7 +25,7 @@ export function useActivityDetail(id: string | null) {
     } catch (error) {
       console.warn('[Akış] Kart okunamadı:', error);
       if (tur === sira.current && epoch === oturumKusagi()) {
-        setSonuc((onceki) => onceki?.kapsam === kapsam ? onceki : { kapsam, kart: null });
+        setSonuc((onceki) => ({ kapsam, kart: onceki?.kapsam === kapsam ? onceki.kart : null, hata: true }));
       }
       return;
     }
@@ -48,5 +48,5 @@ export function useActivityDetail(id: string | null) {
   }, [epoch, kapsam]);
 
   const guncel = sonuc?.kapsam === kapsam ? sonuc : null;
-  return { activity: guncel?.kart ?? null, isLoading: isLoading || !!kapsam && !guncel, patchLocal };
+  return { activity: guncel?.kart ?? null, isLoading: isLoading || !!kapsam && !guncel, patchLocal, hasError: !!guncel?.hata, retry: oku };
 }

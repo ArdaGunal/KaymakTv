@@ -1,3 +1,4 @@
+import { onOturumKusagiDegisti, oturumKorumasiniAl } from '../auth/sessionEpoch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from '../../utils/secureStorage';
 import { getUserProfile } from './social';
@@ -36,6 +37,7 @@ import { isKaymakSessionToken } from './traktClient';
 const SLUG_STORAGE_KEY = 'myIdentity.traktSlug';
 
 let cachedSlug: string | null = null;
+let slugDiskIsi: Promise<unknown> = Promise.resolve();
 let inFlight: Promise<string | null> | null = null;
 
 export async function getMyTraktSlug(): Promise<string | null> {
@@ -51,8 +53,9 @@ export async function getMyTraktSlug(): Promise<string | null> {
   // Google-only kimliğin doğru kaynağı `getMySupabaseUserId()`'dir (bkz.
   // features/feed/services/userBlocks.ts — disk-öncelikli, sağlayıcıdan
   // bağımsız).
+  const guncel = oturumKorumasiniAl();
   const token = await SecureStore.getItemAsync('traktAccessToken');
-  if (isKaymakSessionToken(token)) return null;
+  if (!guncel() || isKaymakSessionToken(token)) return null;
 
   // 🔴 MİSAFİR: hiç token yok, dolayısıyla bir Trakt kimliği de YOK. İstek
   // `Authorization` başlığı olmadan gider ve `/users/me` KESİNLİKLE 401
@@ -66,28 +69,32 @@ export async function getMyTraktSlug(): Promise<string | null> {
   // kapatıldı (bkz. oradaki "KİMLİKSİZ İSTEK" notu).
   if (!token) return null;
 
-  inFlight = (async () => {
+  if (inFlight) return inFlight;
+  const istek = (async () => {
     try {
       const profile = await getUserProfile('me');
+      if (!guncel()) return null;
       const slug = profile?.ids?.slug ?? null;
       if (slug) {
         cachedSlug = slug;
         // Ateşle-ve-unut: yazma gecikmesi çağıranı bekletmemeli. Başarısız
         // olursa yalnızca gelecekteki bir kesintide fallback kaybedilir —
         // o yüzden sessizce yutulmuyor, uyarı düşüyor.
-        AsyncStorage.setItem(SLUG_STORAGE_KEY, slug).catch((error) =>
+        slugDiskIsi = slugDiskIsi.then(() => AsyncStorage.setItem(SLUG_STORAGE_KEY, slug)).catch((error) =>
           console.warn('[myIdentity] Slug diske yazılamadı:', error)
         );
       }
       return slug;
     } catch (error) {
+      if (!guncel()) return null;
       console.warn('[myIdentity] Kendi Trakt profilim okunamadı:', error);
       // Trakt erişilemiyor → son bilinen slug'a düş. `cachedSlug`'a da
       // yazıyoruz ki oturumun geri kalanında her çağrı diski yeniden
       // okumasın; slug zaten değişmeyen bir değer.
       try {
+        await slugDiskIsi;
         const stored = await AsyncStorage.getItem(SLUG_STORAGE_KEY);
-        if (stored) {
+        if (guncel() && stored) {
           cachedSlug = stored;
           console.warn('[myIdentity] Slug diskten okundu (Trakt erişilemedi).');
           return stored;
@@ -96,12 +103,11 @@ export async function getMyTraktSlug(): Promise<string | null> {
         console.warn('[myIdentity] Slug diskten okunamadı:', storageError);
       }
       return null;
-    } finally {
-      inFlight = null;
     }
-  })();
+  })().finally(() => { if (inFlight === istek) inFlight = null; });
 
-  return inFlight;
+  inFlight = istek;
+  return istek;
 }
 
 /**
@@ -118,7 +124,9 @@ export function clearMyTraktSlug(): void {
   // girildiğinde, yeni hesabın ilk Trakt isteği başarısız olursa fallback
   // ÖNCEKİ kullanıcının slug'ını döndürürdü. Ateşle-ve-unut: bu fonksiyon
   // senkron sözleşmesini koruyor (çağıranı `AuthContext.removeKeys`).
-  AsyncStorage.removeItem(SLUG_STORAGE_KEY).catch((error) =>
+  slugDiskIsi = slugDiskIsi.then(() => AsyncStorage.removeItem(SLUG_STORAGE_KEY)).catch((error) =>
     console.warn('[myIdentity] Slug diskten silinemedi:', error)
   );
 }
+
+onOturumKusagiDegisti(clearMyTraktSlug);

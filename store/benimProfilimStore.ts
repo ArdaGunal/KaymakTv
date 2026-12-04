@@ -1,3 +1,4 @@
+import { onOturumKusagiDegisti } from '../services/auth/sessionEpoch';
 import { oturumKusagi } from '../services/auth/sessionEpoch';
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -218,3 +219,5 @@ export const useBenimProfilimStore = create<Durum>((set, get) => ({
     diskIsi = diskIsi.then(() => AsyncStorage.removeItem(DISK_ANAHTARI)).catch(() => {});
   },
 }));
+
+onOturumKusagiDegisti(() => useBenimProfilimStore.getState().sifirla());

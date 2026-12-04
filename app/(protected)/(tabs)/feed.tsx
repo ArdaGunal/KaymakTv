@@ -10,7 +10,7 @@ import UserSearchButton from '../../../features/feed/components/UserSearchButton
 import ComposePostBar from '../../../features/feed/components/ComposePostBar';
 import ComposePostModal from '../../../features/feed/components/ComposePostModal';
 import DaySeparator from '../../../features/feed/components/DaySeparator';
-import { FeedListEmpty, FeedListFooter } from '../../../features/feed/components/FeedListStates';
+import { FeedListEmpty, FeedListFooter, FeedRetryBanner } from '../../../features/feed/components/FeedListStates';
 import { dayLabelsFor } from '../../../features/feed/utils/dayLabel';
 import ScreenHeader from '../../../components/ScreenHeader';
 import SectionErrorBoundary from '../../../components/SectionErrorBoundary';
@@ -119,7 +119,7 @@ export default function FeedScreen() {
             <Text style={styles.newPostsPillText}>{t('feed:newUpdates')}</Text>
           </TouchableOpacity>
         )}
-        {hasError && data.length > 0 && <FeedListEmpty sekme={sekme} showError onRetry={refresh} />}
+        {hasError && data.length > 0 && <FeedRetryBanner onRetry={refresh} />}
         {isLoading ? (
           <FeedSkeleton />
         ) : (

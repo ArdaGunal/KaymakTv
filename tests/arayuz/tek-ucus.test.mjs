@@ -34,6 +34,6 @@ T.ok('Hatadan sonra kayit temiz → yeniden denenir', cagri === 5);
 bekleyen[4].coz(9); await e3;
 
 T.H('Baglanti');
-T.ok('getMyProfile token anahtarli tek ucus', /getMyProfile = tekUcus\(\(token: string\) => token/.test(source('features/feed/services/profile.ts')));
-T.ok('fetchKaymakGraph hedef anahtarli tek ucus', source('services/api/kaymakSocial.ts').includes("export const fetchKaymakGraph = tekUcus("));
+T.ok('getMyProfile token ve oturum kuşağı anahtarlı tek uçuş', /getMyProfile = tekUcus\(\(token: string\) => oturumKusagi\(\) \+ ':' \+ token/.test(source('features/feed/services/profile.ts')));
+T.ok('fetchKaymakGraph hedef ve oturum kuşağı anahtarlı tek uçuş', /export const fetchKaymakGraph = tekUcus\(\s*\(targetUserId\?: string\) => oturumKusagi\(\) \+ \x27:\x27 \+ \(targetUserId \|\| \x27<ben>\x27\)/.test(source("services/api/kaymakSocial.ts")));
 T.bitir();

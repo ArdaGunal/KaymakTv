@@ -5,7 +5,7 @@ export type WatchedDraft = {
   mediaType: 'show' | 'movie'; mediaId: number; watchedAt: string;
   parts: WatchedPart[]; media?: any; skeleton?: any[];
 };
-export type WatchedJob = WatchedDraft & { id: string; owner: string; trakt: boolean };
+export type WatchedJob = WatchedDraft & { id: string; owner: string; trakt: boolean; feedDone?: boolean; basarisiz?: number };
 export type OutboxSession = { owner: string; token: string; trakt: boolean };
 export const OUTBOX_PREFIX = 'kaymak-watched-outbox-v1:';
 
@@ -26,12 +26,16 @@ export function validateJob(job: WatchedJob, owner: string): boolean {
 export function izlemeNiyetleriniTamamla<T extends WatchedDraft>(job: T): T {
   if (job.parts.every((p) => p.niyet !== undefined)) return job;
   const bekleyenler = job.parts.map((p, i) => ({ p, i })).filter(({ p }) => !p.kaymakDone);
-  const temsilci = bekleyenler.reduce((son, aday) =>
-    (aday.p.season ?? -1) >= (son?.p.season ?? -1) ? aday : son, bekleyenler[0]);
+  const eski = 'feedDone' in job && job.feedDone === false;
+  if (eski && job.mediaType === 'show' && job.parts.some((p) => p.episodes === '*')) return job;
+  const adaylar = eski && job.mediaType === "show"
+    ? bekleyenler.filter(({ p }) => (p.season ?? 0) > 0 && Array.isArray(p.episodes)) : bekleyenler;
+  const temsilci = adaylar.reduce((son, aday) =>
+    (aday.p.season ?? -1) >= (son?.p.season ?? -1) ? aday : son, adaylar[0]);
   const tekil = job.mediaType === 'movie' || job.parts.length === 1 &&
     Array.isArray(job.parts[0].episodes) && job.parts[0].episodes.length === 1;
   return { ...job, parts: job.parts.map((p, i) => ({
-    ...p, niyet: p.niyet ?? (temsilci?.i === i ? tekil ? 'tekil' : 'toplu_temsilci' : 'yok'),
+    ...p, niyet: p.niyet ?? (temsilci?.i === i ? tekil && !eski ? 'tekil' : 'toplu_temsilci' : 'yok'),
   })) };
 }
 

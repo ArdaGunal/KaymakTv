@@ -1,11 +1,10 @@
-import React, { useCallback, useState } from 'react';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { useCallback, useState } from 'react';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
 import { notify } from '../../../utils/confirmDialog';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
 import { useLibraryActions } from '../../../context/LibraryContext';
-import RatingModal from '../../../components/modals/RatingModal';
 import { FeedActivity } from '../types';
 import { useActivityActions } from './useActivityActions';
 
@@ -82,15 +81,6 @@ export function useOwnRatingEdit(
     }
   }, [canEditRating, activity.showId, activity.mediaType, activity.rating, removeLocalRating, unrateMedia, setLocalRating, onRemoved, t]);
 
-  const ratingModal = canEditRating ? (
-    <RatingModal
-      visible={visible}
-      onClose={() => setVisible(false)}
-      userRating={activity.rating}
-      onRate={onRate}
-      onRemoveRating={onRemove}
-    />
-  ) : null;
-
-  return { canEditRating, openRatingEditor: () => setVisible(true), ratingModal };
+  const ratingEditor = canEditRating ? { visible, onClose: () => setVisible(false), userRating: activity.rating, onRate, onRemoveRating: onRemove } : null;
+  return { canEditRating, openRatingEditor: () => setVisible(true), ratingEditor };
 }

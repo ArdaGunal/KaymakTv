@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
 import { flushWatchedOutbox } from '../outbox/runtime';
 import { queueHidden } from '../hiddenOutbox/runtime';
 import {
@@ -91,6 +92,7 @@ const listeKapisi = async (ozellik: string) => {
 };
 
 export const toggleWatchlistStatus = async (id: number, type: 'show' | 'movie', isCurrentlyWatchlisted: boolean, mediaData: any) => {
+  const guncel = oturumKorumasiniAl();
   let previousWatchlistShows: any[] | null = null;
   let previousWatchlistMovies: any[] | null = null;
 
@@ -120,8 +122,10 @@ export const toggleWatchlistStatus = async (id: number, type: 'show' | 'movie', 
       () => (isCurrentlyWatchlisted ? libraryApi.removeFromWatchlist(konum) : libraryApi.addToWatchlist(konum)),
       () => (isCurrentlyWatchlisted ? removeFromWatchlistTrakt(id, type) : addToWatchlistTrakt(id, type)),
     );
+    guncel.dogrula();
     recordMutationResult('toggleWatchlistStatus', true);
   } catch (err) {
+    guncel.dogrula();
     console.error('Toggle watchlist hatası, rollback yapılıyor:', err);
     logError('mutations.collections.toggleWatchlistStatus', err);
     recordMutationResult('toggleWatchlistStatus', false);
@@ -137,6 +141,7 @@ export const toggleWatchlistStatus = async (id: number, type: 'show' | 'movie', 
 };
 
 export const toggleFavoriteStatus = async (id: number, type: 'show' | 'movie', isCurrentlyFavorited: boolean, mediaData: any) => {
+  const guncel = oturumKorumasiniAl();
   let previousFavShows: any[] | null = null;
   let previousFavMovies: any[] | null = null;
 
@@ -168,8 +173,10 @@ export const toggleFavoriteStatus = async (id: number, type: 'show' | 'movie', i
       () => (isCurrentlyFavorited ? libraryApi.removeFromFavorites(konum) : libraryApi.addToFavorites(konum)),
       () => toggleLikedMedia(id, type, !isCurrentlyFavorited),
     );
+    guncel.dogrula();
     recordMutationResult('toggleFavoriteStatus', true);
   } catch (err) {
+    guncel.dogrula();
     console.error('Toggle favorite hatası, rollback yapılıyor:', err);
     logError('mutations.collections.toggleFavoriteStatus', err);
     recordMutationResult('toggleFavoriteStatus', false);
@@ -187,24 +194,22 @@ export const toggleFavoriteStatus = async (id: number, type: 'show' | 'movie', i
 // M447: Bırak/Geri Al izleme geçmişini değiştirmez. Önce disk ACK;
 // sonra UI + idempotent hidden API. Ağ hatasında niyet rollback ile kaybolmaz.
 export const toggleHiddenFromProgress = async (id: number, type: 'show' | 'movie', isCurrentlyHidden: boolean) => {
+  const guncel = oturumKorumasiniAl();
   try {
     await queueHidden({ mediaId: id, mediaType: type, hidden: !isCurrentlyHidden });
-    // Metrik cihazda kalıcı kabulü ölçer; sunucu teyidi bant/kuyruğa aittir.
-    recordMutationResult('toggleHiddenFromProgress', true);
+      recordMutationResult('toggleHiddenFromProgress', true);
   } catch (err) {
+    guncel.dogrula();
     recordMutationResult('toggleHiddenFromProgress', false);
     throw err;
   }
 };
 
 export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie') => {
-  // Bekleyen eklemeyi silme sonrasında yeniden canlandırma.
+  const guncel = oturumKorumasiniAl();
   await flushWatchedOutbox();
+  guncel.dogrula();
 
-  // 🔴 M421 (denetim C) — GERİ ALMA İÇİN FOTOĞRAF. Eski hâl iyimser siliyor,
-  // yazma düşerse HİÇBİR ŞEY geri almıyordu; tek "telafi" `fetchFreshData(null)`
-  // çağrısıydı ve o fonksiyon ilk satırında `if (!accessToken) return` diyor —
-  // yani telafi HİÇBİR kullanıcıda çalışmıyordu (ölü kod).
   const onceki = {
     watchedShows: useLibraryStore.getState().watchedShows,
     watchedMovies: useLibraryStore.getState().watchedMovies,
@@ -226,15 +231,6 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
       return newMap;
     });
 
-    // "Yaklaşanlar" (calendar) sekmesi, watchedShows/showProgressMap'ten TAMAMEN
-    // AYRI kendi kopyasını (calendarShows/calendarSeasonsMap) tutan bir dilim —
-    // yukarıdaki iki temizlik bu kopyaya hiç dokunmaz. ESKİ DAVRANIŞ: dizi bu
-    // iki dilimden kaldırılsa bile calendarShows'daki kopyası olduğu gibi
-    // kalıyor, kullanıcı "Geçmişten Sil"e bastığı bir dizi bir sonraki doğal
-    // senkrona (10 dk TTL) kadar hâlâ "Yaklaşanlar"da görünmeye devam ediyordu.
-    // Dizi HÂLÂ watchlist'teyse (Trakt'ın takvimi watchlist'i de kapsar) calendar
-    // kopyası KASITLI OLARAK dokunulmadan bırakılır — o dizi hâlâ meşru bir
-    // şekilde takip ediliyor demektir, yalnızca izleme geçmişi silinmiştir.
     const stillWatchlisted = (useLibraryStore.getState().watchlistShows || [])
       .some((p: any) => p.show?.ids?.trakt === id);
 
@@ -261,16 +257,14 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
   }
 
   try {
-    // 🔴 DİZİ ile FİLM AYNI ÇAĞRI DEĞİL. `user_watched` satırları bölüm
-    // kimliğinde durduğu için dizi, Worker'ın alt ağaç yolundan gitmek
-    // zorunda (`unwatchShow` → `delete_watched_subtree`, migration 038).
-    // `unwatchMovie`'yi dizi için çağırmak 200 döner, sıfır satır siler.
     await heryereYaz(
       () => (type === 'show' ? libraryApi.unwatchShow(id) : libraryApi.unwatchMovie(id)),
       () => removeFromHistoryTrakt(id, type),
     );
+    guncel.dogrula();
     recordMutationResult('deleteMediaFromHistory', true);
   } catch (err) {
+    guncel.dogrula();
     console.error('Delete from history hatası:', err);
     logError('mutations.collections.deleteMediaFromHistory', err);
     recordMutationResult('deleteMediaFromHistory', false);
@@ -290,10 +284,9 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
 };
 
 export const createNewList = async (name: string, description?: string) => {
+  const guncel = oturumKorumasiniAl();
   await listeKapisi('createNewList');
-  // Trakt limiti: kullanıcıya en fazla MAX_USER_LISTS izin verilir (1 slot favori
-  // listesine rezerve). Kontrol store'daki (favori zaten süzülmüş) sayı üzerinden
-  // yapılır — ekstra ağ isteği gerektirmez.
+  guncel.dogrula();
   const currentUserLists = useLibraryStore.getState().customLists || [];
   if (currentUserLists.length >= MAX_USER_LISTS) {
     throw new ListLimitError('maxLists');
@@ -301,6 +294,7 @@ export const createNewList = async (name: string, description?: string) => {
 
   try {
     const newList = await createCustomList(name, description);
+    guncel.dogrula();
     setCustomLists((prev: any) => {
       const updated = [newList, ...prev];
       safeStorageSet(CACHE_KEYS.customLists, JSON.stringify(updated));
@@ -309,6 +303,7 @@ export const createNewList = async (name: string, description?: string) => {
     recordMutationResult('createNewList', true);
     return newList;
   } catch (err) {
+    guncel.dogrula();
     console.error('Liste oluşturma hatası:', err);
     logError('mutations.collections.createNewList', err);
     recordMutationResult('createNewList', false);
@@ -326,7 +321,9 @@ export const getOrCreateDefaultList = async () => {
 };
 
 export const toggleMediaInList = async (listId: number, mediaId: number, type: 'show' | 'movie', isAdding: boolean) => {
+  const guncel = oturumKorumasiniAl();
   await listeKapisi('toggleMediaInList');
+  guncel.dogrula();
   // Ekleme öncesi 250 öğe limitini uygula (Trakt liste başına sınır).
   if (isAdding) {
     const list = (useLibraryStore.getState().customLists || []).find((l: any) => l.ids?.trakt === listId);
@@ -360,6 +357,7 @@ export const toggleMediaInList = async (listId: number, mediaId: number, type: '
     }
     recordMutationResult('toggleMediaInList', true);
   } catch (err) {
+    guncel.dogrula();
     console.error('Liste medyası ekle/çıkar hatası, geri alınıyor:', err);
     logError('mutations.collections.toggleMediaInList', err);
     recordMutationResult('toggleMediaInList', false);
@@ -373,7 +371,9 @@ export const toggleMediaInList = async (listId: number, mediaId: number, type: '
 
 // Listeyi Trakt'tan siler ve store'dan iyimser olarak kaldırır.
 export const deleteListById = async (listId: number | string) => {
+  const guncel = oturumKorumasiniAl();
   await listeKapisi('deleteListById');
+  guncel.dogrula();
   let previousLists: any[] | null = null;
   setCustomLists((prev: any) => {
     previousLists = prev;
@@ -384,8 +384,10 @@ export const deleteListById = async (listId: number | string) => {
 
   try {
     await deleteCustomList(listId);
+    guncel.dogrula();
     recordMutationResult('deleteListById', true);
   } catch (err) {
+    guncel.dogrula();
     console.error('Liste silme hatası, geri alınıyor:', err);
     logError('mutations.collections.deleteListById', err);
     recordMutationResult('deleteListById', false);

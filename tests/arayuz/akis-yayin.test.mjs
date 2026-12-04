@@ -26,8 +26,8 @@ if (fs.existsSync(worker)) {
 // «Kaymak Kullanicisi», gonderi kutusu «?». AuthContext sunucudan tamamlar; yedek ad onbelleklenmez.
 const auth = fs.readFileSync(path.join(root, 'context/AuthContext.tsx'), 'utf8');
 T.ok('Google oturumunda yerel ad/foto yoksa sunucudan tamamlanir (acilis + giris)',
-  /providerRaw === 'google' && \(!usernameRaw \|\| !avatarUrlRaw\)\) yerelProfiliTamamla\(token\)/.test(auth)
-  && /if \(!profile\?\.username\) yerelProfiliTamamla\(sessionToken\)/.test(auth));
+  /provider === 'google' && \(!username \|\| !avatarUrl\)\) yerelProfiliTamamla\(token\)/.test(auth)
+  && /if \(guncel\(\) && !profile\?\.username\) yerelProfiliTamamla\(sessionToken\)/.test(auth));
 const feedSatir = fs.readFileSync(path.join(root, 'features/feed/hooks/useAkisSayfasi.ts'), 'utf8').split(String.fromCharCode(10)).length;
 T.ok(`useAkisSayfasi.ts 400 satir altinda (${feedSatir})`, feedSatir < 400);
 
@@ -98,4 +98,11 @@ send = async (url) => ({ data: url.endsWith('/delete')
   : { success: true, begendim: false, like_count: null } });
 T.ok('Yorum silme Worker sayacini oldugu gibi dondurur', await social.deleteComment('test-token', id) === 31);
 T.ok('Erisilemeyen kartta geri alma kesin; sayaç acilmaz', (await yaz(false)).sayac === null);
+oturumKusaginiIlerlet();
+send = async () => { throw { response: { status: 503 } }; };
+await assert.rejects(queue.begeniyiDegistir(hedef, ilk, yaz));
+T.ok('İlk beğeni hatasından sonra bayat sayaç kapısı kalmaz', !okuBegeni());
+send = async () => ({ data: { success: true, begendim: false, like_count: null } });
+await queue.begeniyiDegistir(hedef, ilk, yaz);
+T.ok('Kesin null sayaç eski sayıya düşmez', okuBegeni().sayac === null);
 T.bitir();

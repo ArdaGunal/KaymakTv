@@ -38,7 +38,7 @@ const ilkOkuma = new Promise((r) => { diskYanitiniVer = r; });
 const zaman = Date.now();
 let agIstegi = 0;
 let graphResponse = async () => graf();
-let epoch = 0;
+const epoch = yukle('services/auth/sessionEpoch.ts', {});
 const moduleStore = yukle('store/followStore.ts', {
   zustand: { create: () => (kur) => {
     let state;
@@ -59,7 +59,7 @@ const moduleStore = yukle('store/followStore.ts', {
     removeItem: async (k) => { disk.delete(k); },
   } },
   '../services/api/kaymakSocial': { fetchKaymakGraph: async () => { agIstegi++; return graphResponse(); } },
-  '../services/auth/oturumDenetimi': { oturumKusagi: () => epoch },
+  '../services/auth/sessionEpoch': epoch,
   '../utils/cacheTTL': { CACHE_TTL: { SYNC_INTERVAL: 600000 } },
   '../utils/errorLog': { logError: (ad, e) => { throw new Error(`${ad}: ${e}`); } },
 });
@@ -102,7 +102,7 @@ let answerOld;
 graphResponse = () => new Promise((resolve) => { answerOld = resolve; });
 const oldFlight = store.getState().fetchFollowGraph(true);
 await flush();
-epoch++;
+epoch.oturumKusaginiIlerlet();
 answerOld({ ...graf(), pendingInCount: 7 });
 await oldFlight;
 T.ok('Reset cagrilmadan eski sonuc yok sayilir ve yukleniyor bayragi kalkar',
@@ -132,7 +132,7 @@ let onayMetni;
 let yazma = 0;
 let dil = tr;
 const hook = yukle('hooks/useFollowState.ts', {
-  '../services/auth/sessionEpoch': yukle('services/auth/sessionEpoch.ts', {}),
+  '../services/auth/sessionEpoch': epoch,
   '../features/feed/services/feedApi': { invalidateFeedCache: () => { throw new Error('Iptal edilen takip akisi yenilememeli'); } },
   react: { useCallback: (f) => f, useEffect: () => {}, useState: (v) => [v, () => {}] },
   'react-native': { Alert: { alert: () => {} } },

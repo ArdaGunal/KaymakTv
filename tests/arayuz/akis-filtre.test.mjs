@@ -83,7 +83,7 @@ test('sekme değişimi, yenileme ve A → B geçişinde önceki sonuçlar depoya
   bekleyen[4](sayfa([kart(4, { begendim: true })]));
   await hesapA;
   assert.deepEqual(ids(depo, 'kesfet'), [id(6)]);
-  assert.equal(depo.getState().activities[0].isLikedByMe, false);
+  assert.equal(depo.getState().listeler.kesfet.kartlar[0].isLikedByMe, false);
 });
 
 test('begendim okunamadığında ilk sayfa depoya yazılmaz', async () => {
@@ -133,20 +133,21 @@ test('canlılık yalnız güncelleme işaretini yükseltir, yenileme sırasında
   const o = ortam(() => new Promise((resolve) => { yanit = resolve; }));
   const depo = o.useFeedStore;
   const yenile = () => o.akisIstegi('takip', () => o.akisSayfasiniOku('takip', false));
-  depo.getState().guncellemeBildir();
-  assert.equal(depo.getState().bildirim > o.akisListesiniOku('takip').gorulenBildirim, true);
+  depo.getState().guncellemeBildir('takip');
+  assert.equal(depo.getState().bildirim.takip > o.akisListesiniOku('takip').gorulenBildirim, true);
   assert.deepEqual(ids(depo, 'takip'), []);
+  assert.equal(depo.getState().bildirim.kesfet, 0);
   const once = yenile();
   await new Promise(setImmediate);
-  depo.getState().guncellemeBildir();
+  depo.getState().guncellemeBildir('takip');
   yanit(sayfa([kart(2)]));
   await once;
-  assert.equal(depo.getState().bildirim > o.akisListesiniOku('takip').gorulenBildirim, true);
+  assert.equal(depo.getState().bildirim.takip > o.akisListesiniOku('takip').gorulenBildirim, true);
   const sonra = yenile();
   await new Promise(setImmediate);
   yanit(sayfa([kart(3)]));
   await sonra;
-  assert.equal(depo.getState().bildirim > o.akisListesiniOku('takip').gorulenBildirim, false);
+  assert.equal(depo.getState().bildirim.takip > o.akisListesiniOku('takip').gorulenBildirim, false);
   assert.deepEqual(ids(depo, 'takip'), [id(3)]);
 });
 
@@ -230,7 +231,7 @@ test('gizlilik degisimi yerel kart silmez, sonraki okuma yeni anlikla kartlari y
   });
   const oku = (devam) => o.akisSayfasiniOku('takip', false, devam);
   await o.akisIstegi('takip', oku);
-  o.useFeedStore.getState().gorunurlukDegisti();
+  o.useFeedStore.getState().gecersizKil();
   assert.deepEqual(ids(o.useFeedStore, 'takip'), [id(2)]);
   await o.akisIstegi('takip', oku, true);
   assert.equal(cagrilar.length, 2);

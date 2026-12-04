@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { useAuth } from '../../../context/AuthContext';
 import {
   getMySupabaseUserId,
@@ -34,12 +35,14 @@ export interface UseBlockStateResult {
  */
 export function useBlockState(targetUserId: string | null): UseBlockStateResult {
   const { accessToken, isGuest } = useAuth();
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   const [isLoading, setIsLoading] = useState(true);
   const [didIBlockThem, setDidIBlockThem] = useState(false);
   const [isBlockedEitherWay, setIsBlockedEitherWay] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
 
   const refresh = useCallback(async () => {
+    const guncel = oturumKorumasiniAl();
     if (!targetUserId || !accessToken || isGuest) {
       setDidIBlockThem(false);
       setIsBlockedEitherWay(false);
@@ -49,27 +52,34 @@ export function useBlockState(targetUserId: string | null): UseBlockStateResult 
     setIsLoading(true);
     try {
       const myId = await getMySupabaseUserId();
+      if (!guncel()) return;
       if (!myId || myId === targetUserId) {
         setDidIBlockThem(false);
         setIsBlockedEitherWay(false);
         return;
       }
       const [blockedSet, iBlockThem] = await Promise.all([getBlockedUserIds(), amIBlocking(myId, targetUserId)]);
+      if (!guncel()) return;
       setDidIBlockThem(iBlockThem);
       setIsBlockedEitherWay(blockedSet.has(targetUserId));
     } catch (error) {
-      console.warn('[Feed] Engel durumu okunamadı:', error);
+      if (guncel()) console.warn('[Feed] Engel durumu okunamadı:', error);
     } finally {
-      setIsLoading(false);
+      if (guncel()) setIsLoading(false);
     }
   }, [targetUserId, accessToken, isGuest]);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    setDidIBlockThem(false);
+    setIsBlockedEitherWay(false);
+    setIsMutating(false);
+  }, [epoch]);
+
+  useEffect(() => { void refresh(); }, [refresh, epoch]);
 
   const toggleBlock = useCallback(async () => {
-    if (!targetUserId || !accessToken || isMutating) return;
+    if (!targetUserId || !accessToken || isGuest || isMutating) return;
+    const guncel = oturumKorumasiniAl();
     setIsMutating(true);
     try {
       if (didIBlockThem) {
@@ -80,15 +90,17 @@ export function useBlockState(targetUserId: string | null): UseBlockStateResult 
       // Akış/görünürlük önbellekleri (bkz. feedApi.ts) blok değişince bayat
       // kalmasın — bu iki dosya birbirini import ETMİYOR (döngü riski), bu
       // yüzden orkestrasyon burada, çağıran hook seviyesinde.
+      if (!guncel()) return;
       invalidateFeedCache();
       await refresh();
     } catch (error) {
+      if (!guncel()) return;
       console.warn('[Feed] Engelleme işlemi başarısız:', error);
       throw error;
     } finally {
-      setIsMutating(false);
+      if (guncel()) setIsMutating(false);
     }
-  }, [targetUserId, accessToken, didIBlockThem, isMutating, refresh]);
+  }, [targetUserId, accessToken, isGuest, didIBlockThem, isMutating, refresh]);
 
   return { isLoading, isBlockedEitherWay, didIBlockThem, isMutating, toggleBlock };
 }

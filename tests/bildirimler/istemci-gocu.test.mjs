@@ -102,7 +102,7 @@ function fixture({ os = 'android', version = 35 } = {}) {
     },
     '../../utils/errorLog': { logWarning() {} },
     '../../../utils/errorLog': { logWarning: (_, error) => warnings.push(error.message), logError() {} },
-    '../../../services/auth/oturumDenetimi': {
+    '../../../services/auth/sessionEpoch': {
       oturumKusagi: () => state.epoch,
       onOturumKusagiDegisti: (listener) => { epochListeners.add(listener); return () => epochListeners.delete(listener); },
     },

@@ -1,3 +1,5 @@
+import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
+import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLibraryActions } from '../context/LibraryContext';
@@ -48,11 +50,12 @@ export function useSezonIsaretleme({
   const calistir = async (is: () => Promise<any>) => {
     if (mesgul.current) return;
     mesgul.current = true;
+    const guncel = oturumKorumasiniAl();
     try {
       await is();
     } catch (e) {
       console.error(e);
-      notify(t('common:error'), t('seasonMarkError', 'Sezon işaretlenirken bir hata oluştu.'));
+      if (guncel()) notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'media:seasonMarkError'));
     } finally {
       mesgul.current = false;
     }
@@ -73,6 +76,7 @@ export function useSezonIsaretleme({
   };
 
   const sezonuGeriAl = async () => {
+    const guncel = oturumKorumasiniAl();
     menuyuKapat();
     // Bölüm/film onayıyla aynı: kaç izleme kaydının silineceği yazılır (tekrarlar dahil).
     const onay = await confirmAsync(
@@ -81,7 +85,7 @@ export function useSezonIsaretleme({
       t('common:delete', 'Geri Al'),
       t('common:cancel', 'Vazgeç'),
     );
-    if (onay) calistir(() => unwatchSeason(showTraktId, season.number));
+    if (onay && guncel()) calistir(() => unwatchSeason(showTraktId, season.number));
   };
 
   const oncekileriIsaretle = () => {
@@ -96,6 +100,7 @@ export function useSezonIsaretleme({
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
     }
+    const guncel = oturumKorumasiniAl();
     const onceki = oncekiler();
 
     if (isSeasonWatched) {
@@ -133,6 +138,7 @@ export function useSezonIsaretleme({
         t('common:markPreviousToo'),
         t('markOnlyThisSeason'),
       );
+      if (!guncel()) return;
       if (secim === 'primary') {
         const plan = [...onceki, { sezon: season.number, bolumler: izlenmemis }];
         calistir(() => planiIsaretle(showTraktId, plan, showMedia, iskeletSezonlar));
@@ -151,7 +157,7 @@ export function useSezonIsaretleme({
       t('common:cancel', 'Vazgeç'),
       { destructive: false },
     );
-    if (onay) calistir(buSezon);
+    if (onay && guncel()) calistir(buSezon);
   };
 
   return {

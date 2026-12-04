@@ -57,7 +57,7 @@ const load = tsLoader(root, {
   '../api/requestQueue': { requestQueue: { enqueue: async () => null } },
   '../../utils/metrics': { setMemoryGauge: () => {} },
 });
-const O = load('services/auth/oturumDenetimi.ts');
+const O = load('services/auth/sessionEpoch.ts');
 const S = load('services/library/kaymakSync.ts');
 const F = load('services/library/fetchers.ts');
 
@@ -116,7 +116,7 @@ T.H('Baglanti');
 const auth = oku('context/AuthContext.tsx');
 const govde = auth.slice(auth.indexOf('const removeKeys = async'));
 const yeniOturum = auth.slice(auth.indexOf('const yeniOturum'), auth.indexOf('const saveTokens'));
-T.ok('removeKeys oturum kuşağını ağ ve cihaz temizliğinden önce ilerletir', /const removeKeys = async \(\) => \{\s*yeniOturum\(null\);/.test(govde) && /oturumKusaginiIlerlet\(\);/.test(yeniOturum));
+T.ok('removeKeys oturum kuşağını ağ ve cihaz temizliğinden önce ilerletir', /const removeKeys = async \(\) => \{\s*yeniOturum\(\);/.test(govde) && /oturumGecisiniBaslat\(\);/.test(yeniOturum) && /oturumKusaginiIlerlet\(\);/.test(oku('services/auth/oturumAnahtarlari.ts')));
 const birak = oku('hooks/useYeniHesapBirak.ts');
 T.ok('Yeni hesabi birak: kusak Worker silmesinden ONCE ilerler', birak.indexOf('oturumKusaginiIlerlet();') > -1 && birak.indexOf('oturumKusaginiIlerlet();') < birak.indexOf('await yeniHesabiBirak(accessToken);'));
 T.bitir();

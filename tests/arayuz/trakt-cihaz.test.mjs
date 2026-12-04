@@ -113,8 +113,10 @@ T.ok('Emulator bulgusu: kod ekraninda Google dugmesi de gizli (Madde 231: unmoun
 T.ok('settings.tsx 400 satirin altinda', ekran.split('\n').length < 400);
 const auth = oku('context/AuthContext.tsx');
 const misafir = auth.slice(auth.indexOf('const loginAsGuest'), auth.indexOf('const removeKeys = '));
-T.ok('Misafire gecis bekleyen oturumu siler', misafir.includes("SecureStore.deleteItemAsync('traktCihazOturumu')"));
-T.ok('Cikis bekleyen oturumu siler', auth.slice(auth.indexOf('const removeKeys = ')).includes("SecureStore.deleteItemAsync('traktCihazOturumu')"));
+const kimlikDeposu = oku('services/auth/oturumAnahtarlari.ts');
+const cihazAnahtariSilinir = kimlikDeposu.includes("SecureStore.deleteItemAsync('traktCihazOturumu')");
+T.ok('Misafire gecis bekleyen oturumu siler', misafir.includes('await misafirAnahtarlariniYaz()') && /function misafirAnahtarlariniYaz[\s\S]*await kimlikAnahtarlariniSil/.test(kimlikDeposu) && cihazAnahtariSilinir);
+T.ok('Cikis bekleyen oturumu siler', auth.slice(auth.indexOf('const removeKeys = ')).includes('await oturumAnahtarlariniKapat()') && /function oturumAnahtarlariniKapat[\s\S]*await kimlikAnahtarlariniSil/.test(kimlikDeposu) && cihazAnahtariSilinir);
 const giris = oku('app/(public)/index.tsx');
 T.ok('Karsilama: bekleyen oturum varsa giris ekranina (surec olumu sonrasi)', /cihazOturumunuOku\(\)\.then\(\(o\) => \{\s+if \(o && !iptal\) router\.replace\('\/\(public\)\/settings'\);/.test(giris) && /Platform\.OS === 'web'/.test(giris));
 const uyari = oku('components/auth/TraktHesapUyusmazligiEkrani.tsx');

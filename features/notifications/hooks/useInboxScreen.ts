@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { useFollowRequests } from '../../../hooks/useFollowRequests';
 import { type InboxRow } from '../services/notificationApi';
 import { openInboxRow } from '../services/openNotification';

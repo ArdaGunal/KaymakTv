@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import axios from 'axios';
 import * as SecureStore from '../../../utils/secureStorage';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { getMyProfile } from '../../feed/services/profile';
 import { MY_USER_ID_STORAGE_KEY, isValidUserId } from '../../feed/services/userBlocks';
 import { logWarning } from '../../../utils/errorLog';

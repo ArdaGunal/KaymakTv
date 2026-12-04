@@ -1,3 +1,5 @@
+import { oturumGecisiniBaslat, oturumAnahtarlariniKapat } from '../auth/oturumAnahtarlari';
+import { onOturumKusagiDegisti, oturumDiskIsi, oturumKorumasiniAl } from '../auth/sessionEpoch';
 import axios from 'axios';
 import * as SecureStore from '../../utils/secureStorage';
 import { eskiAnahtariTasi, traktOturumunuYenile } from '../auth/traktOturumu';
@@ -104,6 +106,7 @@ let yenilemeUcusu: Promise<string> | null = null;
 let gecisUcusu: Promise<void> | null = null;
 
 const yenileVeUygula = async (reddedilen?: string | null): Promise<string> => {
+  const guncel = oturumKorumasiniAl();
   // Y23: Google-only kullanıcının Trakt oturumu yok; yalnızca bu TEK istek başarısız sayılır.
   const authProvider = await SecureStore.getItemAsync('traktAuthProvider');
   if (authProvider === 'google') {
@@ -114,6 +117,7 @@ const yenileVeUygula = async (reddedilen?: string | null): Promise<string> => {
   // Denetim B3: açılış taşıması sürerken aynı yenileme anahtarıyla ikinci istek gitmez (biri reddedilip kişiyi çıkışa atardı).
   if (gecisUcusu) await gecisUcusu;
   const sonuc = await traktOturumunuYenile(onceki);
+  if (!guncel()) throw new Error('Oturum değişti.');
   if (sonuc.tur === 'tamam') {
     erisimiUygula(sonuc.erisim);
     return sonuc.erisim;
@@ -124,11 +128,12 @@ const yenileVeUygula = async (reddedilen?: string | null): Promise<string> => {
     throw new Error('Trakt oturumu şu an yenilenemedi.');
   }
   const err = new Error('Trakt oturumu sona erdi.');
-  await SecureStore.deleteItemAsync('traktAccessToken');
-  await SecureStore.deleteItemAsync('traktRefreshToken');
-  await SecureStore.deleteItemAsync('kaymakOturum');
   logError('traktClient.oturumBitti', err);
   notifySessionExpired();
+  if (guncel()) {
+    oturumGecisiniBaslat();
+    await oturumDiskIsi(oturumAnahtarlariniKapat);
+  }
   throw err;
 };
 
@@ -140,9 +145,10 @@ const yenileVeUygula = async (reddedilen?: string | null): Promise<string> => {
  */
 export const refreshAccessToken = (reddedilen?: string | null): Promise<string> => {
   if (!yenilemeUcusu) {
-    yenilemeUcusu = yenileVeUygula(reddedilen).finally(() => {
-      yenilemeUcusu = null;
+    const ucus = yenileVeUygula(reddedilen).finally(() => {
+      if (yenilemeUcusu === ucus) yenilemeUcusu = null;
     });
+    yenilemeUcusu = ucus;
   }
   return yenilemeUcusu;
 };
@@ -150,14 +156,16 @@ export const refreshAccessToken = (reddedilen?: string | null): Promise<string> 
 /** Açılışta bir kez: eski cihazdaki yenileme anahtarı kasaya taşınır. Başarısızlık oturumu KAPATMAZ. */
 export const eskiCihazGecisi = (): Promise<void> => {
   if (!gecisUcusu) {
-    gecisUcusu = eskiAnahtariTasi()
+    const guncel = oturumKorumasiniAl();
+    const ucus = eskiAnahtariTasi()
       .then((sonuc) => {
-        if (sonuc?.tur === 'tamam') erisimiUygula(sonuc.erisim);
+        if (guncel() && sonuc?.tur === 'tamam') erisimiUygula(sonuc.erisim);
       })
       .catch((e) => console.warn('[traktClient] Eski cihaz geçişi ertelendi:', e))
       .finally(() => {
-        gecisUcusu = null;
+        if (gecisUcusu === ucus) gecisUcusu = null;
       });
+    gecisUcusu = ucus;
   }
   return gecisUcusu;
 };
@@ -382,3 +390,10 @@ export const getTraktClient = async () => {
   cachedInstance = instance;
   return instance;
 };
+
+onOturumKusagiDegisti(() => {
+  cachedInstance = null;
+  cachedAccessToken = null;
+  yenilemeUcusu = null;
+  gecisUcusu = null;
+});

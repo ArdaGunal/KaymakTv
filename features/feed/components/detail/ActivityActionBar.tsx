@@ -6,7 +6,7 @@ import { Heart, MessageCircle, Share2 } from '../../../../components/icons';
 import { FeedActivity } from '../../types';
 
 interface Props {
-  activity: FeedActivity;
+  activity: Omit<FeedActivity, "likeCount"> & { likeCount: number | null };
   onToggleLike: () => void;
   likeDisabled: boolean;
   onShare: () => void;
@@ -24,10 +24,10 @@ export default function ActivityActionBar({ activity, onToggleLike, likeDisabled
     <View>
       {showCounts && (
         <View style={styles.counts}>
-          <Text style={styles.countText}>
+          {activity.likeCount !== null && <Text style={styles.countText}>
             <Text style={styles.countNum}>{activity.likeCount}</Text>{' '}
             {activity.likeCount === 1 ? t('detailLikeOne', 'beğeni') : t('detailLikes', 'beğeni')}
-          </Text>
+          </Text>}
           {onPressComment && (
             <Text style={styles.countText}>
               <Text style={styles.countNum}>{activity.commentCount}</Text>{' '}
@@ -46,7 +46,7 @@ export default function ActivityActionBar({ activity, onToggleLike, likeDisabled
           accessibilityLabel={t('detailLike', 'Beğen')}
         >
           <Heart size={20} color={liked ? '#f87171' : nativeColor('muted', '#94a3b8')} fill={liked ? '#f87171' : 'none'} />
-          {!showCounts && activity.likeCount > 0 && <Text style={styles.inlineCount}>{activity.likeCount}</Text>}
+          {!showCounts && activity.likeCount !== null && activity.likeCount > 0 && <Text style={styles.inlineCount}>{activity.likeCount}</Text>}
         </TouchableOpacity>
         {onPressComment && (
           <TouchableOpacity style={styles.btn} onPress={onPressComment} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('detailComment', 'Yorum yaz')}>

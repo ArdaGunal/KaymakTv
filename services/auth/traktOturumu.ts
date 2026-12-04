@@ -1,6 +1,7 @@
 import * as SecureStore from '../../utils/secureStorage';
 import { kasadanErisimIste, kasaOturumuAc, kasayaTasi, KasaHatasi, type KasaOturumu } from '../api/traktKasa';
-import { belgeDegisiyor, oturumKusagi } from './oturumDenetimi';
+import { belgeDegisiyor } from './oturumDenetimi';
+import { oturumDiskIsi, oturumKusagi } from './sessionEpoch';
 
 /**
  * Trakt oturumunun TEK karar yeri (`docs/design/TRAKT_KASA_PLANI.md` §4.7). Yenileme anahtarının
@@ -22,9 +23,13 @@ const OTURUMU_BITIREN_KODLAR = new Set(['kasa_yok', 'kasa_koptu', 'invalid_token
 const GIRIS_DENEME_ARALIKLARI_MS = [1000, 3000];
 const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function yaz(o: KasaOturumu): Promise<void> {
-  await SecureStore.setItemAsync('traktAccessToken', o.erisim);
-  await SecureStore.setItemAsync('kaymakOturum', o.kaymakOturum);
+function yaz(o: KasaOturumu, kusak: number, tasindi = false): Promise<void> {
+  return oturumDiskIsi(async () => {
+    if (kusak !== oturumKusagi()) return;
+    await SecureStore.setItemAsync("traktAccessToken", o.erisim);
+    await SecureStore.setItemAsync("kaymakOturum", o.kaymakOturum);
+    if (tasindi) await SecureStore.deleteItemAsync("traktRefreshToken");
+  });
 }
 
 const kodu = (e: unknown) => (e instanceof KasaHatasi ? e.kod : 'bilinmeyen');
@@ -41,8 +46,7 @@ export async function eskiAnahtariTasi(): Promise<TasimaSonucu | null> {
   try {
     const o = await kasayaTasi(erisim, yenileme);
     if (kusak !== oturumKusagi()) return { tur: 'gecici' };
-    await yaz(o);
-    await SecureStore.deleteItemAsync('traktRefreshToken');
+    await yaz(o, kusak, true);
     return { tur: 'tamam', erisim: o.erisim };
   } catch (e) {
     if (kusak !== oturumKusagi()) return { tur: 'gecici' };
@@ -50,7 +54,9 @@ export async function eskiAnahtariTasi(): Promise<TasimaSonucu | null> {
       console.warn('[traktOturumu] Taşıma ertelendi:', kodu(e));
       return { tur: 'gecici' };
     }
-    await SecureStore.deleteItemAsync('traktRefreshToken');
+    await oturumDiskIsi(async () => {
+      if (kusak === oturumKusagi()) await SecureStore.deleteItemAsync('traktRefreshToken');
+    });
     return { tur: 'gecersiz' };
   }
 }
@@ -86,7 +92,7 @@ export async function traktOturumunuYenile(reddedilen?: string | null): Promise<
     let o = await kasadanErisimIste(oturum);
     if (o.erisim === onceki) o = await kasadanErisimIste(o.kaymakOturum, true);
     if (kusak !== oturumKusagi()) return { tur: 'gecici' };
-    await yaz(o);
+    await yaz(o, kusak);
     return { tur: 'tamam', erisim: o.erisim };
   } catch (e) {
     if (kusak !== oturumKusagi()) return { tur: 'gecici' };

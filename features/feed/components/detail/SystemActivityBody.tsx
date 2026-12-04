@@ -16,6 +16,7 @@ interface Props {
   actions: ReturnType<typeof useActivityActions>;
   /** Pencereden bir sayfaya gidilmeden ÖNCE çağrılır (pencere kapansın). */
   beforeNavigate?: () => void;
+  onRemoved?: () => void;
 }
 
 /**
@@ -23,7 +24,7 @@ interface Props {
  * linkiyle açılan tam sayfa AYNI içeriği gösterir. Yorum alanı yok (kullanıcı
  * kararı). Poster arka planla iç içe geçmez (taslak B'nin düzeltilmiş hâli).
  */
-export default function SystemActivityBody({ activity, actions, beforeNavigate }: Props) {
+export default function SystemActivityBody({ activity, actions, beforeNavigate, onRemoved }: Props) {
   const { t } = useTranslation('feed');
   const { showTitle, posterUrl } = useAkisYapimi(activity);
   const { openEpisode, isOpening } = useOpenEpisode();
@@ -41,10 +42,11 @@ export default function SystemActivityBody({ activity, actions, beforeNavigate }
   const menuProps = Object.fromEntries(
     Object.entries({
       ...actions.menuProps,
+      onDeleteWatch: actions.menuProps.onDeleteWatch && (async () => {
+        if (await actions.menuProps.onDeleteWatch?.()) onRemoved?.();
+      }),
       onDelete: actions.isOwnActivity
-        ? (): void => {
-            void actions.deleteOwn();
-          }
+        ? async () => { if (await actions.deleteOwn()) onRemoved?.(); }
         : undefined,
     }).map(([k, v]) => [k, typeof v === 'function' ? go(v as () => void) : v])
   );

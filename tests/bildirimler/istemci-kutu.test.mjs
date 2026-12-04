@@ -113,7 +113,7 @@ await old;
 assert.equal(state().rows.length, 0);
 assert.equal(state().loaded, false);
 assert.match(fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8'),
-  /const removeKeys = async \(\) => \{[^]*?bildirimCikisiniBaslat\(\);[^]*?await unregisterPushToken\(\);/);
+  /const removeKeys = async \(\) => \{[^]*?bildirimCikisiniBaslat\(\);[^]*?const pushBirakma = unregisterPushToken\(\);[^]*?await pushBirakma;/);
 T.ok('Cikis sirasi bayat sunucu yanitinin kutuyu geri doldurmasini engeller', true);
 
 const { openNotificationPush } = load('features/notifications/services/openNotification.ts');

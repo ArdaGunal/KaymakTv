@@ -9,7 +9,7 @@ import * as SecureStore from '../../../utils/secureStorage';
 import axios from 'axios';
 import type { PushMetadata } from './pushMetadata';
 import { pushBaglariniOku, pushBaglariniYaz, pushKurulumunuOku, type PushBag } from './pushBagDeposu';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 
 import { logError, logWarning } from '../../../utils/errorLog';
 

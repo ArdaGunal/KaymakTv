@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { getMyProfile } from '../features/feed/services/profile';
 import { benKimliginiDogrula, onKimlikDegisti } from '../services/auth/benKimligi';
-import { oturumKusagi } from '../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../services/auth/sessionEpoch';
 import { normalizeNotificationId } from '../features/notifications/services/notificationRoutes';
 import { useOneGelince } from '../features/feed/hooks/useOneGelince';
 

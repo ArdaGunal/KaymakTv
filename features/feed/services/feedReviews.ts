@@ -6,7 +6,6 @@ import { recordApiLatency, recordMutationResult } from '../../../utils/metrics';
 import { logError } from '../../../utils/errorLog';
 import { FeedMediaType } from '../types';
 import { askiYanitiCoz, type AskiBilgisi } from '../../../utils/hesapAskisi';
-import { useFeedStore } from '../store/feedStore';
 import {
   deleteActivitiesBulk,
   invalidateFeedCache,
@@ -125,8 +124,6 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
     invalidateAfterReviewChange(input.showId, input.mediaType, input.episodeNumber);
     recordMutationResult('publishReview', true);
     const noteSpoiler: boolean = response.data.noteSpoiler;
-    // Akışta açık kart varsa yazılan hâli göstersin (kilitliyse yazar da maskeli görür). Kart yoksa no-op.
-    useFeedStore.getState().patchActivity(activityId, { note: input.body, noteSpoiler });
     return { ok: true, activityId, updated: response.data?.updated === true, noteSpoiler };
   } catch (error: any) {
     recordMutationResult('publishReview', false);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { useTranslation } from 'react-i18next';
 import { notify } from '../../../utils/confirmDialog';
 import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
@@ -60,7 +60,7 @@ export function useFeedComments(activityId: string, isOpen: boolean): UseFeedCom
     setIsLoading(true);
     setHasError(false);
     try {
-      const [list, myId] = await Promise.all([fetchComments(activityId), accessToken && !isGuest ? getMySupabaseUserId() : null]);
+      const [list, myId] = await Promise.all([fetchComments(activityId, isGuest || !accessToken), accessToken && !isGuest ? getMySupabaseUserId() : null]);
       if (!guncel()) return null;
       if (myId && list.length > 0) {
         const liked = await getMyLikedCommentIds(

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { logWarning } from '../../../utils/errorLog';
 import { openNotificationPush } from '../services/openNotification';
 import { NOTIFICATION_INBOX } from '../services/notificationRoutes';

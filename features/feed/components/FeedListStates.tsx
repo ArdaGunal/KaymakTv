@@ -46,6 +46,18 @@ export function FeedListEmpty({ kilitli, sekme, showError, onRetry }: EmptyProps
   );
 }
 
+export function FeedRetryBanner({ onRetry, profil = false, mesaj }: { onRetry: () => void; profil?: boolean; mesaj?: string }) {
+  const { t } = useTranslation(['feed', 'media', 'common']);
+  return (
+    <View style={styles.retryBanner}>
+      <Text style={styles.loadMoreFailedText}>{mesaj ?? t(profil ? 'media:profileActivityErrorTitle' : 'feed:errorTitle')}</Text>
+      <TouchableOpacity onPress={onRetry} style={styles.loadMoreRetryBtn} accessibilityRole="button">
+        <Text style={styles.loadMoreRetryText}>{t('common:retry')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 interface FooterProps {
   isLoadingMore: boolean;
   loadMoreFailed: boolean;
@@ -103,6 +115,7 @@ const styles = StyleSheet.create({
     borderColor: nativeColor('border', '#22304A'),
   },
   retryButtonText: { color: nativeColor('steel', '#38bdf8'), fontSize: 13, fontWeight: '700' },
+  retryBanner: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 8, gap: 8 },
   loadMoreFailedBox: { alignItems: 'center', gap: 8, paddingVertical: 18 },
   loadMoreFailedText: { color: nativeColor('muted', '#94a3b8'), fontSize: 12 },
   loadMoreRetryBtn: { paddingHorizontal: 16, paddingVertical: 7, backgroundColor: nativeColor('surface', '#172033'), borderRadius: 8 },

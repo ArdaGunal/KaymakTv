@@ -54,7 +54,8 @@ const iyimser = (kesin: Begeni, niyet: boolean): Begeni => ({
 
 export async function begeniyiDegistir(hedef: BegeniHedefi, ilk: Begeni, yaz: (niyet: boolean) => Promise<Begeni>) {
   const epoch = oturumKusagi();
-  const eldeki = durumlar.get(hedef) ?? ilk;
+  const onceki = durumlar.get(hedef);
+  const eldeki = onceki ?? ilk;
   const devamEden = istekler.get(hedef);
   if (devamEden) {
     devamEden.niyet = !devamEden.niyet;
@@ -64,6 +65,7 @@ export async function begeniyiDegistir(hedef: BegeniHedefi, ilk: Begeni, yaz: (n
   }
 
   let kesin: Begeni = eldeki;
+  let onaylandi = false;
   const istek = { niyet: !eldeki.begendim, sira: 0 };
   const guncel = () => epoch === oturumKusagi() && istekler.get(hedef) === istek;
   istekler.set(hedef, istek);
@@ -73,6 +75,7 @@ export async function begeniyiDegistir(hedef: BegeniHedefi, ilk: Begeni, yaz: (n
       const { sira, niyet } = istek;
       try {
         kesin = await yaz(niyet);
+        onaylandi = true;
       } catch (hata) {
         if (!guncel()) return;
         if (sira === istek.sira) throw hata;
@@ -84,7 +87,13 @@ export async function begeniyiDegistir(hedef: BegeniHedefi, ilk: Begeni, yaz: (n
   } finally {
     if (guncel()) {
       istekler.delete(hedef);
-      durumuYaz(hedef, kesin, false);
+      if (onaylandi) durumuYaz(hedef, kesin, false);
+      else {
+        const sonraki = new Map(durumlar);
+        if (onceki) sonraki.set(hedef, onceki);
+        else sonraki.delete(hedef);
+        yayinla(sonraki);
+      }
     }
   }
   return epoch === oturumKusagi() ? kesin : undefined;

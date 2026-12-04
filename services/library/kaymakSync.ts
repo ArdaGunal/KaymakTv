@@ -21,7 +21,7 @@ import {
   setHiddenMovieIds,
 } from './utils';
 import { reconcileHiddenIds } from './hiddenSyncGuard';
-import { oturumKusagi } from '../auth/oturumDenetimi';
+import { oturumKusagi } from '../auth/sessionEpoch';
 
 /**
  * ==========================================================================

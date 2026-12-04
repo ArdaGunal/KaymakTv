@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
 // M439: eski ortak durum/yarış koruması buraya taşındı; tek kaynak.
 import * as libraryApi from '../../api/library';
 import { useLibraryStore } from '../../../store/useLibraryStore';
@@ -181,6 +182,7 @@ export const nesliArtir = (showId: number) => {
  * tazelemenin tek işi sunucuyla teyit etmek.
  */
 export const tazelemeyiPlanla = (showId: number) => {
+  const guncel = oturumKorumasiniAl();
   // 🔴 İYİMSER DURUMU HEMEN DİSKE YAZ — tazeleme artık BEKLENMİYOR ve
   // kalıcılığı o yapıyordu. Yazmazsak: kullanıcı işaretler, uygulamayı
   // hemen kapatır, 10 dakikalık TTL yüzünden açılışta senkron ATLANIR ve
@@ -194,7 +196,7 @@ export const tazelemeyiPlanla = (showId: number) => {
     showId,
     setTimeout(() => {
       bekleyenTazeleme.delete(showId);
-      void kaymakIlerlemeTazele(showId, ilerlemeNesli.get(showId) ?? 0);
+      if (guncel()) void kaymakIlerlemeTazele(showId, ilerlemeNesli.get(showId) ?? 0);
     }, TAZELEME_GECIKMESI_MS),
   );
 };
@@ -227,8 +229,10 @@ export const geriAlVeyaTazele = (showId: number, nesilBaslangic: number, previou
 };
 
 export const kaymakIlerlemeTazele = async (showId: number, beklenenNesil?: number) => {
+  const guncel = oturumKorumasiniAl();
   try {
     const taze = await libraryApi.fetchShowProgress(showId);
+    if (!guncel()) return null;
 
     // 🔴 BAYAT YANIT KONTROLÜ — ağ turu sırasında kullanıcı yeni bir bölüm
     // işaretlediyse bu yanıt onu BİLMİYOR. Yazmak, kullanıcının az önce
@@ -273,6 +277,7 @@ export const kaymakIlerlemeTazele = async (showId: number, beklenenNesil?: numbe
     });
     return taze;
   } catch (e) {
+    if (!guncel()) return null;
     // ⚠️ `console.warn` üretimde SİLİNİYOR — tek kalıcı iz `logError`.
     logError('mutations.progress.kaymakIlerlemeTazele', e);
     return mevcutIlerleme(showId);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -11,7 +11,7 @@ import {
 import { notify } from '../utils/confirmDialog';
 import { useFollowStore } from '../store/followStore';
 import { logError } from '../utils/errorLog';
-import { oturumKusagi } from '../services/auth/oturumDenetimi';
+import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../services/auth/sessionEpoch';
 
 /**
  * Bana gelen takip istekleri — **BİZİM** graftan (Faz T · T3.3, M338).
@@ -35,15 +35,16 @@ export function useFollowRequests() {
 
   useEffect(() => {
     if (!accessToken || isGuest) {
+      setRequests([]);
       setIsLoading(false);
       return;
     }
     let cancelled = false;
-    const session = oturumKusagi();
+    const guncel = oturumKorumasiniAl();
     (async () => {
       try {
         const data = await fetchIncomingRequests();
-        if (cancelled || session !== oturumKusagi()) return;
+        if (cancelled || !guncel()) return;
         setRequests(data);
         // Rozet, grafın sayımıyla bu listenin arasında kaymasın.
         useFollowStore.getState().setIncomingRequestCount(data.length);
@@ -51,15 +52,15 @@ export function useFollowRequests() {
         // 🔴 SESSİZ KAYIP OLMASIN (AI_RULES §2): bölüm boşken gizlendiği için
         // okunamayan bir liste "bekleyen istek yok" ile AYNI görünüyor.
         // Kullanıcıya gösterecek yer yok ama iz bırakılmalı.
-        logError('useFollowRequests.fetch', error);
+        if (!cancelled && guncel()) logError('useFollowRequests.fetch', error);
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled && guncel()) setIsLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isGuest]);
+  }, [accessToken, isGuest, setRequests]);
 
   // Pull-to-refresh (bildirimler ekranı) için: `isLoading`'e DOKUNMAZ —
   // aksi hâlde her "aşağı çekme" jesti listeyi kısa süreliğine boşaltıp
@@ -67,28 +68,28 @@ export function useFollowRequests() {
   // ÇAKIŞIR.
   const refetch = useCallback(async () => {
     if (!accessToken || isGuest) return;
-    const session = oturumKusagi();
+    const guncel = oturumKorumasiniAl();
     try {
       const data = await fetchIncomingRequests();
-      if (session !== oturumKusagi()) return;
+      if (!guncel()) return;
       setRequests(data);
       useFollowStore.getState().setIncomingRequestCount(data.length);
     } catch (error) {
-      logError('useFollowRequests.refetch', error);
+      if (guncel()) logError('useFollowRequests.refetch', error);
     }
-  }, [accessToken, isGuest]);
+  }, [accessToken, isGuest, setRequests]);
 
   const resolve = useCallback(
     async (userId: string, action: (userId: string) => Promise<void>) => {
       const previous = requests;
-      const session = oturumKusagi();
+      const guncel = oturumKorumasiniAl();
       setRequests((prev) => prev.filter((r) => r.userId !== userId));
       try {
         await action(userId);
-        if (session !== oturumKusagi()) return;
+        if (!guncel()) return;
         useFollowStore.getState().setIncomingRequestCount(previous.length - 1);
       } catch (error) {
-        if (session !== oturumKusagi()) return;
+        if (!guncel()) return;
         // 🔑 `istek_yok` (409) HATA DEĞİL, SONUÇ: istek geri çekilmiş ya da
         // araya bir engelleme girmiş. Listeden düşmüş olması DOĞRU hâl —
         // geri alıp hata göstermek, kullanıcıya artık var olmayan bir isteği
@@ -106,7 +107,7 @@ export function useFollowRequests() {
         );
       }
     },
-    [requests, t],
+    [requests, setRequests, t],
   );
 
   const accept = useCallback((userId: string) => resolve(userId, approveIncomingRequest), [resolve]);

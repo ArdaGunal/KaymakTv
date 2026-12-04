@@ -1,9 +1,18 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase } from './supabaseClient';
+import { akisUyeBelgesiniDogrula, supabase } from './supabaseClient';
 import { yenidenAbonelikPlani } from '../utils/realtimeYenidenAbonelik';
 import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 
-export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncellemeBildir: () => void) {
+type OlayTablosu = 'feed_posts' | 'system_events';
+let yetkiSirasi: Promise<void> = Promise.resolve();
+let kanalSirasi = 0;
+
+export function akisCanlilikSekmeleri(tablo: OlayTablosu | undefined, yazar: string | undefined, sahip: string | null, takipte: boolean): ('takip' | 'kesfet')[] {
+  if (yazar && yazar === sahip && tablo === 'feed_posts') return [];
+  return yazar && (yazar === sahip || takipte) ? ['kesfet', 'takip'] : ['kesfet'];
+}
+
+export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncellemeBildir: (yazar?: string, tablo?: OlayTablosu) => void) {
   let kapali = false;
   let kanal: RealtimeChannel | undefined;
   let deneme = 0;
@@ -12,18 +21,48 @@ export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncelle
   let zamanlayici: ReturnType<typeof setTimeout> | undefined;
   const guncel = () => !kapali && epoch === oturumKusagi();
 
-  const aboneOl = () => {
+  const yenidenDene = () => {
+    if (!guncel() || zamanlayici) return;
+    const plan = yenidenAbonelikPlani(deneme, aboneAni === null ? null : Date.now() - aboneAni);
+    aboneAni = null;
+    if (!plan) return;
+    deneme = plan.deneme;
+    zamanlayici = setTimeout(() => {
+      zamanlayici = undefined;
+      void aboneOl();
+    }, plan.beklemeMs);
+  };
+
+  let yetkilendiriliyor = false;
+  const aboneOl = async () => {
+    if (!guncel() || yetkilendiriliyor) return;
+    yetkilendiriliyor = true;
+    try {
+      const yetki = yetkiSirasi.then(async () => {
+        if (!guncel()) return;
+        if (!misafir) await akisUyeBelgesiniDogrula();
+        if (guncel()) await supabase.realtime.setAuth();
+      });
+      yetkiSirasi = yetki.catch(() => {});
+      await yetki;
+    } catch (error) {
+      if (guncel()) console.warn("[Akış] Realtime yetkisi alınamadı:", error);
+      yenidenDene();
+      return;
+    } finally {
+      yetkilendiriliyor = false;
+    }
     if (!guncel()) return;
-    const yeni = supabase.channel(`akis-guncellemeleri-${epoch}`);
+    const yeni = supabase.channel(`akis-guncellemeleri-${epoch}-${++kanalSirasi}`);
     kanal = yeni;
-    const bildir = () => {
-      if (guncel() && kanal === yeni) guncellemeBildir();
+    const bildir = (yazar?: unknown, tablo?: OlayTablosu) => {
+      if (guncel() && kanal === yeni) guncellemeBildir(typeof yazar === "string" ? yazar : undefined, tablo);
     };
     yeni.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'feed_posts' }, ({ new: satir }) => {
-      if (satir.tur !== 'inceleme' && (!misafir || satir.tur === 'gonderi')) bildir();
+      if (satir.tur !== 'inceleme' && (!misafir || satir.tur === 'gonderi')) bildir(satir.user_id, 'feed_posts');
     });
-    yeni.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'system_events' }, () => {
-      if (!misafir) bildir();
+    if (!misafir) yeni.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'system_events' }, ({ new: satir }) => {
+      bildir(satir.user_id, 'system_events');
     });
     yeni.subscribe((durum) => {
       if (!guncel() || kanal !== yeni) return;
@@ -34,14 +73,7 @@ export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncelle
       }
       if (durum !== 'CLOSED') return;
       kanal = undefined;
-      const plan = yenidenAbonelikPlani(deneme, aboneAni === null ? null : Date.now() - aboneAni);
-      aboneAni = null;
-      if (!plan) return;
-      deneme = plan.deneme;
-      zamanlayici = setTimeout(() => {
-        zamanlayici = undefined;
-        aboneOl();
-      }, plan.beklemeMs);
+      yenidenDene();
     });
   };
 
@@ -51,12 +83,12 @@ export function akisCanliliginaAboneOl(misafir: boolean, epoch: number, guncelle
     if (kanal) void supabase.removeChannel(kanal);
   };
   const oturum = onOturumKusagiDegisti(kapat);
-  aboneOl();
+  void aboneOl();
   return {
     oneGeldi: () => {
       if (!kanal && !zamanlayici) {
         deneme = 0;
-        aboneOl();
+        void aboneOl();
       }
     },
     birak: () => {

@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../auth/sessionEpoch';
 import { logError } from '../../utils/errorLog';
 
 /**
@@ -16,11 +17,14 @@ export const ciftYaz = async (
   bize: () => Promise<unknown>,
   trakte: (() => Promise<unknown>) | null,
 ): Promise<void> => {
+  const guncel = oturumKorumasiniAl();
   await bize();
+  guncel.dogrula();
   if (!trakte) return;
   try {
     await trakte();
   } catch (error) {
+    guncel.dogrula();
     logError('kutuphane.ciftYaz.trakt', error);
   }
 };

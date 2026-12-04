@@ -22,19 +22,17 @@ type Listeler = Partial<Record<AkisListeAnahtari, ListeDurumu>>;
 
 interface FeedState {
   listeler: Listeler;
-  activities: FeedActivity[];
-  bildirim: number;
+  bildirim: Record<AkisSekmesi, number>;
   degisiklik: number;
   reset: () => void;
   gecersizKil: () => void;
-  guncellemeBildir: () => void;
-  gorunurlukDegisti: () => void;
+  guncellemeBildir: (sekme: AkisSekmesi) => void;
   patchActivity: (id: string, patch: Partial<FeedActivity>) => void;
   removeActivity: (id: string) => void;
 }
 
 const istekler = new Map<AkisListeAnahtari, { sahip?: symbol }>();
-let bildirim = 0;
+const BOS_BILDIRIM = { takip: 0, kesfet: 0 };
 let degisiklik = 0;
 
 export const useFeedStore = create<FeedState>((set, get) => {
@@ -43,27 +41,25 @@ export const useFeedStore = create<FeedState>((set, get) => {
       anahtar,
       { ...durum, kartlar: durum.kartlar.map(donustur).filter((kart) => kart !== null) },
     ] as const] : []));
-    listeleriYaz(listeler);
+    set({ listeler });
   };
 
   const temizle = () => {
     istekler.clear();
-    set({ listeler: {}, activities: [], bildirim, degisiklik: ++degisiklik });
+    set({ listeler: {}, bildirim: BOS_BILDIRIM, degisiklik: ++degisiklik });
   };
 
   return {
     listeler: {},
-    activities: [],
-    bildirim,
+    bildirim: BOS_BILDIRIM,
     degisiklik,
     reset: temizle,
-    gecersizKil: temizle,
-    guncellemeBildir: () => set({ bildirim: ++bildirim }),
-    gorunurlukDegisti: () => {
+    guncellemeBildir: (sekme) => set(({ bildirim }) => ({ bildirim: { ...bildirim, [sekme]: bildirim[sekme] + 1 } })),
+    gecersizKil: () => {
       istekler.clear();
       const listeler = Object.fromEntries(Object.entries(get().listeler).flatMap(([anahtar, durum]) =>
         durum ? [[anahtar, { ...durum, ilkSayfa: null, istek: null, hata: null, yenilemeGerekli: true }] as const] : []));
-      set({ listeler, bildirim: ++bildirim });
+      set({ listeler, degisiklik: ++degisiklik });
     },
     patchActivity: (id, patch) => kartlariGuncelle((a) =>
       a.id === id && !isMarathonActivity(a) ? { ...a, ...patch } : a),
@@ -71,15 +67,8 @@ export const useFeedStore = create<FeedState>((set, get) => {
   };
 });
 
-function listeleriYaz(listeler: Listeler) {
-  const kartlar = Object.values(listeler).flatMap((durum) => durum?.kartlar ?? []);
-  const activities = [...new Map(kartlar.filter((a): a is FeedActivity => !isMarathonActivity(a))
-    .map((a) => [a.id, a])).values()];
-  useFeedStore.setState({ listeler, activities });
-}
-
 function listeyiYaz(anahtar: AkisListeAnahtari, durum: ListeDurumu) {
-  listeleriYaz({ ...useFeedStore.getState().listeler, [anahtar]: durum });
+  useFeedStore.setState(({ listeler }) => ({ listeler: { ...listeler, [anahtar]: durum } }));
 }
 
 export function akisListesiniOku(anahtar: AkisListeAnahtari) {
@@ -107,7 +96,7 @@ export async function akisIstegi(
   const istek = sonraki ? 'devam' : 'ilk';
   const kimlik = { sahip };
   const epoch = oturumKusagi();
-  const mevcutBildirim = bildirim;
+  const mevcutBildirim = anahtar === 'kesfet' || anahtar === 'takip' ? useFeedStore.getState().bildirim[anahtar] : 0;
   istekler.set(anahtar, kimlik);
   const guncel = () => istekler.get(anahtar) === kimlik && epoch === oturumKusagi();
   listeyiYaz(anahtar, { ...eski, istek, hata: null });

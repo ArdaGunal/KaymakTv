@@ -33,7 +33,7 @@ export function activityLabel(
   a: FeedActivity,
   t: (key: string, options?: Record<string, unknown>) => string
 ): ActivityLabel {
-  const tekrarAnahtari = a.tekrar && (a.activityType === 'watched_episode' ? 'feed:activityRewatchedEpisode'
+  const tekrarAnahtari = a.tekrar && (a.activityType === 'watched_episode' ? (a.episodeNumber ? 'feed:activityRewatchedEpisode' : 'feed:activityRewatchedShow')
     : a.activityType === 'watched_movie' ? 'feed:activityRewatchedMovie' : null);
   const metin = String(
     t(tekrarAnahtari || ANAHTAR[a.activityType](a), {

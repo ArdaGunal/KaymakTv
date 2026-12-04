@@ -3,25 +3,18 @@ import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import * as SecureStore from '../utils/secureStorage';
 import { eskiCihazGecisi, onSessionExpired, onTokenRefreshed } from '../services/api/traktClient';
-import { useFollowStore } from '../store/followStore';
-import { useLibraryStore } from '../store/useLibraryStore';
-import { resetFetchState } from '../services/library/fetchers';
-import { clearMyTraktSlug } from '../services/api/myIdentity';
 import {
   bekleyenPushBirakmalariniGonder, pushAgiDegisti, unregisterPushToken,
 } from '../features/notifications/services/pushTokens';
 import { bildirimCikisiniBaslat } from './bildirimCikisi';
 import { aktarimiDurdur } from '../services/import/aktarimBaglanti';
-import { useFeedStore } from '../features/feed/store/feedStore';
-import { useBenimProfilimStore } from '../store/benimProfilimStore';
-import { invalidateMySupabaseUserId, invalidateBlockedUserIds, setMySupabaseUserId } from '../features/feed/services/userBlocks';
+import { setMySupabaseUserId } from '../features/feed/services/userBlocks';
 import { recordPerfMark } from '../utils/perfLog';
 import { getMyProfile } from '../features/feed/services/profile';
-import { supabase } from '../features/feed/services/supabaseClient';
-import { supabaseKimliginiTemizle, supabaseKimlikKaynaginiAyarla } from '../features/feed/services/supabaseKimlik';
-import { stopWatchedOutbox } from '../services/library/outbox/runtime';
-import { stopHiddenOutbox } from '../services/library/hiddenOutbox/runtime';
-import { onHesapGecersiz, oturumKusagi, oturumKusaginiIlerlet } from '../services/auth/oturumDenetimi';
+import { supabaseKimlikKaynaginiAyarla } from '../features/feed/services/supabaseKimlik';
+import { onHesapGecersiz } from '../services/auth/oturumDenetimi';
+import { oturumDiskIsi, oturumKusagi, oturumKorumasiniAl } from '../services/auth/sessionEpoch';
+import { diskOturumunuOku, kimlikAnahtarlariniSil, misafirAnahtarlariniYaz, oturumAnahtarlariniKapat, oturumGecisiniBaslat, uyeAnahtarlariniYaz } from '../services/auth/oturumAnahtarlari';
 import { onKimlikDegisti } from '../services/auth/benKimligi';
 import { workerYanitKoruyucusunuKur } from '../services/api/workerYanitKoruyucu';
 
@@ -29,8 +22,6 @@ import { workerYanitKoruyucusunuKur } from '../services/api/workerYanitKoruyucu'
 workerYanitKoruyucusunuKur();
 import { cihazAnahtarlariniSil, gorselOnbelleginiSil, googleOturumunuKapat } from '../services/auth/cikisTemizligi';
 import { kuralOnayiniUnut } from '../services/kuralOnayiKapisi';
-import { useWatchedOutboxStore } from '../store/watchedOutboxStore';
-import { useHiddenOutboxStore } from '../store/hiddenOutboxStore';
 
 type AuthContextType = {
   accessToken: string | null;
@@ -93,29 +84,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
-  // §S1/§S2 · yol B (M403) — Supabase belgesi bu kimliğe bağlı. Kimlik
-  // değişince önbellek sıfırlanır ve Realtime yeni belgeyle yeniden yetkilenir
-  // (yoksa açık kanal bir önceki kişinin — ya da anon'un — yetkisiyle kalırdı).
-  useEffect(() => {
-    supabase.realtime.setAuth().catch((error: unknown) => {
-      console.warn('[AuthContext] Realtime yetkisi yenilenemedi:', error);
-    });
-  }, [accessToken, isGuest]);
-
-  // traktClient.ts kesin oturum bitişinde diskten token'ı siler.
-  useEffect(() => {
-    return onSessionExpired(() => {
-      yeniOturum(null);
-      stopWatchedOutbox();
-      stopHiddenOutbox();
-      const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
-      void unregisterPushToken().finally(pushKaydiniDevamEttir);
-      console.warn('[Auth] Oturum süresi doldu, kullanıcı çıkışa alınıyor.');
-      // Misafir kipinin süresi dolacak bir oturumu yoktur.
-      supabaseKimlikKaynaginiAyarla(null);
-      setAccessToken(null);
-    });
-  }, []);
+  useEffect(() => onSessionExpired(() => { void removeKeysRef.current(); }), []);
 
   // M525 (b): hesabın oturum belgesi Worker'da geçersiz (hesap silindi — ör. başka cihazda
   // «Hesap Seç») → hayalet oturumda kalma; D8 tam çıkış. `removeKeys` aşağıda tanımlı → ref.
@@ -125,21 +94,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     void removeKeysRef.current();
   }), []);
 
-  // M525 (c): sunucu bu token'ı BAŞKA bir hesaba çözüyor (Hesap Seç başka cihazda yapıldı) →
-  // kimliğe bağlı önbellekler çıkıştakiyle aynı biçimde sıfırlanır; oturum KAPANMAZ.
   useEffect(() => onKimlikDegisti(() => {
-    supabaseKimliginiTemizle();
     setMyUsername(null);
     setMyAvatarUrl(null);
-    oturumKusaginiIlerlet();
     const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
     void unregisterPushToken().finally(pushKaydiniDevamEttir);
-    useFollowStore.getState().reset();
-    useFeedStore.getState().reset();
-    useBenimProfilimStore.getState().sifirla();
-    clearMyTraktSlug();
-    invalidateBlockedUserIds();
-    resetFetchState();
   }), []);
 
   // Simetrik abonelik: token arka planda SESSİZCE yenilendiğinde de bu
@@ -148,40 +107,31 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // artık geçersiz token'ı göndermeye devam ediyordu (canlı testte bulundu).
   useEffect(() => {
     return onTokenRefreshed((newToken) => {
+      if (!accessToken || isGuest) return;
       supabaseKimlikKaynaginiAyarla(newToken);
       setAccessToken(newToken);
     });
-  }, []);
+  }, [accessToken, isGuest]);
 
   const loadKeys = async () => {
     const startedAt = Date.now();
+    const guncel = oturumKorumasiniAl();
     try {
-      // Paralel: bu iki okuma birbirinden bağımsız, sıralı `await` açılışta
-      // gereksiz bir round-trip kadar gecikme ekliyordu.
-      const [token, guestStatus, providerRaw, usernameRaw, avatarUrlRaw] = await Promise.all([
-        SecureStore.getItemAsync('traktAccessToken'),
-        SecureStore.getItemAsync('traktGuestMode'),
-        SecureStore.getItemAsync('traktAuthProvider'),
-        SecureStore.getItemAsync('kaymakMyUsername'),
-        SecureStore.getItemAsync('kaymakMyAvatarUrl'),
-      ]);
-
-      if (token) {
-        supabaseKimlikKaynaginiAyarla(token);
-        setAccessToken(token);
-        // Y23'ten önce yazılmış eski bir token'da bu anahtar hiç olmayabilir
-        // — `null !== 'google'` zaten `traktClient.ts`'teki varsayılanla
-        // (gerçek Trakt oturumu) birebir aynı davranışı üretir.
-        setAuthProvider(providerRaw === 'google' ? 'google' : 'trakt');
-        if (usernameRaw) setMyUsername(usernameRaw);
-        if (avatarUrlRaw) setMyAvatarUrl(avatarUrlRaw);
-        if (providerRaw === 'google' && (!usernameRaw || !avatarUrlRaw)) yerelProfiliTamamla(token);
-        // Trakt kasası: eski cihazdaki yenileme anahtarı bir kez kasaya taşınır (plan §4.7).
-        if (providerRaw !== 'google') void eskiCihazGecisi();
+      const oturum = await diskOturumunuOku();
+      if (!oturum || !guncel()) return;
+      setIsGuest(oturum.misafir);
+      if (oturum.misafir) {
+        await oturumDiskIsi(async () => { if (guncel()) await kimlikAnahtarlariniSil(); });
+        return;
       }
-      if (guestStatus === 'true') {
-        setIsGuest(true);
-      }
+      const { token, provider, username, avatarUrl } = oturum;
+      if (!token) return;
+      setAccessToken(token);
+      setAuthProvider(provider);
+      setMyUsername(username);
+      setMyAvatarUrl(avatarUrl);
+      if (provider === 'google' && (!username || !avatarUrl)) yerelProfiliTamamla(token);
+      if (provider === 'trakt') void eskiCihazGecisi();
     } catch (error) {
       console.error('Error loading keys:', error);
     } finally {
@@ -190,40 +140,31 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
-  // Trakt kasası: yenileme anahtarı cihaza YAZILMAZ; sahibi Worker (plan İlke 1).
-  const yeniOturum = (token: string | null) => {
-    supabaseKimlikKaynaginiAyarla(token);
-    setAccessToken(token);
+  const yeniOturum = () => {
+    const guncel = oturumGecisiniBaslat();
+    setAccessToken(null);
+    setAuthProvider(null);
     setIsGuest(false);
     setMyUsername(null);
     setMyAvatarUrl(null);
-    clearMyTraktSlug();
-    invalidateMySupabaseUserId();
-    invalidateBlockedUserIds();
-    useBenimProfilimStore.getState().sifirla();
-    oturumKusaginiIlerlet();
+    return guncel;
+  };
+
+  const uyeyiEtkinlestir = (token: string, provider: 'trakt' | 'google') => {
+    supabaseKimlikKaynaginiAyarla(token);
+    setAuthProvider(provider);
+    setAccessToken(token);
   };
 
   const saveTokens = async (access: string, kaymakOturum: string, userId?: string) => {
-    try {
-      await SecureStore.setItemAsync('traktAccessToken', access);
-      await SecureStore.setItemAsync('kaymakOturum', kaymakOturum);
-      await SecureStore.deleteItemAsync('traktRefreshToken');
-      await SecureStore.deleteItemAsync('traktGuestMode');
-      // Y23: gerçek Trakt token'ları her yazıldığında (ilk giriş VEYA
-      // Google-only bir hesabın sonradan Trakt'a bağlanması — bkz.
-      // traktClient.ts'teki 'google' dalı) önceki 'google' işareti EZİLİR.
-      // Aksi halde bu kullanıcının GERÇEK Trakt oturumu sonradan gerçekten
-      // sona erdiğinde interceptor bunu "Trakt'sız kullanıcı, beklenen"
-      // sanıp çıkışa atmaz — kullanıcı sessizce bozuk/bayat veriyle kalır.
-      await SecureStore.setItemAsync('traktAuthProvider', 'trakt');
-      yeniOturum(access);
+    const guncel = yeniOturum();
+    await oturumDiskIsi(async () => {
+      if (!guncel()) return;
+      await uyeAnahtarlariniYaz(access, kaymakOturum);
+      if (!guncel()) return;
       if (userId) void setMySupabaseUserId(userId);
-      setAuthProvider('trakt');
-    } catch (error) {
-      console.error('Error saving tokens:', error);
-      throw error;
-    }
+      uyeyiEtkinlestir(access, 'trakt');
+    });
   };
 
   /**
@@ -238,32 +179,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
    * oturumu kapatmadan yalnızca ilgili Trakt isteğini başarısız sayar.
    */
   const saveGoogleSession = async (sessionToken: string, profile?: { username?: string; avatarUrl?: string | null }) => {
-    try {
-      await SecureStore.setItemAsync('traktAccessToken', sessionToken);
-      await SecureStore.deleteItemAsync('traktRefreshToken');
-      await SecureStore.deleteItemAsync('kaymakOturum');
-      await SecureStore.setItemAsync('traktAuthProvider', 'google');
-      await SecureStore.deleteItemAsync('traktGuestMode');
-      yeniOturum(sessionToken);
-      setAuthProvider('google');
-      const epoch = oturumKusagi();
-      // `profile` yalnızca create_new'in `status:'created'` dalında dolu
-      // gelir (bkz. googleAuth.ts) — yarış durumunda (`'linked'`) verilmez,
-      // önceki bilinen değer (varsa) korunur; yoksa sunucudan tamamlanır (C37).
-      if (!profile?.username) yerelProfiliTamamla(sessionToken);
-      if (profile?.username) {
-        await SecureStore.setItemAsync('kaymakMyUsername', profile.username);
-        if (epoch !== oturumKusagi()) return;
-        setMyUsername(profile.username);
-      }
-      if (profile?.avatarUrl) {
-        await SecureStore.setItemAsync('kaymakMyAvatarUrl', profile.avatarUrl);
-        if (epoch === oturumKusagi()) setMyAvatarUrl(profile.avatarUrl);
-      }
-    } catch (error) {
-      console.error('Error saving google session:', error);
-      throw error;
-    }
+    const guncel = yeniOturum();
+    await oturumDiskIsi(async () => {
+      if (!guncel()) return;
+      await uyeAnahtarlariniYaz(sessionToken, null);
+      if (guncel()) uyeyiEtkinlestir(sessionToken, 'google');
+    });
+    if (!guncel()) return;
+    if (profile) await updateMyProfile(profile);
+    if (guncel() && !profile?.username) yerelProfiliTamamla(sessionToken);
   };
 
   /**
@@ -282,7 +206,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const updateMyProfile = async (patch: { username?: string; avatarUrl?: string | null }) => {
     const epoch = oturumKusagi();
-    try {
+    return oturumDiskIsi(async () => {
+      if (epoch !== oturumKusagi()) return;
       if (patch.username !== undefined) {
         await SecureStore.setItemAsync('kaymakMyUsername', patch.username);
         if (epoch !== oturumKusagi()) return;
@@ -296,79 +221,38 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
         if (epoch === oturumKusagi()) setMyAvatarUrl(patch.avatarUrl);
       }
-    } catch (error) {
-      console.error('Error updating my profile:', error);
-      throw error;
-    }
+    });
   };
 
   const loginAsGuest = async () => {
-    try {
-      await SecureStore.setItemAsync('traktGuestMode', 'true');
-      // M620: yarım kalan Trakt cihaz kodu girişi misafire geçince unutulur (açılışta geri çağırmasın).
-      await SecureStore.deleteItemAsync('traktCihazOturumu');
-      yeniOturum(null);
-      setAccessToken(null);
-      setIsGuest(true);
-    } catch (error) {
-      console.error('Error activating guest mode:', error);
-    }
+    const guncel = yeniOturum();
+    await oturumDiskIsi(async () => {
+      if (!guncel()) return;
+      await misafirAnahtarlariniYaz();
+      if (guncel()) setIsGuest(true);
+    });
   };
 
   const removeKeys = async () => {
-    yeniOturum(null);
-    let pushKaydiniDevamEttir: (() => void) | undefined;
-    try {
-      // §C33 / M430: Boş token'la yenilemeye başlamadan aktarım ve kuyrukları durdur.
-      aktarimiDurdur();
-      stopWatchedOutbox();
-      stopHiddenOutbox();
-      pushKaydiniDevamEttir = bildirimCikisiniBaslat();
-      // K8: Bağ önce diske alınır. Worker'a bırakma isteği oturumsuz yürür.
-      await unregisterPushToken();
-
-      await SecureStore.deleteItemAsync('traktAccessToken');
-      await SecureStore.deleteItemAsync('traktRefreshToken');
-      await SecureStore.deleteItemAsync('kaymakOturum');
-      await SecureStore.deleteItemAsync('traktGuestMode');
-      // Y23: bir sonraki oturuma sızmasın — diğer kimlik anahtarlarıyla aynı gerekçe.
-      await SecureStore.deleteItemAsync('traktAuthProvider');
-      // Aynı gerekçe: temizlenmezse çıkış yapıp BAŞKA bir Google-only hesapla
-      // girildiğinde (uygulama kapatılmadan) önceki hesabın adı/fotoğrafı bir
-      // an için yeni oturumda görünürdü.
-      await SecureStore.deleteItemAsync('kaymakMyUsername');
-      await SecureStore.deleteItemAsync('kaymakMyAvatarUrl');
-      // M620: bekleyen Trakt cihaz kodu (deviceCode + Worker = token) — çıkışta kırıntı kalmaz.
-      await SecureStore.deleteItemAsync('traktCihazOturumu');
-      // 🔴 D8 / Faz 4d (M517): çıkış cihazı TAMAMEN temizler — M439'daki «bekleyen
-      // izleme kuyruğu korunur» kuralı KALKTI (kullanıcı, 2026-10-13). Bekleyen iş varsa
-      // uyarıyı çıkıştan ÖNCE `useSettings.handleLogout` gösterir. Kalan anahtar =
-      // `CIKISTA_KALAN_ANAHTARLAR` (yalnız 3 kimliksiz telemetri anahtarı, M529). Ayrıntı: services/auth/cikisTemizligi.ts.
+    yeniOturum();
+    aktarimiDurdur();
+    kuralOnayiniUnut();
+    const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
+    // Sıradaki giriş diske yazmadan önce çıkış temizliği tamamlanır.
+    const pushBirakma = unregisterPushToken();
+    const temizlik = oturumDiskIsi(async () => {
+      await pushBirakma;
+      await oturumAnahtarlariniKapat();
       await cihazAnahtarlariniSil();
-      kuralOnayiniUnut(); // Adım 4b: oturum içi kural onayı bayrağı; disk kaydını üstteki satır sildi.
-      useWatchedOutboxStore.setState({ ready: false, pendingCount: 0, pendingShowIds: [], hasError: false, saveError: false });
-      useHiddenOutboxStore.setState({ ready: false, pendingCount: 0, hasError: false, saveError: false });
-      // Telefon son Google hesabını hatırlamasın; profil fotoğrafları dahil görsel önbellek gitsin.
       await googleOturumunuKapat();
       await gorselOnbelleginiSil();
-      // Diskten sonra oturuma bağlı bellek önbelleklerini sıfırla.
-      useFollowStore.getState().reset();
-      useLibraryStore.getState().clearAll();
-      resetFetchState();
-      clearMyTraktSlug();
-      useFeedStore.getState().reset();
-      useBenimProfilimStore.getState().sifirla();
-      invalidateMySupabaseUserId();
-      invalidateBlockedUserIds();
-      setAccessToken(null);
-      setAuthProvider(null);
-      setIsGuest(false);
-      setMyUsername(null);
-      setMyAvatarUrl(null);
+    });
+    try {
+      await temizlik;
     } catch (error) {
       console.error('Error removing keys:', error);
     } finally {
-      pushKaydiniDevamEttir?.();
+      pushKaydiniDevamEttir();
     }
   };
 

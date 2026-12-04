@@ -55,8 +55,10 @@ T.ok('PostgREST sema onbellegi tazeleniyor', /NOTIFY pgrst, 'reload schema';/.te
 // ─────────────────────────────────────────────────────────────────────────
 T.H('Istemci — dugme durumu sunucudan geliyor, tahmin YOK');
 const kanca = oku('hooks', 'useFollowState.ts');
+// 2b3: takip/istek durumu `followStore.takipDurumunuDegistir`'de sunucu yanıtından okunur.
+const takipDeposu = oku('store', 'followStore.ts');
 T.ok('Durum sunucunun yanitindan (takip/istek) okunuyor',
-  /durum === 'istek' \? 'pending' : 'following'/.test(kanca));
+  /durum === ["']istek["'] \? ["']pending["'] : ["']following["']/.test(takipDeposu));
 T.ok('Misafir kapisi var', /guestRestrictedMessage/.test(kanca));
 
 T.H('Rozet TTL ve kutu bos durumu');

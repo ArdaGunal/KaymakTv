@@ -360,4 +360,39 @@ const protectedLayout = fs.readFileSync(path.join(root, 'app/(protected)/_layout
 T.ok('Soguk detay deep link dahil TEK kok kuyruk surucusu', /useWatchedOutbox\(\)/.test(rootLayout)
   && /<WatchedOutboxBanner/.test(rootLayout) && !/useWatchedOutbox\(\)/.test(protectedLayout));
 
+
+T.H('Kalıcı katalog hatası kuyruğu ve silme öncesi boşaltmayı durdurmaz');
+{
+  let katalogda = false;
+  const yazilan = [];
+  const w = harness(undefined, undefined, undefined, {
+    kaymak: async (_j, p) => {
+      if (p.episodes[0] === 6 && !katalogda) throw { response: { status: 409, data: { code: 'katalogda_yok' } } };
+      if (p.episodes[0] === 7) throw { response: { status: 400 } };
+      yazilan.push(p.episodes[0]);
+    },
+  });
+  await w.engine.start(A);
+  await Promise.all([6, 7, 8].map((bolum) => w.engine.enqueue(draft(bolum))));
+  await w.engine.drain();
+  const disk = JSON.parse(w.disk.get('kaymak-watched-outbox-v1:A')).jobs;
+  T.ok('409 ve 400 başarısız olarak diskte, sonraki izleme sunucuda', disk.map((j) => j.basarisiz).join() === '409,400' && yazilan.join() === '8');
+  T.ok('Başarısız işler silme öncesi bekleyen sayılmaz', w.engine.pending().length === 0);
+  katalogda = true;
+  await w.engine.retryFailed(); await w.engine.drain();
+  T.ok('Kullanıcı yeniden deneyince düzelen iş aynı niyetle tamamlanır', yazilan.join() === '8,6' && w.engine.pending().length === 0);
+}
+
+{
+  const y = harness();
+  const eski = { ...draft(), id: '102', owner: 'A', trakt: false, feedDone: false,
+    parts: [{ season: 0, episodes: [9] }, { season: 2, episodes: [1, 2] }, { season: 1, episodes: '*' }] };
+  y.disk.set('kaymak-watched-outbox-v1:A', JSON.stringify({ version: 1, jobs: [eski] }));
+  const niyetler = [];
+  y.ports.kaymak = async (j, p) => { niyetler.push([p.season, p.niyet, j.watchedAt]); };
+  await y.engine.start(A); await y.engine.drain();
+  T.ok('1.0.2 feedDone:false: özel sezon ve genişletme yerine son uygun sezon temsilci olur',
+    niyetler.map(([sezon, niyet]) => sezon + ':' + niyet).join() === '0:yok,1:yok,2:toplu_temsilci'
+    && niyetler.every(([, , damga]) => damga === at));
+}
 T.bitir();

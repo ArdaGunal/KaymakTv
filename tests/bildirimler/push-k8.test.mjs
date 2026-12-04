@@ -200,7 +200,7 @@ T.H('Cikis, geciken kayit ve hesap degisimi');
   const app = load('features/notifications/services/pushTokens.ts');
   const { usePushRegistration } = load('features/notifications/hooks/usePushRegistration.ts');
   const { benKimliginiDogrula, onKimlikDegisti } = load('services/auth/benKimligi.ts');
-  const { oturumKusaginiIlerlet } = load('services/auth/oturumDenetimi.ts');
+  const { oturumKusaginiIlerlet } = load('services/auth/sessionEpoch.ts');
   const { bildirimCikisiniBaslat } = load('context/bildirimCikisi.ts');
   const flush = () => new Promise((resolve) => setImmediate(resolve));
   const auth = 'ayni-oturum-tokeni';
@@ -224,9 +224,9 @@ T.H('Cikis, geciken kayit ve hesap degisimi');
 
   const kaynak = fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8');
   const dinleyici = kaynak.slice(kaynak.indexOf('useEffect(() => onKimlikDegisti('), kaynak.indexOf('// Simetrik abonelik'));
-  assert.match(dinleyici, /oturumKusaginiIlerlet\(\);\s*const pushKaydiniDevamEttir = bildirimCikisiniBaslat\(\);\s*void unregisterPushToken\(\)\.finally\(pushKaydiniDevamEttir\);/);
+  assert.match(dinleyici, /const pushKaydiniDevamEttir = bildirimCikisiniBaslat\(\);\s*void unregisterPushToken\(\)\.finally\(pushKaydiniDevamEttir\);/);
+  assert.match(fs.readFileSync(new URL('../../services/auth/benKimligi.ts', import.meta.url), 'utf8'), /dinleyiciler\.forEach[\s\S]*oturumKusaginiIlerlet\(\);/);
   onKimlikDegisti(() => {
-    oturumKusaginiIlerlet();
     const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
     void app.unregisterPushToken().finally(pushKaydiniDevamEttir);
   });
@@ -327,8 +327,9 @@ T.H('Cikista tepsi temizligi');
   pushKaydiniDevamEttir();
   assert.equal(await app.registerPushToken('hesap-B', metadata), true);
   const auth = fs.readFileSync(new URL('../../context/AuthContext.tsx', import.meta.url), 'utf8');
-  const expiration = auth.slice(auth.indexOf('return onSessionExpired('), auth.indexOf('const removeKeysRef'));
-  assert.match(expiration, /bildirimCikisiniBaslat\(\)[^]*?unregisterPushToken\(\)\.finally\(pushKaydiniDevamEttir\)/);
+  const expiration = auth.slice(auth.indexOf('useEffect(() => onSessionExpired('), auth.indexOf('const removeKeysRef'));
+  assert.match(expiration, /onSessionExpired\(\(\) => \{ void removeKeysRef\.current\(\)/);
+  assert.match(auth.slice(auth.indexOf("const removeKeys = async")), /bildirimCikisiniBaslat\(\)[^]*?const pushBirakma = unregisterPushToken\(\)[^]*?await pushBirakma;[^]*?finally \{\s*pushKaydiniDevamEttir\(\)/);
   assert.doesNotMatch(expiration, /setIsGuest\(/);
   T.ok('Oturum suresi dolunca ortak cikis kutuyu sifirlar, oturumsuz bagi kuyruklar, tepsiyi ve son yaniti temizler', true);
 }

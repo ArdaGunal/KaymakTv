@@ -4,27 +4,29 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
 import { useWatchedOutboxStore } from '../store/watchedOutboxStore';
-import { resumeWatchedOutbox } from '../services/library/outbox/runtime';
+import { retryWatchedOutbox } from '../services/library/outbox/runtime';
 import { useHiddenOutboxStore } from '../store/hiddenOutboxStore';
 import { resumeHiddenOutbox } from '../services/library/hiddenOutbox/runtime';
 
 /** Başarı = cihazda kalıcı. Sunucuya henüz gitmediyse bu bilgi saklanmaz. */
 export default function WatchedOutboxBanner() {
-  const { pendingCount, hasError, ready, saveError, durum } = useWatchedOutboxStore();
+  const { pendingCount, hasError, ready, saveError, durum, failedCount, failedStatus } = useWatchedOutboxStore();
   const hidden = useHiddenOutboxStore();
   const { t } = useTranslation('common');
   const insets = useSafeAreaInsets();
   const watchedVisible = !!(pendingCount || hasError || saveError);
-  if (!watchedVisible && !hidden.pendingCount && !hidden.hasError && !hidden.saveError) return null;
+  if (!failedCount && !watchedVisible && !hidden.pendingCount && !hidden.hasError && !hidden.saveError) return null;
   const beklemeAnahtari = akisYazimHataAnahtari({ durum });
+  const failedKey = akisYazimHataAnahtari({ durum: failedStatus });
   const hiddenText = hidden.saveError ? 'hiddenSaveError' : hidden.ready ? 'hiddenQueued' : 'hiddenQueueUnavailable';
   return <View style={[styles.banner, { bottom: insets.bottom + 76 }]}>
     <Text style={styles.text}>{[
       watchedVisible ? t(saveError ? 'watchedSaveError' : ready ? beklemeAnahtari ?? 'watchedQueued' : 'watchedQueueUnavailable', { count: pendingCount }) : null,
+      failedCount ? [t("watchedFailed", { count: failedCount }), failedKey && t(failedKey)].filter(Boolean).join(" ") : null,
       hidden.pendingCount || hidden.hasError || hidden.saveError ? t(hiddenText, { count: hidden.pendingCount }) : null,
     ].filter(Boolean).join('\n')}</Text>
-    {((ready && hasError && !saveError) || (hidden.ready && hidden.hasError && !hidden.saveError)) && <Pressable
-      onPress={() => { resumeWatchedOutbox(); resumeHiddenOutbox(); }} accessibilityRole="button">
+    {((ready && (hasError || failedCount)) || (hidden.ready && hidden.hasError && !hidden.saveError)) && <Pressable
+      onPress={() => { if (ready) void retryWatchedOutbox(); resumeHiddenOutbox(true); }} accessibilityRole="button">
       <Text style={styles.retry}>{t('retry')}</Text>
     </Pressable>}
   </View>;

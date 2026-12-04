@@ -6,7 +6,7 @@ import { notify } from '../utils/confirmDialog';
 import { yeniHesabiBirak } from '../features/feed/services/accountDeletion';
 import { GOOGLE_GIRIS_ACIK } from '../utils/googleGirisBayragi';
 import { kurulumKimliginiYenile } from '../services/api/telemetry';
-import { oturumKusaginiIlerlet } from '../services/auth/oturumDenetimi';
+import { oturumKusaginiIlerlet } from '../services/auth/sessionEpoch';
 
 /**
  * Kimlik Faz 4 (M515) · D4 — isim ekranındaki «Zaten hesabın var mı? Giriş yap».

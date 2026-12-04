@@ -163,7 +163,7 @@ function sahte(davranis) {
   const engel = tsLoader(root, {
     axios: {},
     '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
-    './supabaseClient': { supabase: { from: sorgu } },
+    './supabaseClient': { supabase: { from: sorgu }, akisUyeBelgesiniDogrula: async () => {} },
     '../../../utils/secureStorage': { getItemAsync: async () => 'jeton' },
     '../../../services/api/myIdentity': { getMyTraktSlug: async () => 'slug' },
     '../../../services/api/traktClient': { isKaymakSessionToken: () => false },

@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { tsLoader } from '../ts-test-loader.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
+const turBekle = () => new Promise((resolve) => setImmediate(resolve));
 
-test('yalnız iki INSERT kanalı, misafir kısıtı ve oturum değişiminde kapanış', () => {
+test('Realtime yetkiyi bekler, üyede iki INSERT dinler, kuşak değişiminde kapanır', async () => {
   const olaylar = new Map();
-  let kapandi = 0;
+  const yetki = Promise.withResolvers();
+  const cagrilar = [];
   const kanal = {
     on(tur, { event, schema, table }, callback) {
       assert.equal(tur, 'postgres_changes');
@@ -16,27 +18,48 @@ test('yalnız iki INSERT kanalı, misafir kısıtı ve oturum değişiminde kapa
       olaylar.set(table, callback);
       return this;
     },
-    subscribe(durum) { durum('SUBSCRIBED'); return this; },
+    subscribe(durum) { cagrilar.push('subscribe'); durum('SUBSCRIBED'); return this; },
   };
   const supabase = {
+    realtime: { setAuth: async () => { cagrilar.push('auth'); await yetki.promise; } },
     channel: () => kanal,
-    removeChannel: (k) => { assert.equal(k, kanal); kapandi++; },
+    removeChannel: (k) => { assert.equal(k, kanal); cagrilar.push('remove'); },
   };
-  const load = tsLoader(root, { './supabaseClient': { supabase } });
-  const { akisCanliliginaAboneOl } = load('features/feed/services/akisCanlilik.ts');
+  const load = tsLoader(root, { './supabaseClient': { supabase, akisUyeBelgesiniDogrula: async () => {} } });
+  const { akisCanliliginaAboneOl, akisCanlilikSekmeleri } = load('features/feed/services/akisCanlilik.ts');
   const { oturumKusagi, oturumKusaginiIlerlet } = load('services/auth/sessionEpoch.ts');
-  let bildirim = 0;
-  const abonelik = akisCanliliginaAboneOl(true, oturumKusagi(), () => bildirim++);
+  const bildirim = [];
+  const bildir = (yazar, tablo) => bildirim.push(...akisCanlilikSekmeleri(tablo, yazar, 'ben', yazar === 'takip'));
+  const abonelik = akisCanliliginaAboneOl(false, oturumKusagi(), bildir);
+  await turBekle();
+  assert.deepEqual(cagrilar, ['auth']);
+  assert.equal(olaylar.size, 0);
+  yetki.resolve();
+  await turBekle();
+  assert.deepEqual(cagrilar, ['auth', 'subscribe']);
   assert.deepEqual([...olaylar.keys()], ['feed_posts', 'system_events']);
-  olaylar.get('system_events')();
-  olaylar.get('feed_posts')({ new: { tur: 'izleme_notu' } });
-  olaylar.get('feed_posts')({ new: { tur: 'inceleme' } });
-  assert.equal(bildirim, 0);
-  olaylar.get('feed_posts')({ new: { tur: 'gonderi' } });
-  assert.equal(bildirim, 1);
+  olaylar.get('feed_posts')({ new: { tur: 'inceleme', user_id: 'takip' } });
+  olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'ben' } });
+  assert.deepEqual(bildirim, []);
+  olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'yabanci' } });
+  olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'takip' } });
+  olaylar.get('system_events')({ new: { user_id: 'ben' } });
+  assert.deepEqual(bildirim, ['kesfet', 'kesfet', 'takip', 'kesfet', 'takip']);
   oturumKusaginiIlerlet();
-  olaylar.get('feed_posts')({ new: { tur: 'gonderi' } });
+  olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'yabanci' } });
   abonelik.birak();
-  assert.equal(bildirim, 1);
-  assert.equal(kapandi, 1);
+  assert.equal(bildirim.length, 5);
+  assert.deepEqual(cagrilar, ['auth', 'subscribe', 'remove']);
+
+  olaylar.clear();
+  const misafir = akisCanliliginaAboneOl(true, oturumKusagi(), bildir);
+  await turBekle();
+  assert.deepEqual([...olaylar.keys()], ['feed_posts']);
+  olaylar.get('feed_posts')({ new: { tur: 'izleme_notu', user_id: 'takip' } });
+  olaylar.get('feed_posts')({ new: { tur: 'inceleme', user_id: 'takip' } });
+  assert.equal(bildirim.length, 5);
+  olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'yabanci' } });
+  assert.equal(bildirim.at(-1), 'kesfet');
+  assert.equal(bildirim.length, 6);
+  misafir.birak();
 });

@@ -135,7 +135,7 @@ export default function FeedCard({ activity: kaynak, onDeleteActivity }: FeedCar
                 color={actions.isLikedByMe ? '#f87171' : nativeColor('mutedDeep', '#64748b')}
                 fill={actions.isLikedByMe ? '#f87171' : 'none'}
               />
-              {actions.likeCount > 0 && <Text style={styles.socialCount}>{actions.likeCount}</Text>}
+              {actions.likeCount !== null && actions.likeCount > 0 && <Text style={styles.socialCount}>{actions.likeCount}</Text>}
             </TouchableOpacity>}
 
             {canComment && (

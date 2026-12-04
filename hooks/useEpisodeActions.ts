@@ -1,3 +1,5 @@
+import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
+import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
 import { useState, useCallback } from 'react';
 import { ilerlemedenBolumSayisi } from '../utils/izlemeSayisi';
 import { geriAlmaSor } from '../utils/izlemeGeriAlma';
@@ -76,6 +78,7 @@ export function useEpisodeActions({
     rateEpisodeMedia,
     unrateEpisodeMedia,
     showProgressMap,
+    userRatingsEpisodes,
     unwatchEpisode,
     unwatchLastEpisodePlay,
     markEpisodeAsWatched,
@@ -88,33 +91,41 @@ export function useEpisodeActions({
   const playCount = ilerlemedenBolumSayisi(showProgressMap[showTraktId], season, episode);
   const isWatchedLocal = playCount > 0;
 
+  const oncekiPuan = userRatingsEpisodes?.find((r: any) => r.episode?.ids?.trakt === epTraktId)?.rating;
   const rate = useCallback(async (val: number) => {
+    const guncel = oturumKorumasiniAl();
     // StarSlider zaten 1-10 dahili ölçekte değer döndürür (Trakt ile aynı) — tekrar ×2 yapılmamalı.
     try {
       setLocalRating(epTraktId, 'episode', val);
       await rateEpisodeMedia(epTraktId, val);
-      return true;
+      return guncel();
     } catch (e) {
-      removeLocalRating(epTraktId, 'episode');
-      notify(t('common:error'), t('common:episodeRatingSaveError', 'Bölüm puanı kaydedilirken hata oluştu.'));
+      if (!guncel()) return false;
+      if (oncekiPuan != null) setLocalRating(epTraktId, "episode", oncekiPuan);
+      else removeLocalRating(epTraktId, "episode");
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingSaveError'));
       console.error(e);
       return false;
     }
-  }, [epTraktId, rateEpisodeMedia, setLocalRating, removeLocalRating, t]);
+  }, [epTraktId, rateEpisodeMedia, setLocalRating, removeLocalRating, oncekiPuan, t]);
 
   const clearRating = useCallback(async () => {
+    const guncel = oturumKorumasiniAl();
     try {
       removeLocalRating(epTraktId, 'episode');
       await unrateEpisodeMedia(epTraktId);
-      return true;
+      return guncel();
     } catch (e) {
-      notify(t('common:error'), t('common:episodeRatingRemoveError', 'Bölüm puanı silinirken hata oluştu.'));
+      if (!guncel()) return false;
+      if (oncekiPuan != null) setLocalRating(epTraktId, 'episode', oncekiPuan);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingRemoveError'));
       console.error(e);
       return false;
     }
-  }, [epTraktId, unrateEpisodeMedia, removeLocalRating, t]);
+  }, [epTraktId, unrateEpisodeMedia, removeLocalRating, setLocalRating, oncekiPuan, t]);
 
   const toggleWatched = useCallback(async () => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
@@ -128,6 +139,7 @@ export function useEpisodeActions({
       if (isWatchedLocal) {
         // 1.0.1 Dal 4 · 2+ izlemede doğrudan silinmez: son izleme / hepsi (onaylı) seçilir.
         const secim = await geriAlmaSor(t, playCount);
+        if (!guncel()) return;
         if (secim === 'son') await unwatchLastEpisodePlay(showTraktId, sNum, eNum);
         else if (secim === 'tumu') await unwatchEpisode(showTraktId, sNum, eNum);
         return;
@@ -148,6 +160,7 @@ export function useEpisodeActions({
       // sunucuda İKİNCİ bir izleme satırı oluşuyordu (M318 sınıfı hayalet
       // yeniden izleme). `EpisodeCheckButton` bu korumayı M413'te aldı.
       const performCheckIn = async (planlanan: { sezon: number; bolumler: number[] }[] | null) => {
+        if (!guncel()) return;
         setIsCheckLoading(true);
         try {
           if (planlanan) {
@@ -156,10 +169,11 @@ export function useEpisodeActions({
             await markEpisodeAsWatched(showTraktId, sNum, eNum);
           }
         } catch (e) {
+          if (!guncel()) return;
           console.error(e);
-          notify(t('common:error'), t('common:episodeMarkFailed', 'Bölüm işaretlenirken bir hata oluştu.'));
+          notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeMarkFailed'));
         } finally {
-          setIsCheckLoading(false);
+          if (guncel()) setIsCheckLoading(false);
         }
       };
 
@@ -181,9 +195,11 @@ export function useEpisodeActions({
         await performCheckIn(null);
       }
     } catch (e) {
+      if (!guncel()) return;
       console.error(e);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:actionFailedMessage'));
     } finally {
-      setIsCheckLoading(false);
+      if (guncel()) setIsCheckLoading(false);
     }
   }, [isGuest, season, episode, isWatchedLocal, playCount, showProgressMap, showTraktId, unwatchEpisode, unwatchLastEpisodePlay, markEpisodeAsWatched, planiIsaretle, t, tumSezonlar]);
 

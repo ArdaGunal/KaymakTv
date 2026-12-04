@@ -30,6 +30,7 @@ interface NoteEditorModalProps {
   initialNote: string;
   initialSpoiler: boolean;
   saving: boolean;
+  allowEmpty: boolean;
   /** Kaydetme başarısız olduysa gösterilecek mesaj — ComposePostModal'daki
    *  AYNI desen. Olmadan kaydetme hatası SESSİZ kalıyordu: modal açık kalıyor
    *  ama kullanıcı neden kapanmadığını göremiyordu (bkz. docs/AI_RULES.md
@@ -49,6 +50,7 @@ export default function NoteEditorModal({
   initialNote,
   initialSpoiler,
   saving,
+  allowEmpty,
   error,
   onSave,
   onCancel,
@@ -92,6 +94,7 @@ export default function NoteEditorModal({
 
   const trimmedLength = note.trim().length;
   const overLimit = trimmedLength > NOTE_MAX_LENGTH;
+  const saveDisabled = saving || overLimit || (!allowEmpty && trimmedLength === 0);
 
   return (
     <Modal
@@ -152,9 +155,9 @@ export default function NoteEditorModal({
                   <Text style={styles.cancelText}>{t('cancel', 'Vazgeç')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.saveBtn, (saving || overLimit) && styles.btnDisabled]}
+                  style={[styles.saveBtn, saveDisabled && styles.btnDisabled]}
                   onPress={() => onSave(note.trim(), spoiler)}
-                  disabled={saving || overLimit}
+                  disabled={saveDisabled}
                 >
                   {saving ? <ActivityIndicator size="small" color="#fff" /> : (
                     <Text style={styles.saveText}>{t('save', 'Kaydet')}</Text>

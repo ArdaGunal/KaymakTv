@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+import { onOturumKusagiDegisti, oturumKusagi } from '../services/auth/sessionEpoch';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
@@ -8,11 +10,12 @@ import { logError } from '../utils/errorLog';
 
 export function useHiddenOutbox() {
   const { accessToken, isGuest } = useAuth();
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   useEffect(() => {
     if (!accessToken || isGuest) { stopHiddenOutbox(); return; }
     let stopped = false;
     const start = () => startHiddenOutbox(accessToken).catch(() => {
-      if (stopped) return;
+      if (stopped || epoch !== oturumKusagi()) return;
       useHiddenOutboxStore.setState({ hasError: true });
       logError('hiddenOutbox.start', new Error('Gizleme günlüğü açılamadı; veri korunuyor.'));
     });
@@ -26,5 +29,5 @@ export function useHiddenOutbox() {
     const net = NetInfo.addEventListener((state) => { if (state.isConnected && state.isInternetReachable !== false) retry(); });
     const timer = setInterval(retry, 30000);
     return () => { stopped = true; app.remove(); net(); clearInterval(timer); stopHiddenOutbox(); };
-  }, [accessToken, isGuest]);
+  }, [accessToken, isGuest, epoch]);
 }

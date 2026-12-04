@@ -35,7 +35,7 @@ import {
   type Saat,
 } from '../utils/supabaseBelgeZamani';
 
-import { oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 
 const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 
@@ -174,3 +174,5 @@ export async function supabaseErisimTokeni(): Promise<string | null> {
   yoldaki = bu;
   return bu;
 }
+
+onOturumKusagiDegisti(supabaseKimliginiTemizle);

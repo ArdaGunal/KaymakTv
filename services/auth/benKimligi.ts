@@ -1,4 +1,4 @@
-import { oturumKusagi } from './sessionEpoch';
+import { oturumKusagi, oturumKusaginiIlerlet } from './sessionEpoch';
 import { getMySupabaseUserId, setMySupabaseUserId } from '../../features/feed/services/userBlocks';
 
 /**
@@ -24,11 +24,15 @@ export async function benKimliginiDogrula(sunucuId: string | null | undefined): 
   const epoch = oturumKusagi();
   const yerel = await getMySupabaseUserId().catch(() => null);
   if (epoch !== oturumKusagi() || yerel === sunucuId) return false;
-  await setMySupabaseUserId(sunucuId);
-  if (epoch !== oturumKusagi() || !yerel) return false; // ilk kez öğrenildi — sıfırlanacak eski kimlik yok
+  if (!yerel) {
+    await setMySupabaseUserId(sunucuId);
+    return false;
+  }
   console.warn('[kimlik] Cihazdaki «ben» sunucudakinden farklıydı — kimlik önbellekleri sıfırlanıyor.');
   dinleyiciler.forEach((d) => {
     try { d(); } catch (e) { console.warn('[kimlik] dinleyici hatası:', e); }
   });
-  return true;
+  const yeniKusak = oturumKusaginiIlerlet();
+  await setMySupabaseUserId(sunucuId);
+  return yeniKusak === oturumKusagi();
 }

@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
 // ==========================================================================
 // SON İZLEMEYİ GERİ AL — 3x → 2x (1.0.1 Dal 4 · ISIM_TEKRAR_ANALIZ_PLANI §3 Dal 4 madde 3)
 // ==========================================================================
@@ -24,8 +25,10 @@ import { filmIzlemeSayisi, ilerlemedenBolumSayisi } from '../../../utils/izlemeS
 import { nesliArtir, mevcutIlerleme, tazelemeyiPlanla, geriAlVeyaTazele } from './progressState';
 
 export const unwatchLastEpisodePlay = async (showId: number, season: number, episode: number) => {
+  const guncel = oturumKorumasiniAl();
   // Bekleyen ekleme önce sunucuya iner: «en son izleme» sunucuda da en son olmalı.
   await flushWatchedOutbox();
+  guncel.dogrula();
   const ilerleme = mevcutIlerleme(showId);
   if (ilerlemedenBolumSayisi(ilerleme, season, episode) <= 1) return unwatchEpisode(showId, season, episode);
 
@@ -36,11 +39,13 @@ export const unwatchLastEpisodePlay = async (showId: number, season: number, epi
   });
   try {
     await libraryApi.unwatchLastEpisodePlay(showId, season, episode);
+    guncel.dogrula();
     recordMutationResult('unwatchLastEpisodePlay', true);
     // Önceki izlemenin damgası ve süreler sunucudan gelir (nesil korumalı, gecikmeli).
     tazelemeyiPlanla(showId);
     return mevcutIlerleme(showId);
   } catch (error) {
+    guncel.dogrula();
     logError('mutations.sonIzleme.unwatchLastEpisodePlay', error);
     recordMutationResult('unwatchLastEpisodePlay', false);
     geriAlVeyaTazele(showId, nesilBaslangic, ilerleme);
@@ -49,7 +54,9 @@ export const unwatchLastEpisodePlay = async (showId: number, season: number, epi
 };
 
 export const unwatchLastMoviePlay = async (movieId: number) => {
+  const guncel = oturumKorumasiniAl();
   await flushWatchedOutbox();
+  guncel.dogrula();
   const onceki = useLibraryStore.getState().watchedMovies;
   if (filmIzlemeSayisi(onceki, movieId) <= 1) return deleteMediaFromHistory(movieId, 'movie');
 
@@ -60,8 +67,10 @@ export const unwatchLastMoviePlay = async (movieId: number) => {
   yaz(filmIzlemesiniGeriAl(onceki, movieId));
   try {
     await libraryApi.unwatchLastMoviePlay(movieId);
+    guncel.dogrula();
     recordMutationResult('unwatchLastMoviePlay', true);
   } catch (error) {
+    guncel.dogrula();
     logError('mutations.sonIzleme.unwatchLastMoviePlay', error);
     recordMutationResult('unwatchLastMoviePlay', false);
     yaz(onceki);

@@ -137,17 +137,17 @@ s = await O.traktOturumunuYenile();
 T.ok('Anahtar reddedildi, oturum sonradan geldi → bekler, kasadan alir', s.erisim === 'e-kardes');
 
 T.H('Denetim B4: yoldayken cikis yapildiysa gec gelen cevap yazilmaz');
-let kusak = 0;
-const OK = tsLoader(root, {
+const kusakYukle = tsLoader(root, {
   '../../utils/secureStorage': SecureStore,
   '../api/traktKasa': kasaMod,
-  './oturumDenetimi': { oturumKusagi: () => kusak },
-})('services/auth/traktOturumu.ts');
+});
+const OK = kusakYukle('services/auth/traktOturumu.ts');
+const { oturumKusaginiIlerlet } = kusakYukle('services/auth/sessionEpoch.ts');
 const yoldaCikis = async (d, yanit, yap) => {
   hazirla(d);
   const eskiPost = axios.post;
   axios.post = async () => {
-    kusak++; // removeKeys
+    oturumKusaginiIlerlet(); // removeKeys
     depo.clear();
     if (yanit instanceof Error) throw yanit;
     return { data: yanit };
@@ -233,11 +233,11 @@ T.ok('🔴 Yenileme anahtarinin Pi yolu istemcide KALMADI', !fs.existsSync(path.
 T.ok('🔴 Cihaza yenileme anahtari YAZILMAZ', !/setItemAsync\('traktRefreshToken'/.test(oku('context/AuthContext.tsx')) && dosyalar.every((f) => !/setItemAsync\('traktRefreshToken'/.test(oku(f))));
 const istemci = oku('services/api/traktClient.ts');
 T.ok('Tek yenileme yolu: traktClient kuyruk tutmaz, tek ucus', !/isRefreshing|failedQueue/.test(istemci) && /yenilemeUcusu/.test(istemci));
-T.ok('Yalniz «bitti» oturumu kapatir', istemci.indexOf("sonuc.tur === 'gecici'") < istemci.indexOf('notifySessionExpired();\n  throw err') && (istemci.match(/^\s*notifySessionExpired\(\);/gm) || []).length === 1);
+T.ok('Yalniz «bitti» oturumu kapatir', istemci.indexOf("sonuc.tur === 'gecici'") < istemci.indexOf('notifySessionExpired();') && (istemci.match(/^\s*notifySessionExpired\(\);/gm) || []).length === 1);
 T.ok('Yeni erisimde eski istemci atilir (bayat baslik kalmaz)', /cachedInstance = null;/.test(istemci.slice(istemci.indexOf('const erisimiUygula'), istemci.indexOf('let yenilemeUcusu'))));
 const auth = oku('context/AuthContext.tsx');
-T.ok('Acilista eski cihaz gecisi (Google-only degilse)', /if \(providerRaw !== 'google'\) void eskiCihazGecisi\(\);/.test(auth));
-T.ok('Cikis ve Google oturumu kasa oturumunu da siler', (auth.match(/deleteItemAsync\('kaymakOturum'\)/g) || []).length === 2);
+T.ok('Acilista eski cihaz gecisi (Google-only degilse)', /if \(provider === 'trakt'\) void eskiCihazGecisi\(\);/.test(auth));
+T.ok('Cikis ve Google oturumu kasa oturumunu da siler', auth.includes('await oturumAnahtarlariniKapat()') && auth.includes('await uyeAnahtarlariniYaz(sessionToken, null)') && (oku('services/auth/oturumAnahtarlari.ts').match(/deleteItemAsync\('kaymakOturum'\)/g) || []).length === 2);
 const koruyucu = tsLoader(root, { axios: { __esModule: true, default: { interceptors: { response: { use() {} } } } }, '../../utils/secureStorage': SecureStore, './traktClient': { isKaymakSessionToken: (t) => String(t).startsWith('kaymak_session_v1.') }, '../auth/oturumDenetimi': { hesapGecersizBildir() {} } })('services/api/workerYanitKoruyucu.ts');
 T.ok('/auth/trakt/* 401\'i «hesap silindi» cikisi tetiklemez', !koruyucu.hesapGecersizYanitiMi(`${W}/auth/trakt/oturum`, 401, 'invalid_token', 'kaymak_session_v1.x'));
 T.ok('Baska Worker ucunda koruma suruyor', koruyucu.hesapGecersizYanitiMi(`${W}/feed/post`, 401, 'invalid_token', 'kaymak_session_v1.x'));

@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { useAuth } from '../../../context/AuthContext';
 import { getMySupabaseUserId } from '../services/userBlocks';
 
@@ -15,10 +15,12 @@ import { getMySupabaseUserId } from '../services/userBlocks';
  * `getMySupabaseUserId` modül seviyesinde + diskte önbellekli — bu hook ek ağ
  * isteği yaratmıyor, yalnızca değeri React state'ine bağlıyor.
  */
-export function useMyUserId(): string | null {
+export function useMyUserIdDurumu() {
   const { accessToken, isGuest } = useAuth();
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const [deneme, setDeneme] = useState(0);
   const [kimlik, setKimlik] = useState<{ id: string | null; epoch: number } | null>(null);
+  const yenidenDene = useCallback(() => { setKimlik(null); setDeneme((n) => n + 1); }, []);
 
   useEffect(() => {
     if (!accessToken || isGuest) {
@@ -32,12 +34,20 @@ export function useMyUserId(): string | null {
       })
       .catch((error) => {
         // Sessiz değil: kimlik çözülemezse her kart "başkasının" sayılır.
-        if (!cancelled) console.warn('[useMyUserId] Kimlik çözülemedi:', error);
+        if (!cancelled && epoch === oturumKusagi()) {
+          console.warn('[useMyUserId] Kimlik çözülemedi:', error);
+          setKimlik({ id: null, epoch });
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isGuest, epoch]);
+  }, [accessToken, isGuest, epoch, deneme]);
 
-  return accessToken && !isGuest && kimlik?.epoch === epoch ? kimlik.id : null;
+  const uye = !!accessToken && !isGuest;
+  return { id: uye && kimlik?.epoch === epoch ? kimlik.id : null, bekliyor: uye && kimlik?.epoch !== epoch, yenidenDene };
+}
+
+export function useMyUserId(): string | null {
+  return useMyUserIdDurumu().id;
 }

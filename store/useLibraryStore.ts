@@ -1,3 +1,4 @@
+import { onOturumKusagiDegisti } from '../services/auth/sessionEpoch';
 import { create } from 'zustand';
 import { createHistorySlice, HistorySlice } from './slices/historySlice';
 import { createWatchlistSlice, WatchlistSlice } from './slices/watchlistSlice';
@@ -78,3 +79,5 @@ export const useLibraryStore = create<LibraryState>((...a) => ({
     ilkTurBitti: false,
   }),
 }));
+
+onOturumKusagiDegisti(() => useLibraryStore.getState().clearAll());

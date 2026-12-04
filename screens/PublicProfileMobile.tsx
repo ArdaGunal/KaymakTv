@@ -19,7 +19,7 @@ import PrivateProfileLock from '../features/publicProfile/components/PrivateProf
 import ReportContentModal from '../features/feed/components/ReportContentModal';
 import { usePublicProfileIdentity } from '../features/publicProfile/hooks/usePublicProfileIdentity';
 import { useAkisSayfasi } from '../features/feed/hooks/useAkisSayfasi';
-import { FeedListFooter } from '../features/feed/components/FeedListStates';
+import { FeedListFooter, FeedRetryBanner } from '../features/feed/components/FeedListStates';
 import { usePublicProfileLibrary } from '../features/publicProfile/hooks/usePublicProfileLibrary';
 import { useFollowState } from '../hooks/useFollowState';
 import { useBlockState } from '../features/feed/hooks/useBlockState';
@@ -205,8 +205,11 @@ export default function PublicProfileMobile() {
           onEndReached={activeTab === 'activity' ? aktiviteler.loadMore : undefined}
           onEndReachedThreshold={0.5}
           ListFooterComponent={activeTab === 'activity' ? (
+            <>
+            {isActivityError && activityData.length > 0 && <FeedRetryBanner profil onRetry={refreshActivity} />}
             <FeedListFooter isLoadingMore={aktiviteler.isLoadingMore} loadMoreFailed={aktiviteler.loadMoreFailed}
               hasMore={aktiviteler.hasMore} hasData={activityData.length > 0} onRetryLoadMore={aktiviteler.retryLoadMore} />
+              </>
           ) : null}
           contentContainerStyle={[
             activeTab === 'activity' ? styles.listContent : styles.gridContent, 
@@ -238,7 +241,6 @@ export default function PublicProfileMobile() {
                 {activeTab === 'activity' ? <FeedSkeleton /> : <ActivityIndicator size="large" color={nativeColor('steel', "#3b82f6")} style={{marginTop: 40}} />}
               </View>
             ) : activeTab === 'activity' && isActivityError ? (
-              // "Veri yok" ile "yüklenemedi" AYRI durumlar (bkz. ProfileActivityTab.tsx'teki
               // AYNI ayrım, docs/AI_RULES.md § Sessiz başarısızlık YASAKTIR) — eskiden
               // gerçek bir ağ/veritabanı hatasında da bu kullanıcı hiçbir şey izlememiş
               // gibi "Henüz aktivite yok" gösteriliyordu.

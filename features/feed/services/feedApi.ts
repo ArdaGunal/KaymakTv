@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { recordApiLatency, recordMutationResult } from '../../../utils/metrics';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { akisDiskiniTemizle } from '../store/feedDiskCache';
 import { useFeedStore } from '../store/feedStore';
 
@@ -14,8 +14,7 @@ export function invalidateFeedCache(): void {
 }
 
 export function akisGorunurlugunuYenile(): void {
-  void akisDiskiniTemizle();
-  useFeedStore.getState().gorunurlukDegisti();
+  invalidateFeedCache();
 }
 
 export async function deleteActivitiesBulk(token: string, activityIds: string[]): Promise<void> {
@@ -47,8 +46,4 @@ export async function deleteActivitiesBulk(token: string, activityIds: string[])
     if (degisti && epoch === oturumKusagi()) invalidateFeedCache();
     recordApiLatency('worker.feed.delete', Date.now() - start);
   }
-}
-
-export async function deleteActivity(token: string, activityId: string): Promise<void> {
-  return deleteActivitiesBulk(token, [activityId]);
 }

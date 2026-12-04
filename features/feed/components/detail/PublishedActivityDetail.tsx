@@ -24,6 +24,7 @@ interface Props {
   /** Yorum ikonundan gelindiyse (`?yorum=1`) klavye yorum kutusunda açılır. */
   focusComposer: boolean;
   targetCommentId: string | null;
+  onCardIdChanged: (id: string) => void;
 }
 
 /**
@@ -31,12 +32,12 @@ interface Props {
  * altında beğeni/yorum sayaçları ve eylem satırı, yorum listesi, en altta
  * sabit yorum kutusu. Eski alttan açılan yorum penceresinin yerini aldı.
  */
-export default function PublishedActivityDetail({ activity, patchLocal, focusComposer, targetCommentId }: Props) {
+export default function PublishedActivityDetail({ activity, patchLocal, focusComposer, targetCommentId, onCardIdChanged }: Props) {
   const { t } = useTranslation('feed');
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const inputRef = useRef<TextInput>(null);
-  const actions = useActivityActions(activity, { onLocalPatch: patchLocal });
+  const actions = useActivityActions(activity, { onLocalPatch: patchLocal, onCardIdChanged });
   const yorumlar = useFeedComments(activity.id, true);
   const commentTarget = useActivityCommentTarget(yorumlar.comments, targetCommentId, !yorumlar.isLoading && !yorumlar.hasError);
   const geri = useAppBack();
@@ -120,7 +121,7 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
         onToggleLike={actions.toggleLike}
         likeDisabled={!actions.canLike}
         onShare={actions.share}
-        onPressComment={() => inputRef.current?.focus()}
+        onPressComment={actions.canComment ? () => inputRef.current?.focus() : undefined}
       />
     </View>
   );

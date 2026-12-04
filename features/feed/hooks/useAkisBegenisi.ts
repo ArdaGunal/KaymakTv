@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
-import { oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { notify } from '../../../utils/confirmDialog';
 import { akisDiskiniTemizle } from '../store/feedDiskCache';
 import { invalidateFeedCache } from '../services/feedApi';
@@ -13,13 +13,13 @@ export function useAkisBegenisi() {
   const { accessToken, isGuest } = useAuth();
   const { t } = useTranslation(['feed', 'common']);
   const begeniler = useSyncExternalStore(begenilereAboneOl, begenileriOku);
-  const epoch = oturumKusagi();
-  const degistir = useCallback(async (tip: LikeTargetType, id: string, begendim: boolean, sayac: number) => {
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const degistir = useCallback(async (tip: LikeTargetType, id: string, begendim: boolean, sayac: number | null) => {
     if (!accessToken || isGuest || epoch !== oturumKusagi()) return;
     try {
       const sonuc = await begeniyiDegistir(`${tip}:${id}`, { begendim, sayac }, (niyet) => setLike(accessToken, tip, id, niyet));
       if (sonuc && epoch === oturumKusagi()) {
-        if (sonuc.sayac === null) invalidateFeedCache();
+        if (tip === "activity" && sonuc.sayac === null) invalidateFeedCache();
         else if (tip === 'activity') void akisDiskiniTemizle();
       }
     } catch (hata) {

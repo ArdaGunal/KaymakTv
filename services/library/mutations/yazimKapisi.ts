@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
 import * as libraryApi from '../../api/library';
 import { ciftYaz } from '../ciftYaz';
 
@@ -12,4 +13,9 @@ export const kaymakYoluMu = () => libraryApi.kaymakKullanicisiMi();
 export const heryereYaz = async (
   bize: () => Promise<unknown>,
   trakte: () => Promise<unknown>,
-): Promise<void> => ciftYaz(bize, (await kaymakYoluMu()) ? null : trakte);
+): Promise<void> => {
+  const guncel = oturumKorumasiniAl();
+  const kaymak = await kaymakYoluMu();
+  guncel.dogrula();
+  return ciftYaz(bize, kaymak ? null : trakte);
+};

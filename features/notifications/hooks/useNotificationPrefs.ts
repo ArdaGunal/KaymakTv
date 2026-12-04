@@ -3,7 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
 import { onKimlikDegisti } from '../../../services/auth/benKimligi';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { getPermissionStatus, onNotificationPermissionGranted, openSystemNotificationSettings } from '../permissions';
 import { ensureNotificationMigration } from '../services/notificationMigration';
 import { requestNotificationPermission } from '../services/requestNotificationPermission';

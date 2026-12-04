@@ -1,3 +1,4 @@
+import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { useCallback, useState } from 'react';
 import { tumunuKaldirOnayi } from '../utils/izlemeGeriAlma';
 import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
@@ -16,6 +17,7 @@ export function useShowDetailHandlers({
 }: UseShowDetailHandlersProps) {
   // Granüler: yalnızca kullanıcının dizi puanları izlenir — kütüphanedeki
   // ilerleme/watchlist/yorum gibi ilgisiz dilimler artık bu hook'u tetiklemez.
+  const userRatingsEpisodes = useLibrarySelector((s) => s.userRatingsEpisodes);
   const userRatingsShows = useLibrarySelector((s) => s.userRatingsShows);
   // Aksiyon fonksiyonları store'a abone olmaz (bkz. useLibraryActions).
   const {
@@ -46,6 +48,7 @@ export function useShowDetailHandlers({
   // tetikleyici korumayı unutursa) Trakt'a token'sız istek gidip genel bir
   // hata mesajı göstermek yerine, burada da net bir uyarı verilir.
   const handleRate = useCallback(async (rating: number) => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
@@ -55,46 +58,57 @@ export function useShowDetailHandlers({
       setLocalRating(traktIdNum, 'show', rating);
       await rateMedia(traktIdNum, 'show', rating);
     } catch (e) {
-      removeLocalRating(traktIdNum, 'show');
+      if (!guncel()) return false;
+      if (userRating != null) setLocalRating(traktIdNum, 'show', userRating);
+      else removeLocalRating(traktIdNum, 'show');
       notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingSaveError'));
       console.error(e);
     }
-  }, [isGuest, traktIdNum, setLocalRating, removeLocalRating, rateMedia, t]);
+  }, [isGuest, traktIdNum, setLocalRating, removeLocalRating, rateMedia, userRating, t]);
 
   const handleRateEpisode = useCallback(async (episodeTraktId: number, rating: number) => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return false;
     }
+    const onceki = userRatingsEpisodes?.find((r: any) => r.episode?.ids?.trakt === episodeTraktId)?.rating;
     try {
       setLocalRating(episodeTraktId, 'episode', rating);
       await rateEpisodeMedia(episodeTraktId, rating);
-      return true;
+      return guncel();
     } catch (e) {
-      removeLocalRating(episodeTraktId, 'episode');
-      notify(t('common:error'), t('common:episodeRatingSaveError', 'Bölüm puanı kaydedilirken hata oluştu.'));
+      if (!guncel()) return false;
+      if (onceki != null) setLocalRating(episodeTraktId, 'episode', onceki);
+      else removeLocalRating(episodeTraktId, 'episode');
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingSaveError'));
       console.error(e);
       return false;
     }
-  }, [isGuest, setLocalRating, removeLocalRating, rateEpisodeMedia, t]);
+  }, [isGuest, setLocalRating, removeLocalRating, rateEpisodeMedia, userRatingsEpisodes, t]);
 
   const handleRemoveEpisodeRating = useCallback(async (episodeTraktId: number) => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return false;
     }
+    const onceki = userRatingsEpisodes?.find((r: any) => r.episode?.ids?.trakt === episodeTraktId)?.rating;
     try {
       removeLocalRating(episodeTraktId, 'episode');
       await unrateEpisodeMedia(episodeTraktId);
-      return true;
+      return guncel();
     } catch (e) {
-      notify(t('common:error'), t('common:episodeRatingRemoveError', 'Bölüm puanı silinirken hata oluştu.'));
+      if (!guncel()) return false;
+      if (onceki != null) setLocalRating(episodeTraktId, 'episode', onceki);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingRemoveError'));
       console.error(e);
       return false;
     }
   }, [isGuest, removeLocalRating, unrateEpisodeMedia, t]);
 
   const handleRemoveRating = useCallback(async () => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
@@ -103,34 +117,41 @@ export function useShowDetailHandlers({
       removeLocalRating(traktIdNum, 'show');
       await unrateMedia(traktIdNum, 'show');
     } catch (e) {
+      if (!guncel()) return false;
+      if (userRating != null) setLocalRating(traktIdNum, 'show', userRating);
       notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingRemoveError'));
       console.error(e);
     }
   }, [isGuest, traktIdNum, removeLocalRating, unrateMedia, t]);
 
   const handleUnwatchEpisode = useCallback(async (selectedEpisode: {season: number, episode: number, playCount?: number} | null) => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
     }
     if (!selectedEpisode) return;
     // 1.0.1 Dal 4 · 2+ izlemede «hepsini kaldır» ayrıca onaylanır (1x'te soru yok).
-    if (!(await tumunuKaldirOnayi(t, selectedEpisode.playCount ?? 1))) return false;
+    if (!(await tumunuKaldirOnayi(t, selectedEpisode.playCount ?? 1)) || !guncel()) return false;
     setLocalLoadingOption('remove');
     try {
       await unwatchEpisode(traktIdNum, selectedEpisode.season, selectedEpisode.episode);
+      if (!guncel()) return false;
       setSnackbarData({ showId: traktIdNum, season: selectedEpisode.season, episode: selectedEpisode.episode });
-      return true;
+      return guncel();
     } catch (e) {
+      if (!guncel()) return false;
       console.error(e);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:actionFailedMessage'));
       return false;
     } finally {
-      setLocalLoadingOption(null);
+      if (guncel()) setLocalLoadingOption(null);
     }
   }, [isGuest, traktIdNum, unwatchEpisode, t]);
 
   /** 1.0.1 Dal 4 · yalnız son izlemeyi geri al (3x → 2x). */
   const handleUnwatchLastPlay = useCallback(async (selectedEpisode: {season: number, episode: number} | null) => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return false;
@@ -139,17 +160,19 @@ export function useShowDetailHandlers({
     setLocalLoadingOption('last');
     try {
       await unwatchLastEpisodePlay(traktIdNum, selectedEpisode.season, selectedEpisode.episode);
-      return true;
+      return guncel();
     } catch (e) {
+      if (!guncel()) return false;
       console.error(e);
-      notify(t('common:error'), t('media:unwatchLastPlayError', 'Son izleme geri alınamadı.'));
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'media:unwatchLastPlayError'));
       return false;
     } finally {
-      setLocalLoadingOption(null);
+      if (guncel()) setLocalLoadingOption(null);
     }
   }, [isGuest, traktIdNum, unwatchLastEpisodePlay, t]);
 
   const handleRewatchEpisode = useCallback(async (selectedEpisode: {season: number, episode: number} | null) => {
+    const guncel = oturumKorumasiniAl();
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
@@ -158,26 +181,31 @@ export function useShowDetailHandlers({
     setLocalLoadingOption('rewatch');
     try {
       await rewatchEpisode(traktIdNum, selectedEpisode.season, selectedEpisode.episode);
-      return true;
+      return guncel();
     } catch (e) {
+      if (!guncel()) return false;
       console.error(e);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:actionFailedMessage'));
       return false;
     } finally {
-      setLocalLoadingOption(null);
+      if (guncel()) setLocalLoadingOption(null);
     }
   }, [isGuest, traktIdNum, rewatchEpisode, t]);
 
   const handleUndoUnwatch = useCallback(async () => {
+    const guncel = oturumKorumasiniAl();
     if (!snackbarData) return;
     try {
       await rewatchEpisode(snackbarData.showId, snackbarData.season, snackbarData.episode);
       setSnackbarData(null);
-      return true;
+      return guncel();
     } catch (e) {
+      if (!guncel()) return false;
       console.error(e);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:actionFailedMessage'));
       return false;
     }
-  }, [snackbarData, rewatchEpisode]);
+  }, [snackbarData, rewatchEpisode, t]);
 
   return {
     userRating,

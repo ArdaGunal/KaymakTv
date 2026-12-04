@@ -1,10 +1,13 @@
 import { nativeColor } from '../../constants/mobilePalette';
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, SearchX } from '../../components/icons';
 import { useTranslation } from 'react-i18next';
+import RatingModal from '../../components/modals/RatingModal';
+import { FeedRetryBanner } from '../../features/feed/components/FeedListStates';
+import { useFeedDelete } from '../../features/feed/hooks/useFeedDelete';
 import { useActivityDetail } from '../../features/feed/hooks/useActivityDetail';
 import { useActivityActions } from '../../features/feed/hooks/useActivityActions';
 import ActivityActionModals from '../../features/feed/components/ActivityActionModals';
@@ -24,20 +27,19 @@ import { normalizeNotificationId } from '../../features/notifications/services/n
 // DIŞINDA, tek dosya (Akış zaten "tek dosya hem mobil hem web'i besliyor"
 // konvansiyonunda — bkz. docs/HISTORY.md Madde 148), herkese açık.
 //
-// Bulunamadı/silinmiş durumu BİLİNÇLİ OLARAK "hata" gibi değil, sıradan bir
-// boş durum gibi gösteriliyor — eski/geçersiz bir paylaşım linkine tıklamak
-// NORMAL bir senaryo (aktivite sahibi silmiş olabilir), WifiOff+"Tekrar Dene"
-// deseni burada yanıltıcı olurdu.
 export default function ActivityDetailScreen() {
   const { id: rawId, yorum } = useLocalSearchParams();
   const id = (Array.isArray(rawId) ? rawId[0] : rawId) ?? null;
   const commentId = normalizeNotificationId(yorum);
   const insets = useSafeAreaInsets();
   const { t } = useTranslation('feed');
-  const { activity, isLoading, patchLocal } = useActivityDetail(id);
+  const { activity, isLoading, patchLocal, hasError, retry } = useActivityDetail(id);
   // Bu ekran TANIM GEREĞİ paylaşım linkiyle (yani yığının ilk ekranı olarak)
   // açılıyor — çıplak `router.back()` orada hiçbir şey yapmıyordu.
   const handleBack = useAppBack();
+  const deleteActivity = useFeedDelete();
+  const router = useRouter();
+  const onCardIdChanged = (yeniId: string) => router.replace({ pathname: "/activity/[id]", params: { id: yeniId } });
 
   return (
     <View style={styles.container}>
@@ -56,18 +58,21 @@ export default function ActivityDetailScreen() {
       {/* C2 · Kullanıcı yayını → tam ekran detay + yorumlar (taslak A).
           Sistem kaydı paylaşım linkiyle açıldıysa arkasında akış yok → yarım
           pencerenin içeriği tam sayfa (taslak B). */}
+      {hasError && <FeedRetryBanner onRetry={retry} mesaj={t("detailReadError")} />}
       {!isLoading && activity && isMarathonActivity(activity) ? (
-        <ScrollView contentContainerStyle={styles.content}><MarathonFeedCard activity={activity} detayda /></ScrollView>
+        <ScrollView contentContainerStyle={styles.content}><MarathonFeedCard activity={activity} detayda onDeleteActivity={async () => {
+          if (await deleteActivity(activity)) handleBack();
+        }} /></ScrollView>
       ) : !isLoading && activity && !isMarathonActivity(activity) && isUserPublished(activity) ? (
         <PublishedActivityDetail key={activity.id} activity={activity} patchLocal={patchLocal}
-          focusComposer={yorum === '1'} targetCommentId={commentId} />
+          onCardIdChanged={onCardIdChanged} focusComposer={yorum === '1'} targetCommentId={commentId} />
       ) : !isLoading && activity && !isMarathonActivity(activity) ? (
-        <SystemActivityPage activity={activity} patchLocal={patchLocal} />
+        <SystemActivityPage activity={activity} patchLocal={patchLocal} onCardIdChanged={onCardIdChanged} />
       ) : (
       <View style={styles.content}>
         {isLoading ? (
           <ActivityIndicator size="large" color={nativeColor('steel', "#3b82f6")} style={styles.loader} />
-        ) : (
+        ) : !hasError && (
           <View style={styles.emptyState}>
             <SearchX size={40} color={nativeColor('border', "#334155")} />
             <Text style={styles.emptyTitle}>{t('activityNotFoundTitle', 'Bu Gönderi Artık Yok')}</Text>
@@ -81,8 +86,10 @@ export default function ActivityDetailScreen() {
 }
 
 /** Paylaşım linkiyle açılan sistem kaydı: yarım pencerenin içeriği, tam sayfada. */
-function SystemActivityPage({ activity, patchLocal }: { activity: FeedActivity; patchLocal: (p: Partial<FeedActivity>) => void }) {
-  const actions = useActivityActions(activity, { onLocalPatch: patchLocal });
+function SystemActivityPage({ activity, patchLocal, onCardIdChanged }: {
+  activity: FeedActivity; patchLocal: (p: Partial<FeedActivity>) => void; onCardIdChanged: (id: string) => void;
+}) {
+  const actions = useActivityActions(activity, { onLocalPatch: patchLocal, onCardIdChanged });
   const geri = useAppBack();
   const puan = useOwnRatingEdit(activity, actions, geri);
   return (
@@ -93,8 +100,8 @@ function SystemActivityPage({ activity, patchLocal }: { activity: FeedActivity; 
             if (await actions.deleteOwn()) geri();
           } : undefined }}
           onPressRating={puan.canEditRating ? puan.openRatingEditor : undefined} />
-      ) : <SystemActivityBody activity={activity} actions={actions} />}
-      {puan.ratingModal}
+      ) : <SystemActivityBody activity={activity} actions={actions} onRemoved={geri} />}
+      {puan.ratingEditor && <RatingModal {...puan.ratingEditor} />}
       <ActivityActionModals noteEditor={actions.noteEditor} reportEditor={actions.reportEditor} />
     </ScrollView>
   );

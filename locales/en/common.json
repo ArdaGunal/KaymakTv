@@ -119,6 +119,7 @@
   "unfollowMessage": "Are you sure you want to unfollow?",
   "unfollowTitle": "Unfollow",
   "withdrawRequestTitle": "Withdraw Request",
+  "watchedFailed": "{{count}} watch entries could not be sent.",
   "watchedQueued": "Watches saved on this device — sending to server ({{count}})",
   "hiddenQueued": "Stop/Resume Watching saved on this device — sending to server ({{count}})",
   "hiddenSaveError": "Stop/Resume Watching could not be saved on this device. Please try again.",

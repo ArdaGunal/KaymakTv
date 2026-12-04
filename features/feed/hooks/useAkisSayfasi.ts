@@ -51,7 +51,7 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
     if (!etkin || !anahtar) return;
     etkinListe.current = anahtar;
     const liste = akisListesiniOku(anahtar);
-    if (!sekme || liste.kaynak !== 'ag' || liste.yenilemeGerekli) void yenile();
+    if (liste.kaynak !== 'ag' || liste.yenilemeGerekli) void yenile();
     return () => {
       etkinListe.current = null;
       akisIsteginiBirak(anahtar, istekSahibi);
@@ -71,15 +71,15 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
   const onScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!anahtar || akisListesiniOku(anahtar).hata) return;
     const { contentSize, contentOffset, layoutMeasurement } = nativeEvent;
-    if (contentSize.height - contentOffset.y - layoutMeasurement.height <= layoutMeasurement.height / 2) {
+    if (layoutMeasurement.height > 0 && contentSize.height > 0 &&
+      contentSize.height - contentOffset.y - layoutMeasurement.height <= layoutMeasurement.height / 2) {
       void loadMore();
     }
   }, [anahtar, loadMore]);
 
-  useFeedRealtime(!!sekme && !isLoading && (!!accessToken || isGuest), isGuest, epoch);
+  useFeedRealtime(!!sekme && !isLoading && (isGuest || !!accessToken && !!sahip), isGuest, epoch, accessToken, sahip);
   useOneGelince(() => {
-    if (sekme && akisListesiniOku(sekme).kaynak === 'ag') useFeedStore.getState().guncellemeBildir();
-    else void yenile();
+    void yenile();
   }, etkin);
 
   return {
@@ -94,7 +94,7 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
     hasMore: durum.devam !== null || durum.kaynak === 'disk' || !!durum.yenilemeGerekli,
     hasError: durum.hata === 'ilk',
     loadMoreFailed: durum.hata === 'devam',
-    guncellemeVar: etkin && !!sekme && durum.kaynak === 'ag' && bildirim > durum.gorulenBildirim,
+    guncellemeVar: etkin && !!sekme && durum.kaynak === 'ag' && bildirim[sekme] > durum.gorulenBildirim,
     refresh: yenile,
     loadMore: durum.hata ? undefined : loadMore,
     retryLoadMore: loadMore,

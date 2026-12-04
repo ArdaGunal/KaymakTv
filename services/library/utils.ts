@@ -2,11 +2,12 @@ import { notify } from '../../utils/confirmDialog';
 import i18n from '../../locales';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { kutuphaneDiskiniOku, kutuphaneDiskineYaz } from './kutuphaneDiski';
 import { filterUserLists } from '../../utils/listHelpers';
 
 export const safeStorageSet = async (key: string, value: string) => {
   try {
-    await AsyncStorage.setItem(key, value);
+    await kutuphaneDiskineYaz(() => AsyncStorage.setItem(key, value));
   } catch (error) {
     console.error(`AsyncStorage Kayıt Hatası (${key}):`, error);
     notify(i18n.t('common:storageFullTitle'), i18n.t('common:storageFullText'));
@@ -15,7 +16,7 @@ export const safeStorageSet = async (key: string, value: string) => {
 
 export const safeStorageMultiSet = async (keyValuePairs: [string, string][]) => {
   try {
-    await AsyncStorage.multiSet(keyValuePairs);
+    await kutuphaneDiskineYaz(() => AsyncStorage.multiSet(keyValuePairs));
   } catch (error) {
     console.error('AsyncStorage Toplu Kayıt Hatası:', error);
     notify(i18n.t('common:storageFullTitle'), i18n.t('common:storageFullText'));
@@ -49,35 +50,42 @@ export const writeChunkedRecord = async (
   }
   pairs.push([`${baseKey}__meta`, JSON.stringify({ chunkKeys })]);
 
-  // Parça sayısı önceki yazımdan azaldıysa (örn. onlarca dizi silindi) artık
-  // kullanılmayan eski parçalar diskte öksüz kalmasın diye temizlenir.
-  try {
-    const prevMetaRaw = await AsyncStorage.getItem(`${baseKey}__meta`);
-    if (prevMetaRaw) {
-      const prevMeta = JSON.parse(prevMetaRaw);
-      const orphanKeys = (prevMeta.chunkKeys || []).filter((k: string) => !chunkKeys.includes(k));
-      if (orphanKeys.length > 0) await AsyncStorage.multiRemove(orphanKeys).catch(() => {});
-    }
-  } catch {
-    // Eski meta okunamadıysa öksüz temizliği atlanır — bir sonraki başarılı
-    // yazımda tekrar denenir, veri kaybı yok.
-  }
-
-  if (options?.silent) {
-    // Arka planda sık sık tetiklenen ara (checkpoint) yazımlar için: hata
-    // olursa sessizce loglanır, kullanıcıya art arda "Depolama Dolu" uyarısı
-    // spam'lenmez (aşağıdaki final/mutation yazımları zaten uyarıyor).
+  return kutuphaneDiskineYaz(async () => {
+    // Parça sayısı önceki yazımdan azaldıysa (örn. onlarca dizi silindi) artık
+    // kullanılmayan eski parçalar diskte öksüz kalmasın diye temizlenir.
     try {
-      await AsyncStorage.multiSet(pairs);
-    } catch (error) {
-      console.error(`[Chunked Storage] Sessiz kayıt hatası (${baseKey}):`, error);
+      const prevMetaRaw = await AsyncStorage.getItem(`${baseKey}__meta`);
+      if (prevMetaRaw) {
+        const prevMeta = JSON.parse(prevMetaRaw);
+        const orphanKeys = (prevMeta.chunkKeys || []).filter((k: string) => !chunkKeys.includes(k));
+        if (orphanKeys.length > 0) await AsyncStorage.multiRemove(orphanKeys).catch(() => {});
+      }
+    } catch {
+      // Eski meta okunamadıysa öksüz temizliği atlanır — bir sonraki başarılı
+      // yazımda tekrar denenir, veri kaybı yok.
     }
-  } else {
-    await safeStorageMultiSet(pairs);
-  }
+
+    if (options?.silent) {
+      // Arka planda sık sık tetiklenen ara (checkpoint) yazımlar için: hata
+      // olursa sessizce loglanır, kullanıcıya art arda "Depolama Dolu" uyarısı
+      // spam'lenmez (aşağıdaki final/mutation yazımları zaten uyarıyor).
+      try {
+        await AsyncStorage.multiSet(pairs);
+      } catch (error) {
+        console.error(`[Chunked Storage] Sessiz kayıt hatası (${baseKey}):`, error);
+      }
+    } else {
+      try {
+        await AsyncStorage.multiSet(pairs);
+      } catch (error) {
+        console.error("[Chunked Storage] Kayıt hatası:", baseKey, error);
+        notify(i18n.t("common:storageFullTitle"), i18n.t("common:storageFullText"));
+      }
+    }
+  });
 };
 
-export const readChunkedRecord = async (baseKey: string): Promise<Record<string, any>> => {
+export const readChunkedRecord = (baseKey: string): Promise<Record<string, any>> => kutuphaneDiskiniOku(async () => {
   try {
     const metaRaw = await AsyncStorage.getItem(`${baseKey}__meta`);
     if (!metaRaw) {
@@ -105,7 +113,7 @@ export const readChunkedRecord = async (baseKey: string): Promise<Record<string,
   } catch {
     return {};
   }
-};
+}, {});
 
 export const persistShowProgressMap = (map: Record<string, any>) => {
   writeChunkedRecord(CACHE_KEYS.showProgressMap, map).catch(() => {});
@@ -239,3 +247,25 @@ export const setHasSyncError = (val: any) => {
   const nextVal = typeof val === 'function' ? val(state.hasSyncError) : val;
   state.setHasSyncError(nextVal);
 };
+
+// Android'de tek bir aşırı büyük satır (SQLite CursorWindow limiti) TÜM multiGet
+// batch'ini patlatabilir. Bu durumda anahtarları tek tek okuyarak yalnızca bozuk
+// dilimin kaybolmasını sağlarız — cihazlar arası "bende çalışıyor, onda çalışmıyor"
+// farklarının tipik bir kaynağı budur.
+export const safeMultiGet = (keys: string[]): Promise<Record<string, string | null>> => kutuphaneDiskiniOku(async () => {
+  try {
+    const results = await AsyncStorage.multiGet(keys);
+    return Object.fromEntries(results);
+  } catch (batchErr) {
+    console.log('multiGet başarısız, anahtarlar tek tek okunuyor:', batchErr);
+    const map: Record<string, string | null> = {};
+    for (const key of keys) {
+      try {
+        map[key] = await AsyncStorage.getItem(key);
+      } catch {
+        map[key] = null;
+      }
+    }
+    return map;
+  }
+}, {});

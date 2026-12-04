@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Rss, WifiOff } from '../icons';
 import AkisKartSatiri from '../../features/feed/components/AkisKartSatiri';
 import FeedSkeleton from '../../features/feed/components/FeedSkeleton';
-import { FeedListFooter } from '../../features/feed/components/FeedListStates';
+import { FeedListFooter, FeedRetryBanner } from '../../features/feed/components/FeedListStates';
 import type { useUserActivity } from '../../features/feed/hooks/useUserActivity';
 import { SECTION_PADDING_H } from './profileMetrics';
 
@@ -54,6 +54,7 @@ export default function ProfileActivityTab({ liste }: { liste: ReturnType<typeof
         <Text style={styles.headerTitle}>{t('profileActivityTab')}</Text>
       </View>
 
+      {hasError && <FeedRetryBanner profil onRetry={refresh} />}
       {data.map((item) => <AkisKartSatiri key={item.id} kart={item} onDelete={deleteActivity} />)}
       <FeedListFooter isLoadingMore={isLoadingMore} loadMoreFailed={loadMoreFailed}
         hasMore={hasMore} hasData={data.length > 0} onRetryLoadMore={retryLoadMore} />

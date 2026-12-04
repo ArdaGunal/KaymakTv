@@ -1,12 +1,20 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { akisCanliliginaAboneOl } from '../services/akisCanlilik';
+import { akisCanliliginaAboneOl, akisCanlilikSekmeleri } from '../services/akisCanlilik';
+import { useFollowStore } from '../../../store/followStore';
 import { useFeedStore } from '../store/feedStore';
 
-export function useFeedRealtime(etkin: boolean, misafir: boolean, epoch: number): void {
+export function useFeedRealtime(etkin: boolean, misafir: boolean, epoch: number, token: string | null, sahip: string | null): void {
+  const sahipRef = useRef(sahip);
+  sahipRef.current = sahip;
   useEffect(() => {
     if (!etkin) return;
-    const canlilik = akisCanliliginaAboneOl(misafir, epoch, useFeedStore.getState().guncellemeBildir);
+    if (!misafir) void useFollowStore.getState().fetchFollowGraph();
+    const canlilik = akisCanliliginaAboneOl(misafir, epoch, (yazar, tablo) => {
+      const takipte = !!yazar && useFollowStore.getState().connectionStates[yazar] === 'following';
+      const { guncellemeBildir } = useFeedStore.getState();
+      akisCanlilikSekmeleri(tablo, yazar, sahipRef.current, takipte).forEach(guncellemeBildir);
+    });
     const app = AppState.addEventListener('change', (durum) => {
       if (durum === 'active') canlilik.oneGeldi();
     });
@@ -14,5 +22,5 @@ export function useFeedRealtime(etkin: boolean, misafir: boolean, epoch: number)
       canlilik.birak();
       app.remove();
     };
-  }, [etkin, misafir, epoch]);
+  }, [etkin, misafir, epoch, token]);
 }

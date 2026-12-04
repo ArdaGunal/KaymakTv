@@ -1,6 +1,6 @@
+import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
 // M439: kalıcı işaretleme sınırı. YEŞİL TİK ancak günlük diske yazıldıktan sonra.
 // Kuyruk/taşıma outbox/ içinde; eski yarış ve geri alma ayrı modüllerde.
-// İzin yalnız kapanışta veri kaybı içindir; fetchers.ts/feedApi.ts değiştirilmedi.
 import { bolumleriIsaretle, sezonuIsaretle, sezonunIsaretlenecekleri, iskeletKur } from './optimistikIlerleme';
 import { izlenenFilmeEkle } from './optimistikFilm';
 import { useLibraryStore } from '../../../store/useLibraryStore';
@@ -37,9 +37,11 @@ function compactSkeleton(seasons?: any[] | null) {
   }));
 }
 const saveIntent = async (draft: WatchedDraft, metric: string) => {
+  const guncel = oturumKorumasiniAl();
   try { return await queueWatched(draft); }
   catch (error) {
     // Disk hatası: store/yeşil tik değişmeden çağıran görünür hata verir.
+    guncel.dogrula();
     recordMutationResult(metric, false);
     throw error;
   }
@@ -54,11 +56,13 @@ const finishShow = (showId: number, metric: string) => {
 };
 
 export const markEpisodeAsWatched = async (showId: number, season: number, episode: number, mediaData?: any, iskeletSezonlar?: any[] | null) => {
+  const guncel = oturumKorumasiniAl();
   const watchedAt = new Date().toISOString();
   await saveIntent({
     mediaType: 'show', mediaId: showId, watchedAt, parts: [{ season, episodes: [episode], niyet: 'tekil' }],
     media: mediaFor(showId, 'show', mediaData), skeleton: compactSkeleton(iskeletSezonlar),
   }, 'markEpisodeAsWatched');
+  guncel.dogrula();
   nesliArtir(showId);
   reactivateShowTracking(showId, mediaData);
   setShowProgressMap((prev: any) => {
@@ -74,6 +78,7 @@ export const rewatchEpisode = async (showId: number, season: number, episode: nu
 // `tekrar`: «Tekrar İzle» bütün yayınlanmış bölümlere yeni izleme yazar; düz işaretleme yalnız
 // izlenmemişlere (izlenmiş bölüm sahte `2x` almasın — `sezonunIsaretlenecekleri`).
 const sezonuYaz = async (showId: number, season: number, tekrar: boolean, mediaData?: any, iskeletSezonlar?: any[] | null) => {
+  const guncel = oturumKorumasiniAl();
   const watchedAt = new Date().toISOString();
   const base = useLibraryStore.getState().showProgressMap[showId] || iskeletKur(iskeletSezonlar);
   const episodes = sezonunIsaretlenecekleri(base, season, watchedAt, tekrar);
@@ -85,6 +90,7 @@ const sezonuYaz = async (showId: number, season: number, tekrar: boolean, mediaD
     parts: [{ season, episodes: episodes?.length ? episodes : '*', niyet: 'toplu_temsilci' }],
     media: mediaFor(showId, 'show', mediaData), skeleton: compactSkeleton(iskeletSezonlar),
   }, 'markSeasonAsWatched');
+  guncel.dogrula();
   nesliArtir(showId);
   reactivateShowTracking(showId, mediaData);
   setShowProgressMap((prev: any) => {
@@ -112,6 +118,7 @@ export const planiIsaretle = async (
     .map((p) => ({ sezon: p.sezon, bolumler: [...new Set(p.bolumler)].sort((a, b) => a - b) }))
     .sort((a, b) => a.sezon - b.sezon);
   if (temiz.length === 0) return mevcutIlerleme(showId);
+  const guncel = oturumKorumasiniAl();
   const watchedAt = new Date().toISOString();
   await saveIntent({
     mediaType: 'show', mediaId: showId, watchedAt,
@@ -119,6 +126,7 @@ export const planiIsaretle = async (
       niyet: i === temiz.length - 1 ? 'toplu_temsilci' : 'yok' })),
     media: mediaFor(showId, 'show', mediaData), skeleton: compactSkeleton(iskeletSezonlar),
   }, 'markEpisodesUpToAsWatched');
+  guncel.dogrula();
   nesliArtir(showId);
   reactivateShowTracking(showId, mediaData);
   setShowProgressMap((prev: any) => {
@@ -137,11 +145,13 @@ export const markEpisodesUpToAsWatched = async (
 ) => planiIsaretle(showId, [{ sezon: season, bolumler: episodes }], mediaData, iskeletSezonlar);
 
 export const markMovieAsWatched = async (movieId: number, mediaData?: any) => {
+  const guncel = oturumKorumasiniAl();
   const watchedAt = new Date().toISOString();
   await saveIntent({
     mediaType: 'movie', mediaId: movieId, watchedAt, parts: [{ niyet: 'tekil' }],
     media: mediaFor(movieId, 'movie', mediaData),
   }, 'markMovieAsWatched');
+  guncel.dogrula();
   unhideMovieIfNeeded(movieId);
   let movieItemToMove: any = null;
   setWatchlistMovies((prev: any[]) => {
