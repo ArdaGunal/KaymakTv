@@ -4,14 +4,14 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 // Gerçek TS gövdeleri, tek izole modül önbelleği; ağ/native bağımlılıkları açık mock.
-export function tsLoader(root, mocks = {}, globals = {}) {
+export function tsLoader(root, mocks = {}, globals = {}, kaynaklar = {}) {
   const cache = new Map();
   const load = (file) => {
     const full = path.resolve(root, file);
     if (cache.has(full)) return cache.get(full).exports;
     const module = { exports: {} };
     cache.set(full, module);
-    const code = ts.transpileModule(fs.readFileSync(full, 'utf8'), {
+    const code = ts.transpileModule(kaynaklar[full] ?? fs.readFileSync(full, 'utf8'), {
       fileName: full,
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React },
     }).outputText;

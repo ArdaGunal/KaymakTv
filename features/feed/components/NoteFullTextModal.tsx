@@ -11,11 +11,12 @@ import {
   TouchableWithoutFeedback,
   Platform,
 } from 'react-native';
+import SpoilerMetin from '../../../components/SpoilerMetin';
 import { X } from '../../../components/icons';
 
 interface NoteFullTextModalProps {
   visible: boolean;
-  text: string;
+  metin: string;
   onClose: () => void;
 }
 
@@ -26,7 +27,7 @@ interface NoteFullTextModalProps {
  * kendisi 4 satırla sınırlı kalır, uzun metin akışı yer kaplamaz; okumak
  * isteyen bu modalı açar.
  */
-export default function NoteFullTextModal({ visible, text, onClose }: NoteFullTextModalProps) {
+export default function NoteFullTextModal({ visible, metin, onClose }: NoteFullTextModalProps) {
   const { t } = useTranslation('feed');
 
   return (
@@ -42,7 +43,7 @@ export default function NoteFullTextModal({ visible, text, onClose }: NoteFullTe
                 </TouchableOpacity>
               </View>
               <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-                <Text style={styles.text} selectable>{text}</Text>
+                <SpoilerMetin style={styles.text} metin={metin} />
               </ScrollView>
             </View>
           </TouchableWithoutFeedback>

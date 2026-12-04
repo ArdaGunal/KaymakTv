@@ -1,3 +1,5 @@
+import SpoilerDugmesi, { SpoilerUyarisi } from '../../../components/SpoilerDugmesi';
+import { useSpoilerEditor } from '../../../hooks/useSpoilerEditor';
 import { nativeColor, nativeTint } from '../../../constants/mobilePalette';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -49,9 +51,9 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
   const [error, setError] = useState<string | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
 
-  const trimmedLength = body.trim().length;
-  const overLimit = trimmedLength > POST_MAX_LENGTH;
-  const canPublish = trimmedLength > 0 && !overLimit && !isSubmitting;
+  const { girdiProps, spoilerEkle, uyari, degismedi, uzunluk: charCount } = useSpoilerEditor(body, setBody);
+  const overLimit = charCount > POST_MAX_LENGTH;
+  const canPublish = charCount > 0 && !overLimit && !isSubmitting;
 
   const resetAndClose = () => {
     setBody('');
@@ -156,7 +158,7 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
                 <TextInput
                   style={[styles.input, isInputFocused && styles.inputFocused]}
                   value={body}
-                  onChangeText={setBody}
+                  {...girdiProps}
                   placeholder={t('composeBodyPlaceholder', 'Bir dizi/film hakkında ne düşünüyorsun?')}
                   placeholderTextColor={nativeColor('mutedDeep', "#475569")}
                   multiline
@@ -166,10 +168,12 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
                   onFocus={() => setIsInputFocused(true)}
                   onBlur={() => setIsInputFocused(false)}
                 />
+                <SpoilerUyarisi gorunur={uyari} degismedi={degismedi} />
                 <View style={styles.counterRow}>
+                  <SpoilerDugmesi onPress={spoilerEkle} disabled={isSubmitting} />
                   <View style={styles.counterBadge}>
                     <Text style={[styles.counterText, overLimit && styles.counterOver]}>
-                      {trimmedLength}/{POST_MAX_LENGTH}
+                      {charCount}/{POST_MAX_LENGTH}
                     </Text>
                   </View>
                 </View>
@@ -295,7 +299,7 @@ const styles = StyleSheet.create({
   },
   counterRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     marginTop: 6,
   },
   counterBadge: {

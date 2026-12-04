@@ -1,3 +1,5 @@
+import SpoilerDugmesi, { SpoilerUyarisi } from '../../../../components/SpoilerDugmesi';
+import { useSpoilerEditor } from '../../../../hooks/useSpoilerEditor';
 import { nativeColor } from '../../../../constants/mobilePalette';
 import React, { forwardRef } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -28,20 +30,20 @@ const CommentComposer = forwardRef<TextInput, Props>(function CommentComposer(
   ref
 ) {
   const { t } = useTranslation('feed');
-  const uzunluk = value.trim().length;
+  const { girdiProps, spoilerEkle, uyari, degismedi, uzunluk } = useSpoilerEditor(value, onChange, ref);
   const asim = uzunluk > COMMENT_MAX_LENGTH;
   const gonderilebilir = uzunluk > 0 && !asim && !isSubmitting;
   const sayacGorunur = uzunluk > COMMENT_MAX_LENGTH - 100;
+  const tumYorumEtiketi = t('hideWholeComment');
 
   return (
     <View style={[styles.wrap, { paddingBottom: 10 + bottomInset }]}>
       {!!error && <Text style={styles.error}>{error}</Text>}
       <View style={styles.row}>
         <TextInput
-          ref={ref}
+          {...girdiProps}
           style={styles.input}
           value={value}
-          onChangeText={onChange}
           placeholder={t('detailCommentPlaceholder', 'Yorumunu yaz…')}
           placeholderTextColor={nativeColor('mutedDeep', "#64748b")}
           multiline
@@ -49,16 +51,7 @@ const CommentComposer = forwardRef<TextInput, Props>(function CommentComposer(
           maxLength={COMMENT_MAX_LENGTH + 50}
           editable={!isSubmitting}
         />
-        <TouchableOpacity
-          onPress={onToggleSpoiler}
-          style={[styles.iconBtn, spoiler && styles.iconBtnOn]}
-          hitSlop={6}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: spoiler }}
-          accessibilityLabel={t('spoilerToggle', 'Spoiler içeriyor')}
-        >
-          <EyeOff size={17} color={spoiler ? '#fbbf24' : nativeColor('mutedDeep', '#64748b')} />
-        </TouchableOpacity>
+        <SpoilerDugmesi onPress={spoilerEkle} disabled={isSubmitting} />
         <TouchableOpacity
           style={[styles.send, !gonderilebilir && styles.sendOff]}
           onPress={onSend}
@@ -69,16 +62,15 @@ const CommentComposer = forwardRef<TextInput, Props>(function CommentComposer(
           {isSubmitting ? <ActivityIndicator size="small" color="#fff" /> : <Send size={16} color="#fff" />}
         </TouchableOpacity>
       </View>
-      {(spoiler || sayacGorunur) && (
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>{spoiler ? t('detailSpoilerOn', 'Spoiler olarak işaretlenecek') : ''}</Text>
-          {sayacGorunur && (
-            <Text style={[styles.footerText, asim && styles.over]}>
-              {uzunluk}/{COMMENT_MAX_LENGTH}
-            </Text>
-          )}
-        </View>
-      )}
+      <SpoilerUyarisi gorunur={uyari} degismedi={degismedi} />
+      <View style={styles.footer}>
+        <TouchableOpacity onPress={onToggleSpoiler} style={styles.spoilerBtn} hitSlop={6}
+          accessibilityRole="switch" accessibilityState={{ checked: spoiler }} accessibilityLabel={tumYorumEtiketi}>
+          <EyeOff size={17} color={spoiler ? '#fbbf24' : nativeColor('mutedDeep', '#64748b')} />
+          <Text style={[styles.footerText, spoiler && styles.spoilerOn]}>{tumYorumEtiketi}</Text>
+        </TouchableOpacity>
+        {sayacGorunur && <Text style={[styles.footerText, asim && styles.over]}>{uzunluk}/{COMMENT_MAX_LENGTH}</Text>}
+      </View>
     </View>
   );
 });
@@ -108,11 +100,11 @@ const styles = StyleSheet.create({
     color: nativeColor('text', '#f1f5f9'),
     fontSize: 14,
   },
-  iconBtn: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
-  iconBtnOn: { backgroundColor: 'rgba(251,191,36,0.12)' },
+  spoilerBtn: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  spoilerOn: { color: '#fbbf24' },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: nativeColor('primary', '#3b82f6'), alignItems: 'center', justifyContent: 'center' },
   sendOff: { opacity: 0.4 },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, paddingHorizontal: 6 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, paddingHorizontal: 6 },
   footerText: { color: nativeColor('mutedDeep', '#64748b'), fontSize: 11 },
   over: { color: '#f87171' },
   error: { color: '#f87171', fontSize: 12, marginBottom: 6, paddingHorizontal: 6 },

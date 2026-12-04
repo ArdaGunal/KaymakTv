@@ -1,3 +1,5 @@
+import SpoilerDugmesi, { SpoilerUyarisi } from '../../../components/SpoilerDugmesi';
+import { useSpoilerEditor } from '../../../hooks/useSpoilerEditor';
 import { nativeColor } from '../../../constants/mobilePalette';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -92,9 +94,9 @@ export default function NoteEditorModal({
     }
   }, [visible, initialNote, initialSpoiler]);
 
-  const trimmedLength = note.trim().length;
-  const overLimit = trimmedLength > NOTE_MAX_LENGTH;
-  const saveDisabled = saving || overLimit || (!allowEmpty && trimmedLength === 0);
+  const { girdiProps, spoilerEkle, uyari, degismedi, uzunluk: charCount } = useSpoilerEditor(note, setNote);
+  const overLimit = charCount > NOTE_MAX_LENGTH;
+  const saveDisabled = saving || overLimit || (!allowEmpty && charCount === 0);
 
   return (
     <Modal
@@ -126,7 +128,7 @@ export default function NoteEditorModal({
               <TextInput
                 style={styles.input}
                 value={note}
-                onChangeText={setNote}
+                {...girdiProps}
                 placeholder={t('noteEditorPlaceholder', 'Bu yapım hakkında ne düşünüyorsun?')}
                 placeholderTextColor={nativeColor('mutedDeep', "#475569")}
                 multiline
@@ -134,9 +136,11 @@ export default function NoteEditorModal({
                 editable={!saving}
               />
               <Text style={[styles.counter, overLimit && styles.counterOver]}>
-                {trimmedLength}/{NOTE_MAX_LENGTH}
+                {charCount}/{NOTE_MAX_LENGTH}
               </Text>
 
+              <SpoilerUyarisi gorunur={uyari} degismedi={degismedi} />
+              <SpoilerDugmesi onPress={spoilerEkle} disabled={saving} />
               <View style={styles.spoilerRow}>
                 <Text style={styles.spoilerLabel}>{t('spoilerToggle', 'Spoiler içeriyor')}</Text>
                 <Switch

@@ -1,7 +1,8 @@
 import { nativeColor } from '../../../constants/mobilePalette';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { EyeOff } from '../../../components/icons';
+import { Text, StyleSheet, TouchableOpacity } from 'react-native';
+import SpoilerMetin from '../../../components/SpoilerMetin';
+import { spoilerMaskele } from '../../../utils/spoiler';
 import { useTranslation } from 'react-i18next';
 import NoteFullTextModal from './NoteFullTextModal';
 
@@ -19,53 +20,19 @@ const TRUNCATE_CHAR_THRESHOLD = 220;
 
 export default function FeedActivityNote({ note, spoiler, onPressText }: FeedActivityNoteProps) {
   const { t } = useTranslation('feed');
-  const [revealed, setRevealed] = useState(!spoiler);
   const [fullTextVisible, setFullTextVisible] = useState(false);
-  const isLong = note.length > TRUNCATE_CHAR_THRESHOLD;
-
-  if (!revealed) {
-    // İlk dokunuş HER ZAMAN spoiler'ı açar — sahibi bile olsa, "düzenle"ye
-    // yanlışlıkla değil bilerek girsin diye ayrı bir adım.
-    return (
-      <TouchableOpacity activeOpacity={0.7} onPress={() => setRevealed(true)} style={styles.spoilerWrap}>
-        <EyeOff size={12} color={nativeColor('mutedDeep', "#64748b")} />
-        <Text style={styles.spoilerText}>{t('spoilerReveal', 'Spoiler var — görmek için dokun')}</Text>
-      </TouchableOpacity>
-    );
-  }
-
-  // NOT: Büyük tipografik tırnak işareti ('"') kaldırıldı — kullanıcı geri
-  // bildirimi "kaba duruyor" idi. Sol mavi kenarlık tek başına "bu vurgulu/
-  // alıntılanmış bir içerik" sinyalini yeterince veriyor, ekstra bir glif
-  // gerekmiyor.
-  const textBlock = (
-    <View style={styles.wrap}>
-      <Text style={styles.note} numberOfLines={isLong ? 4 : undefined} selectable>
-        {note}
-      </Text>
-    </View>
-  );
-
+  const isLong = spoilerMaskele(note).length > TRUNCATE_CHAR_THRESHOLD;
   return (
-    <>
-      {onPressText ? (
-        <TouchableOpacity activeOpacity={0.75} onPress={onPressText}>
-          {textBlock}
-        </TouchableOpacity>
-      ) : (
-        textBlock
-      )}
-
-      {/* "Devamını Gör" — düzenleme dokunuşuyla ÇAKIŞMASIN diye AYRI, kardeş
-          bir dokunma hedefi (içine gömülü değil). */}
-      {isLong && (
+    <SpoilerMetin metin={note} perde={spoiler} onPressText={onPressText}
+      style={styles.note} metinKabiStili={styles.wrap} perdeStili={styles.spoilerWrap} perdeIkonBoyutu={12}
+      numberOfLines={isLong ? 4 : undefined}
+      acikEk={isLong && <>
         <TouchableOpacity onPress={() => setFullTextVisible(true)} hitSlop={6} style={styles.readMoreBtn}>
           <Text style={styles.readMoreText}>{t('readMore', 'Devamını gör')}</Text>
         </TouchableOpacity>
-      )}
-
-      <NoteFullTextModal visible={fullTextVisible} text={note} onClose={() => setFullTextVisible(false)} />
-    </>
+        {fullTextVisible && <NoteFullTextModal visible metin={note} onClose={() => setFullTextVisible(false)} />}
+      </>}
+    />
   );
 }
 
@@ -97,20 +64,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  spoilerWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    backgroundColor: nativeColor('raised', '#1e293b'),
-    borderRadius: 8,
-    alignSelf: 'flex-start',
-  },
-  spoilerText: {
-    color: nativeColor('mutedDeep', '#64748b'),
-    fontSize: 11,
-    fontWeight: '600',
-  },
+  spoilerWrap: { marginTop: 4, paddingVertical: 4 },
 });

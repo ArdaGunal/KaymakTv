@@ -1,3 +1,5 @@
+import SpoilerDugmesi, { SpoilerUyarisi } from '../../components/SpoilerDugmesi';
+import { useSpoilerEditor } from '../../hooks/useSpoilerEditor';
 import { nativeColor, nativeTint } from '../../constants/mobilePalette';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -64,7 +66,7 @@ export default function WriteReviewSheet({
   // önlenmeliydi. Trakt'a yazmayı bıraktığımız için (docs/design/REVIEWS_PLAN.md v2)
   // tek gerçek kaynak KENDİ satırımız — çağıran onu `initialBody` ile geçiyor.
   const trimmed = inputText.trim();
-  const charCount = trimmed.length;
+  const { girdiProps, spoilerEkle, uyari, degismedi, uzunluk: charCount } = useSpoilerEditor(inputText, setInputText);
   const isTooShort = charCount > 0 && charCount < MIN_REVIEW_CHARS;
   const isTooLong = charCount > MAX_REVIEW_CHARS;
   const canSend = charCount >= MIN_REVIEW_CHARS && !isTooLong && !isSubmitting;
@@ -159,6 +161,7 @@ export default function WriteReviewSheet({
 
           <View style={styles.inputSection}>
               <View style={styles.inputHeader}>
+                <SpoilerDugmesi onPress={spoilerEkle} disabled={isSubmitting} />
                 {/* Switch'i TouchableOpacity ile SARMAMAK önemli — bkz.
                     WriteCommentSheet'teki aynı not (çift tetikleme). */}
                 <View style={styles.spoilerToggle}>
@@ -184,7 +187,7 @@ export default function WriteReviewSheet({
                   placeholder={t('reviewPlaceholder', 'Bu yapım hakkında ne düşünüyorsun?')}
                   placeholderTextColor={nativeColor('muted', "#a3a3a3")}
                   value={inputText}
-                  onChangeText={setInputText}
+                  {...girdiProps}
                   multiline
                   // `maxLength` YOK — bilinçli: kullanıcı sınırı aşan metnini
                   // sessizce kırpmak yerine, ne kadar aştığını ipucu satırında
@@ -204,6 +207,7 @@ export default function WriteReviewSheet({
                 </TouchableOpacity>
               </View>
 
+              <SpoilerUyarisi gorunur={uyari} degismedi={degismedi} />
               <View style={styles.hintRow}>
                 {hint.isError && (
                   <AlertTriangle size={13} color="#ef4444" style={{ marginRight: 5 }} />

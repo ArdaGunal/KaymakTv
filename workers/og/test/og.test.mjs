@@ -110,9 +110,11 @@ test('eski URL kanonik sezon anahtarına döner, dil ve cache doğru, SPA ve eti
 test('profil, akış ve eşleşmeyen yollar özet isteği başlatmaz', async (t) => {
   const sistem = kur(t, () => assert.fail('Bu rotalar katalogdan okumamalı'));
   for (const yol of ['/u/10337897', '/activity/12345678-1234-4abc-8def-abcdef123456']) {
-    const { html } = await sistem.ac(yol);
+    const { html } = await sistem.ac(yol, { headers: { 'Accept-Language': 'tr' } });
     assert.match(html, /og:title" content="KaymakTV"/);
     assert.match(html, /kaymaktv-200\.jpg/);
+    const aciklamalar = [...html.matchAll(/<meta property="og:description" content="([^"]*)">/g)];
+    assert.deepEqual(aciklamalar.map((m) => m[1]), ['Dizilerini ve filmlerini KaymakTV ile takip et.']);
   }
   for (const [yol, secenek] of [['/settings'], ['/show/hatalı'], ['/show/1390', { method: 'HEAD' }], ['/show/css']]) {
     const { html } = await sistem.ac(yol, secenek);

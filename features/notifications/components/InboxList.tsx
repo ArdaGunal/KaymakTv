@@ -1,3 +1,4 @@
+import { spoilerMaskele } from '../../../utils/spoiler';
 import React, { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +33,8 @@ export function InboxList({ inbox, showEmpty, enabled, refresh, more, readAll, r
       )}
       {rows.map((row) => {
         const date = formatDate(row.createdAt);
-        const accessibilityLabel = [!row.read && t('timeline.unread'), row.title, row.body, date].filter(Boolean).join('. ');
+        const govde = spoilerMaskele(row.body);
+        const accessibilityLabel = [!row.read && t('timeline.unread'), row.title, govde, date].filter(Boolean).join('. ');
         return (
           <View key={row.id} style={styles.row}>
             <TouchableOpacity style={styles.rowText} onPress={() => open(row)}
@@ -41,7 +43,7 @@ export function InboxList({ inbox, showEmpty, enabled, refresh, more, readAll, r
                 {!row.read && <View style={styles.dot} />}
                 <Text style={styles.title}>{row.title}</Text>
               </View>
-              <Text style={styles.body}>{row.body}</Text>
+              <Text style={styles.body}>{govde}</Text>
               {!!date && <Text style={styles.date}>{date}</Text>}
             </TouchableOpacity>
             <TouchableOpacity style={styles.remove} disabled={busy} onPress={() => remove(row.id)}

@@ -127,6 +127,8 @@ const TAKIMLAR = [
   { ad: 'akis-duzenle', grup: 'arayuz', dosya: 'arayuz/akis-duzenle.test.mjs', aciklama: 'C3: kendi yayinini sil ve sistem detayindan puan duzenle' },
   { ad: 'akis-yorum', grup: 'arayuz', dosya: 'arayuz/akis-yorum.test.mjs', aciklama: 'C4: inceleme metnine dokun -> yapim sayfasinda o inceleme (kaydir + vurgula)' },
   { ad: 'akis-zaman', grup: 'arayuz', dosya: 'arayuz/akis-zaman.test.mjs', aciklama: 'C5: yerel gun ayraci etiketleri' },
+  { ad: 'spoiler', grup: 'arayuz', dosya: 'arayuz/spoiler.test.mjs', aciklama: 'Satir ici spoiler, editor ve sizinti korumasi' },
+  { ad: 'og', grup: 'sunucu', dosya: '../workers/og/test/og.test.mjs', aciklama: 'Paylasim etiketleri ve kullanici metni sizintisi' },
   { ad: 'akis-filtre', grup: 'arayuz', dosya: 'arayuz/akis-filtre.test.mjs', aciklama: 'v1.0.3: imzali imlec, iki sekme, oturum yalitimi ve kart donusumu' },
   { ad: 'ceviri', grup: 'arayuz', dosya: 'arayuz/ceviri.test.mjs', aciklama: 'DIL-01/03: her sistem t() anahtari TR+EN dosyalarinda var, TR/EN anahtar esitligi' },
   { ad: 'modal-geri', grup: 'arayuz', dosya: 'arayuz/modal-geri.test.mjs', aciklama: 'C7: her Modal Android geri tusuna yanit verir (onRequestClose)' },

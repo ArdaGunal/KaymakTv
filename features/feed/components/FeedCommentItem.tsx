@@ -1,8 +1,9 @@
 import { nativeColor } from '../../../constants/mobilePalette';
+import SpoilerMetin from '../../../components/SpoilerMetin';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Avatar from '../../../components/Avatar';
-import { Heart, EyeOff } from '../../../components/icons';
+import { Heart } from '../../../components/icons';
 import { useTranslation } from 'react-i18next';
 import { FeedComment } from '../services/feedSocial';
 import { formatRelativeTime } from '../../../utils/formatRelativeTime';
@@ -24,7 +25,6 @@ export default function FeedCommentItem({ comment, isOwn, isLiked, onToggleLike,
   const { t } = useTranslation('feed');
   const { accessToken, isGuest } = useAuth();
   const { blockUserQuick } = useQuickBlock();
-  const [revealed, setRevealed] = useState(!comment.spoiler);
   const [reportModalVisible, setReportModalVisible] = useState(false);
 
   return (
@@ -37,14 +37,7 @@ export default function FeedCommentItem({ comment, isOwn, isLiked, onToggleLike,
           <Text style={styles.timestamp}>{formatRelativeTime(comment.createdAt, t)}</Text>
         </View>
 
-        {revealed ? (
-          <Text style={styles.text} selectable>{comment.body}</Text>
-        ) : (
-          <TouchableOpacity activeOpacity={0.7} onPress={() => setRevealed(true)} style={styles.spoilerWrap}>
-            <EyeOff size={11} color={nativeColor('mutedDeep', "#64748b")} />
-            <Text style={styles.spoilerText}>{t('spoilerReveal', 'Spoiler var — görmek için dokun')}</Text>
-          </TouchableOpacity>
-        )}
+        <SpoilerMetin metin={comment.body} perde={!!comment.spoiler} style={styles.text} />
 
         <View style={styles.actions}>
           <TouchableOpacity style={styles.likeBtn} onPress={onToggleLike} activeOpacity={0.7} hitSlop={6}>
@@ -106,22 +99,6 @@ const styles = StyleSheet.create({
     color: nativeColor('body', '#cbd5e1'),
     fontSize: 13,
     lineHeight: 18,
-  },
-  spoilerWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    backgroundColor: nativeColor('raised', '#1e293b'),
-    borderRadius: 8,
-    marginTop: 2,
-  },
-  spoilerText: {
-    color: nativeColor('mutedDeep', '#64748b'),
-    fontSize: 11,
-    fontWeight: '600',
   },
   actions: {
     flexDirection: 'row',

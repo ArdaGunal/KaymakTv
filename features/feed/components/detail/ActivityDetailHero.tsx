@@ -1,9 +1,10 @@
 import { nativeColor } from '../../../../constants/mobilePalette';
-import React, { useState } from 'react';
+import React from 'react';
+import SpoilerMetin from '../../../../components/SpoilerMetin';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import MediaPoster from '../../../../components/MediaPoster';
-import { ChevronRight, EyeOff, Star } from '../../../../components/icons';
+import { ChevronRight, Star } from '../../../../components/icons';
 import { FeedActivity } from '../../types';
 import { useAkisYapimi } from '../../hooks/useAkisYapimi';
 import { activityLabel } from '../../utils/activityLabel';
@@ -27,7 +28,6 @@ interface Props {
 export default function ActivityDetailHero({ activity, actions, menuProps, onPressRating }: Props) {
   const { t } = useTranslation('feed');
   const { showTitle, posterUrl } = useAkisYapimi(activity);
-  const [revealed, setRevealed] = useState(!activity.noteSpoiler);
   const label = activityLabel(activity, t);
   const puan = activity.rating != null ? Number(formatRating(activity.rating)) : null;
   const dolu = puan != null && !Number.isNaN(puan) ? Math.round(puan) : 0;
@@ -37,14 +37,8 @@ export default function ActivityDetailHero({ activity, actions, menuProps, onPre
       <ActivityAuthorRow activity={activity} onPressProfile={actions.openProfile} menuProps={menuProps} />
 
       {activity.note ? (
-        revealed ? (
-          <Text style={styles.body} selectable>{activity.note}</Text>
-        ) : (
-          <TouchableOpacity style={styles.spoiler} onPress={() => setRevealed(true)} activeOpacity={0.7}>
-            <EyeOff size={14} color={nativeColor('mutedDeep', "#64748b")} />
-            <Text style={styles.spoilerText}>{t('spoilerReveal', 'Spoiler var — görmek için dokun')}</Text>
-          </TouchableOpacity>
-        )
+        <SpoilerMetin metin={activity.note} perde={!!activity.noteSpoiler} style={styles.body}
+          perdeStili={styles.spoiler} perdeYaziStili={styles.spoilerText} perdeIkonBoyutu={14} />
       ) : (
         // Yazısız puan: cümlenin kendisi birincil içerik.
         <Text style={styles.sentence}>
@@ -104,15 +98,15 @@ const styles = StyleSheet.create({
   sentence: { color: nativeColor('body', '#cbd5e1'), fontSize: 17, lineHeight: 25 },
   sentenceTitle: { color: nativeColor('text', '#f1f5f9'), fontWeight: '700' },
   spoiler: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignSelf: 'stretch',
+    marginTop: 0,
     gap: 8,
     backgroundColor: nativeColor('surface', '#172033'),
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  spoilerText: { color: nativeColor('muted', '#94a3b8'), fontSize: 14 },
+  spoilerText: { color: nativeColor('muted', '#94a3b8'), fontSize: 14, fontWeight: '400' },
   starsWrap: { alignSelf: 'flex-start', gap: 4 },
   stars: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   editHint: { color: nativeColor('mutedDeep', '#64748b'), fontSize: 11 },

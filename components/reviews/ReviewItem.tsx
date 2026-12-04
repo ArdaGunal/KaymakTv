@@ -1,8 +1,9 @@
 import { nativeColor } from '../../constants/mobilePalette';
+import SpoilerMetin from '../SpoilerMetin';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Avatar from '../Avatar';
-import { Heart, EyeOff } from '../icons';
+import { Heart } from '../icons';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { FeedActivity } from '../../features/feed/types';
@@ -37,7 +38,6 @@ export default function ReviewItem({ review, isOwn, onToggleLike, onEdit, onDele
   const { accessToken, isGuest } = useAuth();
   const { blockUserQuick } = useQuickBlock();
   const router = useRouter();
-  const [revealed, setRevealed] = useState(!review.noteSpoiler);
   const [reportModalVisible, setReportModalVisible] = useState(false);
 
   return (
@@ -55,22 +55,7 @@ export default function ReviewItem({ review, isOwn, onToggleLike, onEdit, onDele
           <Text style={styles.timestamp}>{formatRelativeTime(review.activityAt, t)}</Text>
         </View>
 
-        {revealed ? (
-          <Text style={styles.text} selectable>
-            {review.note}
-          </Text>
-        ) : (
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => setRevealed(true)}
-            style={styles.spoilerWrap}
-          >
-            <EyeOff size={11} color={nativeColor('mutedDeep', "#64748b")} />
-            <Text style={styles.spoilerText}>
-              {t('feed:spoilerReveal', 'Spoiler var — görmek için dokun')}
-            </Text>
-          </TouchableOpacity>
-        )}
+        <SpoilerMetin metin={review.note ?? ''} perde={!!review.noteSpoiler} style={styles.text} />
 
         <View style={styles.actions}>
           <TouchableOpacity
@@ -163,22 +148,6 @@ const styles = StyleSheet.create({
     color: nativeColor('body', '#cbd5e1'),
     fontSize: 13,
     lineHeight: 19,
-  },
-  spoilerWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    backgroundColor: nativeColor('raised', '#1e293b'),
-    borderRadius: 8,
-    marginTop: 2,
-  },
-  spoilerText: {
-    color: nativeColor('mutedDeep', '#64748b'),
-    fontSize: 11,
-    fontWeight: '600',
   },
   actions: {
     flexDirection: 'row',
