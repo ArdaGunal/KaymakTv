@@ -25,6 +25,7 @@ import LoginPaywall from '../../../components/LoginPaywall';
 import ProfileStats from '../../../components/profile/ProfileStats';
 import ProfileTabs, { ProfileTabKey } from '../../../components/profile/ProfileTabs';
 import ProfileActivityTab from '../../../components/profile/ProfileActivityTab';
+import { useUserActivity } from '../../../features/feed/hooks/useUserActivity';
 import { NotificationBadge } from '../../../features/notifications/components/NotificationBadge';
 import { DESKTOP_CARD_WIDTH, DESKTOP_CARD_HEIGHT, DESKTOP_CARD_GAP } from '../../../components/profile/profileMetrics';
 import { gorunenBaslik } from '../../../utils/gorunenBaslik';
@@ -64,6 +65,7 @@ export default function ProfileScreenWeb() {
   const { ozelListeler } = useKaymakYetenekleri();
   const { profile, followersCount, followingCount, isLoading: isProfileLoading, kaymakNo, tazeleGerekirse } = useMyTraktProfile();
   const [activeTab, setActiveTab] = useState<ProfileTabKey>('summary');
+  const aktiviteler = useUserActivity(isDesktop && activeTab === 'activity');
 
   // Profili Düzenle ekranından dönüldüğünde güncel veriyi çeker — mobil
   // genişlikte bu dosya zaten `<ProfileMobile />`e devrediyor (o da kendi
@@ -125,6 +127,8 @@ export default function ProfileScreenWeb() {
   return (
     <View style={styles.pageBackground}>
       <ScrollView
+        onScroll={activeTab === 'activity' ? aktiviteler.onScroll : undefined}
+        scrollEventThrottle={64}
         style={styles.container}
         contentContainerStyle={[styles.contentContainer, { paddingTop: insets.top, paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
@@ -169,7 +173,7 @@ export default function ProfileScreenWeb() {
         </View>
 
         {activeTab === 'activity' ? (
-          <ProfileActivityTab />
+          <ProfileActivityTab liste={aktiviteler} />
         ) : (
           <>
             <View style={styles.carouselsContainer}>

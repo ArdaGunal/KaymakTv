@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { oturumKusagi } from '../services/auth/sessionEpoch';
+import { invalidateFeedCache } from '../features/feed/services/feedApi';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { followKaymakUser, unfollowKaymakUser } from '../services/api/kaymakSocial';
@@ -95,6 +97,7 @@ export function useFollowState(
   }, [targetUserId, accessToken, isGuest, skipFetch, isFetched, fetchFollowGraph]);
 
   const execUnfollow = async (userId: string, previousState: ConnectionState) => {
+    const epoch = oturumKusagi();
     setIsFollowPending(true);
     // Optimistic Update (UI'ı anında none yap)
     setOptimisticState(userId, 'none');
@@ -104,6 +107,8 @@ export function useFollowState(
       // isteği geri çeker. Bu yüzden burada "hangi durumdayım" dallanması
       // YOK — bayat bir ekranın yanlış ucu çağırması imkânsız.
       await unfollowKaymakUser(userId);
+      if (epoch !== oturumKusagi()) return;
+      if (previousState === 'following') invalidateFeedCache();
       recordMutationResult('unfollowUser', true);
     } catch (err) {
       console.warn('[useFollowState] Unfollow failed:', err);
@@ -148,6 +153,7 @@ export function useFollowState(
 
     // Takip Etme İşlemi (Optimistic Update)
     const previousState = connectionState;
+    const epoch = oturumKusagi();
     setIsFollowPending(true);
     setOptimisticState(targetUserId, 'following');
 
@@ -156,6 +162,8 @@ export function useFollowState(
       // istemci bunu TAHMİN ETMİYOR. Gizli hesaba istek atan kullanıcıya
       // "takip ediyorsun" göstermek, arayüzün yalan söylemesi olurdu.
       const durum = await followKaymakUser(targetUserId);
+      if (epoch !== oturumKusagi()) return;
+      if (durum !== 'istek') invalidateFeedCache();
       setOptimisticState(targetUserId, durum === 'istek' ? 'pending' : 'following');
       recordMutationResult('followUser', true);
     } catch (err: any) {

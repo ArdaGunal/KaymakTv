@@ -8,11 +8,8 @@ import { CACHE_KEYS, safeStorageSet, persistShowProgressMap, setShowProgressMap,
 import { queueWatched, resumeWatchedOutbox } from '../outbox/runtime';
 import type { WatchedDraft } from '../outbox/types';
 import { recordMutationResult } from '../../../utils/metrics';
-import { nowStamp } from '../../../features/feed/services/feedPublish';
 import { resolveMediaMeta } from '../mediaMeta';
 import { nesliArtir, reactivateShowTracking, unhideMovieIfNeeded, mevcutIlerleme, cancelProgressRefresh } from './progressState';
-import { gorunenBaslik } from '../../../utils/gorunenBaslik';
-import i18n from '../../../locales/index';
 export { unwatchEpisode, unwatchSeason } from './progressUndo';
 
 export type IsaretlemePlani = { sezon: number; bolumler: number[] };
@@ -30,8 +27,6 @@ function mediaFor(id: number, type: 'show' | 'movie', data?: any) {
     title: media?.title || meta.title, year: media?.year, runtime: media?.runtime,
     images: media?.images,
     language: media?.language, original_title: media?.original_title, titles: media?.titles,
-    // Akış kartına giden ad yazanın ekranındaki addır (BACKLOG D-BASLIK a).
-    gorunenAd: gorunenBaslik(media, i18n.language) || meta.title,
   };
 }
 function compactSkeleton(seasons?: any[] | null) {
@@ -59,11 +54,10 @@ const finishShow = (showId: number, metric: string) => {
 };
 
 export const markEpisodeAsWatched = async (showId: number, season: number, episode: number, mediaData?: any, iskeletSezonlar?: any[] | null) => {
-  const watchedAt = nowStamp();
+  const watchedAt = new Date().toISOString();
   await saveIntent({
-    mediaType: 'show', mediaId: showId, watchedAt, parts: [{ season, episodes: [episode] }],
+    mediaType: 'show', mediaId: showId, watchedAt, parts: [{ season, episodes: [episode], niyet: 'tekil' }],
     media: mediaFor(showId, 'show', mediaData), skeleton: compactSkeleton(iskeletSezonlar),
-    activity: { season, episode },
   }, 'markEpisodeAsWatched');
   nesliArtir(showId);
   reactivateShowTracking(showId, mediaData);
@@ -80,7 +74,7 @@ export const rewatchEpisode = async (showId: number, season: number, episode: nu
 // `tekrar`: «Tekrar İzle» bütün yayınlanmış bölümlere yeni izleme yazar; düz işaretleme yalnız
 // izlenmemişlere (izlenmiş bölüm sahte `2x` almasın — `sezonunIsaretlenecekleri`).
 const sezonuYaz = async (showId: number, season: number, tekrar: boolean, mediaData?: any, iskeletSezonlar?: any[] | null) => {
-  const watchedAt = nowStamp();
+  const watchedAt = new Date().toISOString();
   const base = useLibraryStore.getState().showProgressMap[showId] || iskeletKur(iskeletSezonlar);
   const episodes = sezonunIsaretlenecekleri(base, season, watchedAt, tekrar);
   // Sezon biliniyor ve izlenmemiş yayınlanmış bölüm yok: yazılacak bir şey yok.
@@ -88,7 +82,7 @@ const sezonuYaz = async (showId: number, season: number, tekrar: boolean, mediaD
   await saveIntent({
     mediaType: 'show', mediaId: showId, watchedAt,
     // Sezon yerelde bilinmiyorsa sezon düzeyi istek (sunucu yayınlanmışları çözer).
-    parts: [{ season, episodes: episodes?.length ? episodes : '*' }],
+    parts: [{ season, episodes: episodes?.length ? episodes : '*', niyet: 'toplu_temsilci' }],
     media: mediaFor(showId, 'show', mediaData), skeleton: compactSkeleton(iskeletSezonlar),
   }, 'markSeasonAsWatched');
   nesliArtir(showId);
@@ -118,13 +112,12 @@ export const planiIsaretle = async (
     .map((p) => ({ sezon: p.sezon, bolumler: [...new Set(p.bolumler)].sort((a, b) => a - b) }))
     .sort((a, b) => a.sezon - b.sezon);
   if (temiz.length === 0) return mevcutIlerleme(showId);
-  const watchedAt = nowStamp();
-  const son = temiz[temiz.length - 1];
+  const watchedAt = new Date().toISOString();
   await saveIntent({
     mediaType: 'show', mediaId: showId, watchedAt,
-    parts: temiz.map((p) => ({ season: p.sezon, episodes: p.bolumler })),
+    parts: temiz.map((p, i) => ({ season: p.sezon, episodes: p.bolumler,
+      niyet: i === temiz.length - 1 ? 'toplu_temsilci' : 'yok' })),
     media: mediaFor(showId, 'show', mediaData), skeleton: compactSkeleton(iskeletSezonlar),
-    activity: { season: son.sezon, episode: son.bolumler[son.bolumler.length - 1] },
   }, 'markEpisodesUpToAsWatched');
   nesliArtir(showId);
   reactivateShowTracking(showId, mediaData);
@@ -144,9 +137,9 @@ export const markEpisodesUpToAsWatched = async (
 ) => planiIsaretle(showId, [{ sezon: season, bolumler: episodes }], mediaData, iskeletSezonlar);
 
 export const markMovieAsWatched = async (movieId: number, mediaData?: any) => {
-  const watchedAt = nowStamp();
+  const watchedAt = new Date().toISOString();
   await saveIntent({
-    mediaType: 'movie', mediaId: movieId, watchedAt, parts: [{}],
+    mediaType: 'movie', mediaId: movieId, watchedAt, parts: [{ niyet: 'tekil' }],
     media: mediaFor(movieId, 'movie', mediaData),
   }, 'markMovieAsWatched');
   unhideMovieIfNeeded(movieId);

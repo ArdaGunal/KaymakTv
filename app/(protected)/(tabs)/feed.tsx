@@ -1,31 +1,31 @@
 import { MOBILE_PALETTE, nativeColor } from '../../../constants/mobilePalette';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, useWindowDimensions, Platform } from 'react-native';
-import { ArrowUp, RefreshCw, CloudOff } from '../../../components/icons';
+import { ArrowUp, RefreshCw } from '../../../components/icons';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import FeedCard from '../../../features/feed/components/FeedCard';
-import MarathonFeedCard from '../../../features/feed/components/MarathonFeedCard';
+import AkisKartSatiri from '../../../features/feed/components/AkisKartSatiri';
 import FeedSkeleton from '../../../features/feed/components/FeedSkeleton';
 import UserSearchButton from '../../../features/feed/components/UserSearchButton';
 import ComposePostBar from '../../../features/feed/components/ComposePostBar';
 import ComposePostModal from '../../../features/feed/components/ComposePostModal';
 import DaySeparator from '../../../features/feed/components/DaySeparator';
-import FeedFilterChips from '../../../features/feed/components/FeedFilterChips';
-import { useGizliFiltreBasligi } from '../../../features/feed/hooks/useGizliFiltreBasligi';
 import { FeedListEmpty, FeedListFooter } from '../../../features/feed/components/FeedListStates';
 import { dayLabelsFor } from '../../../features/feed/utils/dayLabel';
 import ScreenHeader from '../../../components/ScreenHeader';
 import SectionErrorBoundary from '../../../components/SectionErrorBoundary';
-import { useFeed } from '../../../features/feed/hooks/useFeed';
+import { useAkisSayfasi } from '../../../features/feed/hooks/useAkisSayfasi';
+import type { AkisSekmesi } from '../../../features/feed/services/akisOku';
 import { useAuth } from '../../../context/AuthContext';
-import { useFollowStore, selectIsFollowingListStale } from '../../../store/followStore';
-import { FeedItem, isMarathonActivity } from '../../../features/feed/types';
+import { FeedItem } from '../../../features/feed/types';
 
 const DESKTOP_BREAKPOINT = 768;
 
 export default function FeedScreen() {
   const { t, i18n } = useTranslation(['navigation', 'feed']);
+  const { accessToken, isGuest } = useAuth();
+  const [secim, setSecim] = useState<AkisSekmesi | null>(null);
+  const sekme = secim ?? (isGuest ? 'kesfet' : 'takip');
   const {
     data,
     isLoading,
@@ -35,15 +35,13 @@ export default function FeedScreen() {
     retryLoadMore,
     isLoadingMore,
     hasMore,
-    unseenCount,
-    markSeen,
+    guncellemeVar,
+    kilitli,
+    ayril,
     refresh,
     loadMore,
     deleteActivity,
-    filtre,
-    setFiltre,
-    isFiltering,
-  } = useFeed();
+  } = useAkisSayfasi(sekme);
 
   // C5 · Zaman ayracı etiketleri — liste her değiştiğinde (yeni sayfa, Realtime)
   // yeniden hesaplanır; gün sınırı cihazın yerel saati.
@@ -54,38 +52,11 @@ export default function FeedScreen() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;
   const listRef = useRef<FlatList<FeedItem>>(null);
-  // C6 · YouTube tarzı gizli filtre başlığı (açılışta gizli, aşağı çekince görünür).
-  const gizli = useGizliFiltreBasligi(listRef, filtre);
-  const { accessToken, isGuest } = useAuth();
   const [composeVisible, setComposeVisible] = useState(false);
-
-  // "N yeni gönderi" — kullanıcı listeyi kaydırmışken canlı bir aktivite
-  // geldiğinde içeriği ayağının altından KAYDIRMAK yerine (okuduğu yeri
-  // kaybeder) üstte bir rozet gösterip kararı ona bırakıyoruz. Sosyal
-  // akışların standart deseni.
-  const handleJumpToTop = useCallback(() => {
-    listRef.current?.scrollToOffset({ offset: gizli.ustOfset, animated: true });
-    markSeen();
-  }, [markSeen, gizli.ustOfset]);
-
-  // Takip listesi bayat mı (F6). Zustand selector'ü olduğu için store
-  // değiştiğinde otomatik yeniden değerlendirilir; boolean döndüğü için
-  // gereksiz render tetiklemez.
-  const isFollowingListStale = useFollowStore(selectIsFollowingListStale);
-
-  // Kullanıcı listenin tepesine geldiyse rozet anlamını yitirir — otomatik sıfırla.
-  const handleScroll = useCallback(
-    (e: any) => {
-      if (e.nativeEvent.contentOffset.y <= gizli.ustOfset + 8 && unseenCount > 0) markSeen();
-    },
-    [unseenCount, markSeen, gizli.ustOfset]
-  );
-
-  // "Veri yok" ile "yüklenemedi" AYRI durumlar. Eskiden hata sessizce yutulup
-  // liste boş bırakılıyordu; kullanıcı gerçek bir ağ/veritabanı hatasında
-  // "Akışın Boş — takip ettiğin kişilerin aktiviteleri burada görünecek"
-  // yazısını görüyor, yani uygulama ona YANLIŞ bilgi veriyordu.
-  const showError = hasError && data.length === 0;
+  const yenileVeBasaDon = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    void refresh();
+  }, [refresh]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -134,41 +105,29 @@ export default function FeedScreen() {
           <ComposePostBar onPress={() => setComposeVisible(true)} />
         )}
 
-        {/* Takip listesi tazelenemedi (F6) — AI_RULES §2: sessiz başarısızlık
-            YASAK. Akış çalışmaya devam ediyor çünkü `followStore` son bilinen
-            listeyi diskten koruyor, ama kullanıcının "bu liste güncel
-            olmayabilir" bilgisine hakkı var: bu sırada takip ettiği yeni biri
-            akışında görünmez.
-
-            Blocker DEĞİL, Alert DEĞİL — sadece satır içi bir not. Yalnızca
-            son deneme BAŞARISIZ *ve* eldeki liste TTL'i geçmişse görünür
-            (bkz. selectIsFollowingListStale). */}
-        {isFollowingListStale && (
-          <View style={styles.staleNotice}>
-            <CloudOff size={13} color={nativeColor('steel', '#8CA5B5')} />
-            <Text style={styles.staleNoticeText}>
-              {t('feed:followListStale', 'Takip listesi güncellenemedi — son bilinen hâli gösteriliyor.')}
-            </Text>
-          </View>
+        <View style={styles.sekmeler} accessibilityRole="tablist">
+          {(['takip', 'kesfet'] as const).map((ad) => (
+            <TouchableOpacity key={ad} accessibilityRole="tab" accessibilityState={{ selected: sekme === ad }}
+              style={[styles.sekme, sekme === ad && styles.seciliSekme]} onPress={() => { if (sekme !== ad) { ayril(); setSecim(ad); } }}>
+              <Text style={styles.sekmeMetni}>{ad === 'takip' ? t('feed:tabFollowing') : t('feed:tabDiscover')}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        {guncellemeVar && (
+          <TouchableOpacity style={styles.newPostsPill} onPress={yenileVeBasaDon} activeOpacity={0.85}>
+            <ArrowUp size={14} color={nativeColor('background', '#0B1120')} />
+            <Text style={styles.newPostsPillText}>{t('feed:newUpdates')}</Text>
+          </TouchableOpacity>
         )}
-
+        {hasError && data.length > 0 && <FeedListEmpty sekme={sekme} showError onRetry={refresh} />}
         {isLoading ? (
           <FeedSkeleton />
         ) : (
           <FlatList<FeedItem>
             ref={listRef}
-            onScroll={handleScroll}
-            scrollEventThrottle={64}
+            key={sekme}
             data={data}
             keyExtractor={(item) => item.id}
-            onLayout={gizli.onListeLayout}
-            style={{ opacity: gizli.listeOpaklik }}
-            onContentSizeChange={gizli.onContentSizeChange}
-            ListHeaderComponent={
-              <View onLayout={gizli.onCipLayout}>
-                <FeedFilterChips value={filtre} onChange={setFiltre} />
-              </View>
-            }
             /* Y20: her kart KENDİ hata sınırında. Bir kartın render istisnası
                (bozuk veya eksik alanlı bir satır) eskiden kök ErrorBoundary'ye
                kadar çıkıp TÜM AKIŞI ErrorFallback ekranına düşürüyordu.
@@ -179,15 +138,10 @@ export default function FeedScreen() {
               <SectionErrorBoundary label={"feed-card:" + item.id} silent>
                 {/* C5 · gün değişince ince ayraç (Bugün / Dün / Çarşamba / 3 Eki). */}
                 {gunEtiketleri[index] ? <DaySeparator label={gunEtiketleri[index]!} /> : null}
-                {isMarathonActivity(item)
-                  ? <MarathonFeedCard activity={item} onDeleteActivity={() => deleteActivity(item)} />
-                  : <FeedCard activity={item} onDeleteActivity={() => deleteActivity(item)} />}
+                <AkisKartSatiri kart={item} onDelete={deleteActivity} />
               </SectionErrorBoundary>
             )}
-            contentContainerStyle={[
-              styles.listContent,
-              gizli.icerikMinYukseklik ? { minHeight: gizli.icerikMinYukseklik } : null,
-            ]}
+            contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             // Sonsuz kaydırma. 0.5 = ekranın bir boyu kadar mesafe kala
             // tetiklenir; kullanıcı boşluğa çarpmadan sonraki sayfa gelir.
@@ -209,21 +163,11 @@ export default function FeedScreen() {
               <RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={nativeColor('steel', "#3b82f6")} />
             }
             ListEmptyComponent={
-              <FeedListEmpty isFiltering={isFiltering} filtre={filtre} showError={showError} onRetry={refresh} />
+              <FeedListEmpty sekme={sekme} kilitli={kilitli} showError={hasError} onRetry={refresh} />
             }
           />
         )}
 
-        {/* Canlı gelen aktiviteler için "yukarı çık" rozeti — listenin
-            ÜSTÜNDE (absolute) durur, içeriği kaydırmaz. */}
-        {unseenCount > 0 && (
-          <TouchableOpacity style={styles.newPostsPill} onPress={handleJumpToTop} activeOpacity={0.85}>
-            <ArrowUp size={14} color={nativeColor('background', "#0B1120")} />
-            <Text style={styles.newPostsPillText}>
-              {t('feed:newPosts', '{{count}} yeni gönderi', { count: unseenCount })}
-            </Text>
-          </TouchableOpacity>
-        )}
       </View>
 
       <ComposePostModal visible={composeVisible} onClose={() => setComposeVisible(false)} />
@@ -236,25 +180,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: nativeColor('background', '#0B1120'),
   },
-  // Takip listesi bayat uyarısı (F6) — hata değil, bilgi. Nötr çelik tonu
-  // palet dışı amber vurguyu önler ve akışı gölgelemeden görünür.
-  staleNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: MOBILE_PALETTE.steelTint,
-    borderWidth: 1,
-    borderColor: MOBILE_PALETTE.navBorder,
-    borderRadius: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    marginBottom: 10,
-  },
-  staleNoticeText: {
-    color: MOBILE_PALETTE.muted,
-    fontSize: 11,
-    flex: 1,
-  },
+  sekmeler: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  sekme: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10 },
+  seciliSekme: { backgroundColor: MOBILE_PALETTE.steelTint },
+  sekmeMetni: { color: MOBILE_PALETTE.steel, fontWeight: '700' },
   content: {
     flex: 1,
     paddingHorizontal: 16,
@@ -283,8 +212,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   newPostsPill: {
-    position: 'absolute',
-    top: 8,
+    marginBottom: 10,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',

@@ -50,7 +50,7 @@ export function useSettings(): UseSettingsResult {
   const handleDeleteAccount = useCallback(async () => {
     // Trakt hesabına HİÇ dokunulmaz (Trakt zaten silinemez, kendi API'si de
     // yok) — yalnızca KaymakTV'nin sunucusundaki (Supabase: users satırı,
-    // CASCADE ile feed_activities + comments) ve cihazdaki veriler silinir.
+    // CASCADE ile feed_posts + comments) ve cihazdaki veriler silinir.
     // Sunucu silme isteği BAŞARISIZ olursa yerel oturumu da temizlemiyoruz —
     // aksi halde kullanıcı verisi hâlâ sunucuda dururken "silindi" sanıp
     // tekrar denemezdi.

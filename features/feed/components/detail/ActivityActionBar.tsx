@@ -8,7 +8,7 @@ import { FeedActivity } from '../../types';
 interface Props {
   activity: FeedActivity;
   onToggleLike: () => void;
-  isLiking: boolean;
+  likeDisabled: boolean;
   onShare: () => void;
   /** Verilirse yorum düğmesi ve yorum sayısı görünür (yalnız kullanıcı yayını). */
   onPressComment?: () => void;
@@ -17,7 +17,7 @@ interface Props {
 }
 
 /** C2 · Beğeni / yorum / paylaş satırı — detay sayfası ve sistem penceresi ortak. */
-export default function ActivityActionBar({ activity, onToggleLike, isLiking, onShare, onPressComment, showCounts = true }: Props) {
+export default function ActivityActionBar({ activity, onToggleLike, likeDisabled, onShare, onPressComment, showCounts = true }: Props) {
   const { t } = useTranslation('feed');
   const liked = !!activity.isLikedByMe;
   return (
@@ -40,7 +40,7 @@ export default function ActivityActionBar({ activity, onToggleLike, isLiking, on
         <TouchableOpacity
           style={styles.btn}
           onPress={onToggleLike}
-          disabled={isLiking || activity.isPending}
+          disabled={likeDisabled}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={t('detailLike', 'Beğen')}

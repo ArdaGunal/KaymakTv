@@ -1,4 +1,4 @@
-import { OUTBOX_PREFIX, validateJob, type WatchedDraft, type WatchedJob, type WatchedPart, type OutboxSession } from './types';
+import { OUTBOX_PREFIX, validateJob, izlemeNiyetleriniTamamla, izlemeIsiTamam, type WatchedDraft, type WatchedJob, type WatchedPart, type OutboxSession } from './types';
 
 /** M465 · Bizim sunucuya aynı anda gönderilen en çok sezon parçası. */
 const KAYMAK_DALGA = 4;
@@ -9,7 +9,6 @@ type Ports = {
   expand: (job: WatchedJob, part: WatchedPart, session: OutboxSession) => Promise<number[]>;
   kaymak: (job: WatchedJob, part: WatchedPart, session: OutboxSession) => Promise<void>;
   trakt: (job: WatchedJob, part: WatchedPart, session: OutboxSession) => Promise<void>;
-  publish: (job: WatchedJob, session: OutboxSession) => Promise<void>;
   refresh: (session: OutboxSession) => Promise<void>;
   changed: (jobs: WatchedJob[], error: boolean) => void;
 };
@@ -66,7 +65,9 @@ export function createWatchedOutbox(ports: Ports) {
           || !data.jobs.every((j: WatchedJob) => validateJob(j, s.owner))) {
           throw new Error('İşaretleme günlüğü okunamadı; korunuyor, üzerine yazılmadı.');
         }
-        jobs = data.jobs;
+        jobs = data.jobs.map(izlemeNiyetleriniTamamla);
+        if (jobs.some((job, i) => job !== data.jobs[i])) await save(s.owner, jobs);
+        if (!valid(s, gen)) return;
       }
       loaded = true;
       ports.changed(jobs, false);
@@ -75,7 +76,7 @@ export function createWatchedOutbox(ports: Ports) {
   const enqueue = async (draft: WatchedDraft) => {
     const s = requireSession();
     const gen = generation;
-    const job: WatchedJob = { ...draft, id: `${Date.now()}-${++counter}-${Math.random().toString(36).slice(2)}`, owner: s.owner, trakt: s.trakt };
+    const job: WatchedJob = { ...izlemeNiyetleriniTamamla(draft), id: `${Date.now()}-${++counter}-${Math.random().toString(36).slice(2)}`, owner: s.owner, trakt: s.trakt };
     if (!validateJob(job, s.owner)) throw new Error('Geçersiz işaretleme işlemi.');
     await lock(async () => {
       if (!valid(s, gen)) throw new Error('İşaretleme oturumu değişti.');
@@ -96,7 +97,7 @@ export function createWatchedOutbox(ports: Ports) {
     const run = async () => {
       try {
         while (valid(s, gen) && jobs.length > 0) {
-          const pendingJob = jobs.find((j) => !j.feedDone);
+          const pendingJob = jobs.find((j) => !izlemeIsiTamam(j));
           if (!pendingJob) {
             const completed = new Set(jobs.map((j) => j.id));
             await ports.refresh(s);
@@ -127,7 +128,7 @@ export function createWatchedOutbox(ports: Ports) {
           // aynı anda yüklenmesin. Kalanlar en çok 4'lü dalgalarla. Her parçanın
           // kontrol noktası kendi yazması bitince diske iner; kill/replay yalnız
           // bitmemiş parçaları tekrarlar. Trakt aşağıda SIRALI kalır.
-          const bekleyen = job.parts.filter((p) => !p.kaymakDone);
+          const bekleyen = job.parts.filter((p) => !p.kaymakDone && p.niyet !== 'toplu_temsilci');
           const kaymakYaz = async (part: WatchedPart) => {
             await ports.kaymak(job, part, s);
             part.kaymakDone = true;
@@ -136,7 +137,13 @@ export function createWatchedOutbox(ports: Ports) {
           if (bekleyen.length > 0) await kaymakYaz(bekleyen[0]);
           for (let i = 1; i < bekleyen.length; i += KAYMAK_DALGA) {
             if (!valid(s, gen)) return;
-            await Promise.all(bekleyen.slice(i, i + KAYMAK_DALGA).map(kaymakYaz));
+            const dalga = await Promise.allSettled(bekleyen.slice(i, i + KAYMAK_DALGA).map(kaymakYaz));
+            const hata = dalga.find((sonuc) => sonuc.status === 'rejected');
+            if (hata?.status === 'rejected') throw hata.reason;
+          }
+          for (const part of job.parts) {
+            if (!valid(s, gen)) return;
+            if (!part.kaymakDone && part.niyet === 'toplu_temsilci') await kaymakYaz(part);
           }
           for (let i = 0; i < job.parts.length; i++) {
             let part = job.parts[i];
@@ -155,11 +162,6 @@ export function createWatchedOutbox(ports: Ports) {
             }
           }
           if (!valid(s, gen)) return;
-          if (!job.feedDone) {
-            await ports.publish(job, s);
-            job.feedDone = true;
-            await update(s, gen, job.id, job);
-          }
           // Hızlı bir turun bütün yazmaları biter, sonra TEK tam tazeleme.
         }
       } catch (error) {

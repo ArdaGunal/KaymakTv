@@ -18,7 +18,7 @@ import { Ban } from '../../components/icons';
 import { SettingsHeader } from '../../components/settings/SettingsHeader';
 import { useAuth } from '../../context/AuthContext';
 import { getMyBlockedUsers, unblockUser, BlockedUser } from '../../features/feed/services/userBlocks';
-import { invalidateFeedCache, invalidateVisibleUserIds } from '../../features/feed/services/feedApi';
+import { invalidateFeedCache } from '../../features/feed/services/feedApi';
 import { confirmAsync, notify } from '../../utils/confirmDialog';
 
 const DESKTOP_BREAKPOINT = 768;
@@ -100,7 +100,6 @@ export default function BlockedUsersScreen() {
     try {
       // 🪪 `users.id` ile (M339): Google-only kişinin slug'ı yok.
       await unblockUser(accessToken, { userId: user.id });
-      invalidateVisibleUserIds();
       invalidateFeedCache();
       setUsers((list) => list.filter((u) => u.id !== user.id));
     } catch (error) {

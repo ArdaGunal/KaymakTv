@@ -18,13 +18,11 @@ const { parseEpisodeCode } = load('features/feed/hooks/useOpenEpisode.ts');
 const oku = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 // Ayrım — Worker yorum kapısıyla aynı kural (not VEYA puan).
-T.ok('Gonderi = yayin', isUserPublished({ activityType: 'posted', note: 'x' }));
-T.ok('Inceleme = yayin', isUserPublished({ activityType: 'reviewed', note: 'x' }));
-T.ok('Yazisiz puan = yayin (kullanici karari)', isUserPublished({ activityType: 'rated', rating: 8 }));
-T.ok('Alintili izleme = yayin', isUserPublished({ activityType: 'watched_episode', note: 'harika' }));
-T.ok('Ciplak izleme = sistem', !isUserPublished({ activityType: 'watched_episode' }) && !isUserPublished({ activityType: 'completed_show', note: '' }));
-const worker = path.join(root, '../kaymaktv-feedback-worker/src/routes/feedComment.js');
-if (fs.existsSync(worker)) T.ok('Worker yorum kapisi hala not || puan', /if \(!activity\.note && activity\.rating == null\)/.test(fs.readFileSync(worker, 'utf8')));
+T.ok('Gonderi = yayin', isUserPublished({ kartTuru: 'gonderi', activityType: 'posted', note: 'x' }));
+T.ok('Inceleme = yayin', isUserPublished({ kartTuru: 'gonderi', activityType: 'reviewed', note: 'x' }));
+T.ok('Puan karti = sistem', !isUserPublished({ kartTuru: 'sistem', activityType: 'rated', rating: 8 }));
+T.ok('Alintili izleme = yayin', isUserPublished({ kartTuru: 'gonderi', activityType: 'watched_episode', note: 'harika' }));
+T.ok('Ciplak izleme = sistem', !isUserPublished({ kartTuru: 'sistem', activityType: 'watched_episode' }));
 
 // Tam tarih.
 const simdi = new Date(2026, 9, 10, 12, 0);
@@ -45,7 +43,5 @@ T.ok('Yorum ikonu -> detay, yorum kutusu odakli', /actions\.openDetail\(true\)/.
 T.ok('Eski alttan yorum penceresi kalkti', !fs.existsSync(path.join(root, 'features/feed/components/FeedCommentSheet.tsx')));
 T.ok('Yazilmis yorumla cikis onay ister (Y16 korumasi tasindi)', /beforeRemove/.test(detay) && /confirmAsync/.test(detay));
 T.ok('Bolume git: kimlik katalogdan cozulur, 0 ile ACILMAZ', /getEpisodeDetail/.test(bolum) && /if \(!epId\) return fallback\(\)/.test(bolum));
-T.ok('Detay verisi once store (ag beklemez), begeni durumu ile tazelenir', /useFeedStore\(\(s\)/.test(oku('features/feed/hooks/useActivityDetail.ts')) && /withLikes: true/.test(oku('features/feed/hooks/useActivityDetail.ts')));
-T.ok('Realtime yolu begeni sorgusu eklemez (A-4)', /withLikes\?: boolean/.test(oku('features/feed/services/feedApi.ts')) && !/fetchActivityById\([^)]*withLikes/.test(oku('features/feed/hooks/useFeedRealtime.ts')));
-T.ok('Pencere her platformda ekranin ortasinda (kullanici duzeltmesi)', /justifyContent: 'center'/.test(oku('features/feed/components/detail/SystemActivitySheet.tsx')) && !/flex-end/.test(oku('features/feed/components/detail/SystemActivitySheet.tsx')));
+T.ok('Sistem detayinda sosyal eylem satiri yok', !oku('features/feed/components/detail/SystemActivityBody.tsx').includes('ActivityActionBar'));
 T.bitir();

@@ -22,7 +22,7 @@ import { confirmAsync } from '../../utils/confirmDialog';
  * İnceleme yazma/düzenleme ekranı.
  *
  * ⚠️ v2: TEK yazma hedefi var. Worker'ın `/feed/review` ucuna yazılır, o da
- * yalnızca `feed_activities`'e yazar — **Trakt'a hiçbir şey gitmez**
+ * yalnızca `feed_posts`'e yazar — **Trakt'a hiçbir şey gitmez**
  * (bkz. docs/design/REVIEWS_PLAN.md v2 §1). Artık "iki kapı" sorunu yapısal olarak
  * imkânsız: dizi, film VE bölüm sayfalarının üçü de bu sheet'i kullanıyor
  * (bölüm incelemeleri F2'de açıldı, `episodeNumber` ile ayrışıyor ve `in_feed`
@@ -42,7 +42,7 @@ interface WriteReviewSheetProps {
   /** Düzenleme modunda mevcut inceleme metni (bizim DB'mizden). */
   initialBody?: string;
   initialSpoiler?: boolean;
-  onSubmit: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; askiMetni?: string | null }>;
+  onSubmit: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }>;
 }
 
 export default function WriteReviewSheet({
@@ -94,7 +94,7 @@ export default function WriteReviewSheet({
     // Kullanıcı ağı düzelip tekrar "Gönder"e basabilir.
     // (Sheet kapanma sıfırlaması bilinçli olarak `visible` AÇILIRKEN çalışıyor,
     // kapanırken değil — böylece burada state'i temizleyen bir yan etki yok.)
-    setErrorMessage(result.askiMetni ?? incelemeHataMetni(t, result.neden));
+    setErrorMessage(result.askiMetni ?? incelemeHataMetni(t, result.neden, result.durum));
   };
 
   /**

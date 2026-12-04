@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/oturumDenetimi';
 import { syncFeedActivity } from '../services/feedSync';
 import { feedSyncAtlanirMi, feedSyncSonTurOku, feedSyncSonTurYaz } from '../services/feedSyncAraligi';
 
@@ -7,21 +8,22 @@ import { feedSyncAtlanirMi, feedSyncSonTurOku, feedSyncSonTurYaz } from '../serv
 // çökse bile uygulamanın geri kalanı hiç etkilenmemeli.
 // ISTEK-SEL (M607): son başarılı (ya da 429 alan) turdan bu yana 2 dk geçmediyse atlanır
 // (art arda F5 Worker sınırına çarpıyordu) — bkz. `feedSyncAraligi.ts`.
-export function useFeedSyncTrigger(accessToken: string | null, isGuest: boolean, hazir: boolean) {
-  const hasSyncedRef = useRef(false);
+export function useFeedSyncTrigger(accessToken: string | null, isGuest: boolean, traktBagli: boolean) {
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const syncedEpoch = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!hazir || !accessToken || isGuest || hasSyncedRef.current) return;
-    hasSyncedRef.current = true;
+    if (!traktBagli || !accessToken || isGuest || syncedEpoch.current === epoch) return;
+    syncedEpoch.current = epoch;
     void (async () => {
-      if (feedSyncAtlanirMi(await feedSyncSonTurOku(), Date.now())) return;
+      if (feedSyncAtlanirMi(await feedSyncSonTurOku(), Date.now()) || epoch !== oturumKusagi()) return;
       try {
         await syncFeedActivity(accessToken);
-        feedSyncSonTurYaz();
+        if (epoch === oturumKusagi()) feedSyncSonTurYaz();
       } catch (error: any) {
-        if (error?.response?.status === 429) feedSyncSonTurYaz();
+        if (epoch === oturumKusagi() && error?.response?.status === 429) feedSyncSonTurYaz();
         console.warn('[Feed] Senkronizasyon başarısız:', error?.message);
       }
     })();
-  }, [accessToken, isGuest, hazir]);
+  }, [accessToken, isGuest, traktBagli, epoch]);
 }

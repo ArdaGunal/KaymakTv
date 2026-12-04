@@ -23,9 +23,9 @@ for (const f of ['screens/PublicProfileMobile.tsx', 'app/(protected)/user/[slug]
 
 T.H('Giris sirasi: once kutuphane');
 const duzen = oku('app/(protected)/_layout.tsx');
-T.ok('Akis ve aktarim hazir bekliyor', /useFeedSyncTrigger\(accessToken, isGuest, kutuphaneHazir\)/.test(duzen) && /useOtomatikAktarim\(kutuphaneHazir\)/.test(duzen));
+T.ok('Akis senkronu Trakt bagli hesapta, aktarim kutuphaneyi bekler', /useFeedSyncTrigger\(accessToken, isGuest, authProvider === 'trakt'\)/.test(duzen) && /useOtomatikAktarim\(kutuphaneHazir\)/.test(duzen));
 const akis = oku('features/feed/hooks/useFeedSyncTrigger.ts');
-T.ok('Akis senkronu hazir olmadan baslamaz', /if \(!hazir \|\|/.test(akis) && /\[accessToken, isGuest, hazir\]/.test(akis));
+T.ok('Akis senkronu Trakt baglantisini kontrol eder', /if \(!traktBagli \|\|/.test(akis) && /feedSyncAtlanirMi/.test(akis));
 const aktarim = oku('hooks/useOtomatikAktarim.ts');
 const cikis = aktarim.indexOf('m.durdur()');
 const bekleme = aktarim.indexOf('if (!hazir) return;');

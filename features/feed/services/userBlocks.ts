@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabaseClient';
 import * as SecureStore from '../../../utils/secureStorage';
@@ -38,6 +39,7 @@ const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 // ve üçüncü adıma hiç düşmeyecek.
 export const MY_USER_ID_STORAGE_KEY = 'myIdentity.supabaseUserId';
 
+let kimlikDiskIsi: Promise<unknown> = Promise.resolve();
 let myUserIdCache: { id: string | null; fetchedAt: number } | null = null;
 // HIZ-02 (M574): yeni girişte akış, kuyruklar ve Realtime aynı kimliği aynı anda çözüyor. Yoldaki çözüm paylaşılır.
 let yoldakiKimlik: Promise<string | null> | null = null;
@@ -49,7 +51,7 @@ export function invalidateMySupabaseUserId(): void {
   // bir id, bir sonraki hesabın oturumunda önceki kullanıcının kimliği olarak
   // okunurdu (K2'de bulunan önbellek sınıfının aynısı, kalıcı hâli).
   // Ateşle-ve-unut: `AuthContext` bu fonksiyonu senkron çağırıyor.
-  AsyncStorage.removeItem(MY_USER_ID_STORAGE_KEY).catch((error) =>
+  kimlikDiskIsi = kimlikDiskIsi.then(() => AsyncStorage.removeItem(MY_USER_ID_STORAGE_KEY)).catch((error) =>
     console.warn('[userBlocks] users.id diskten silinemedi:', error)
   );
 }
@@ -82,11 +84,11 @@ export async function setMySupabaseUserId(id: string): Promise<void> {
     return;
   }
   myUserIdCache = { id, fetchedAt: Date.now() };
-  try {
-    await AsyncStorage.setItem(MY_USER_ID_STORAGE_KEY, id);
-  } catch (error) {
-    console.warn('[userBlocks] users.id diske yazılamadı:', error);
-  }
+  const epoch = oturumKusagi();
+  kimlikDiskIsi = kimlikDiskIsi.then(async () => {
+    if (epoch === oturumKusagi()) await AsyncStorage.setItem(MY_USER_ID_STORAGE_KEY, id);
+  }).catch((error) => console.warn('[userBlocks] users.id diske yazılamadı:', error));
+  await kimlikDiskIsi;
 }
 
 export async function getMySupabaseUserId(): Promise<string | null> {
@@ -102,9 +104,13 @@ export async function getMySupabaseUserId(): Promise<string | null> {
 }
 
 async function kimligiCoz(): Promise<string | null> {
+  const epoch = oturumKusagi();
   // 1) Disk — sağlayıcıdan bağımsız, ağ gerektirmez.
   try {
+    await kimlikDiskIsi;
+    if (epoch !== oturumKusagi()) return null;
     const stored = await AsyncStorage.getItem(MY_USER_ID_STORAGE_KEY);
+    if (epoch !== oturumKusagi()) return null;
     if (isValidUserId(stored)) {
       myUserIdCache = { id: stored, fetchedAt: Date.now() };
       return stored;
@@ -131,9 +137,11 @@ async function kimligiCoz(): Promise<string | null> {
   //    fonksiyona) koymak, her çağıranın kendi başına telafi etmesinden
   //    daha güvenli — "ben kimim" sorusunun TEK cevabı burası.
   const token = await SecureStore.getItemAsync('traktAccessToken');
+  if (epoch !== oturumKusagi()) return null;
   if (isKaymakSessionToken(token) && token) {
     try {
       const profile = await getMyProfile(token);
+      if (epoch !== oturumKusagi()) return null;
       // 🔴 KORUMA ZORUNLU: Worker'ın `userId` döndüren sürümü deploy
       // edilmemişse bu alan `undefined` gelir. Korumasız bırakıldığında
       // diske `"undefined"` string'i yazıldı ve akış kalıcı olarak boş
@@ -154,8 +162,9 @@ async function kimligiCoz(): Promise<string | null> {
   // 3) Geriye uyumlu yol: Trakt slug'ı üzerinden çöz ve diske yaz, böylece
   //    bir dahaki sefere 1. adım yeterli olur.
   const slug = await getMyTraktSlug();
-  if (!slug) return null;
+  if (!slug || epoch !== oturumKusagi()) return null;
   const { data, error } = await supabase.from('users').select('id').eq('trakt_slug', slug).maybeSingle();
+  if (epoch !== oturumKusagi()) return null;
   if (error) throw error;
   const id = data?.id ?? null;
   myUserIdCache = { id, fetchedAt: Date.now() };
@@ -186,8 +195,10 @@ export async function getBlockedUserIds(force = false): Promise<Set<string>> {
     if (blockedIdsCache && Date.now() - blockedIdsCache.fetchedAt < CACHE_TTL.SHORT) return blockedIdsCache.ids;
     if (yoldakiEngelOkumasi) return yoldakiEngelOkumasi;
   }
+  const epoch = oturumKusagi();
   const bu: Promise<Set<string>> = engelleriOku()
     .then((ids) => {
+      if (epoch !== oturumKusagi()) return new Set<string>();
       // Yolda iken geçersiz kılındıysa (engelleme, çıkış) bu sonuç eskidir: önbelleğe yazılmaz.
       if (yoldakiEngelOkumasi === bu) blockedIdsCache = { ids, fetchedAt: Date.now() };
       return ids;

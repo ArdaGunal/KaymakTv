@@ -53,3 +53,7 @@ export const supabase = createClient(
   // M544: okumalara 6 sn sınır + tek yeniden deneme (bkz. `supabaseSinirliFetch.ts`).
   isConfigured ? { accessToken: supabaseErisimTokeni, global: { fetch: sinirliFetchKur() } } : undefined,
 );
+
+export async function akisUyeBelgesiniDogrula(): Promise<void> {
+  if (!await supabaseErisimTokeni()) throw new Error('Akış için üye belgesi alınamadı');
+}

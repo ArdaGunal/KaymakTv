@@ -1,27 +1,30 @@
-import React, { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { usePaylasim } from '../../../hooks/usePaylasim';
-import { notify } from '../../../utils/confirmDialog';
+import { confirmAsync, notify } from '../../../utils/confirmDialog';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { FeedActivity } from '../types';
+import { useLibraryActions } from '../../../context/LibraryContext';
+import { unwatchByEvent } from '../../../services/api/library';
+import { flushWatchedOutbox } from '../../../services/library/outbox/runtime';
 import { useAuth } from '../../../context/AuthContext';
 import { useMyUserId } from './useMyUserId';
 import { useQuickBlock } from './useQuickBlock';
 import { useFeedStore } from '../store/feedStore';
-import { setLike, setActivityNote } from '../services/feedSocial';
+import { setActivityNote } from '../services/feedSocial';
+import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
+import { akisKartiniOku } from '../services/akisOku';
+import { useAkisBegenisi } from './useAkisBegenisi';
 import { hataAskiMetni } from '../../../services/kuralOnayiKapisi';
 import {
   deleteActivitiesBulk,
   invalidateFeedCache,
   invalidateMediaReviewsCache,
-  invalidateUserFeedActivitiesCache,
 } from '../services/feedApi';
-import { useAktiviteSurumu } from '../store/aktiviteSurumu';
+import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
 import { buildMediaHref } from '../utils/feedNavigation';
 import { isUserPublished } from '../utils/activityKind';
 import { useOpenEpisode } from './useOpenEpisode';
-import NoteEditorModal from '../components/NoteEditorModal';
-import ReportContentModal from '../components/ReportContentModal';
 
 /**
  * C2 · Bir aktivitenin kullanıcı eylemleri — akış kartı (FeedCard), detay
@@ -41,21 +44,22 @@ export function useActivityActions(
   const paylasHedefi = usePaylasim();
   const router = useRouter();
   const { accessToken, isGuest } = useAuth();
+  const { refreshLibrary } = useLibraryActions();
   const myUserId = useMyUserId();
   const { blockUserQuick } = useQuickBlock();
   const { openEpisode } = useOpenEpisode();
 
-  // İyimser (isPending) kartın gerçek id'si yok — sosyal etkileşim hedefi olamaz.
-  const isInteractive = !activity.isPending;
-  // 🪪 `users.id` ile (M339 · §F6): slug'la sorulunca Google-only kullanıcı
-  // KENDİ kartında "Sil" yerine "Engelle" görüyordu.
-  const isOwnActivity = isInteractive && !!myUserId && myUserId === activity.user.id;
+  const isOwnActivity = !!myUserId && myUserId === activity.user.id;
   const published = isUserPublished(activity);
   // Yorum yalnız kullanıcının yayınına (Worker `handleFeedComment` aynı kural).
-  const canComment = isInteractive && published;
+  const canComment = published;
   const hasShow = activity.showId != null && activity.mediaType != null;
 
-  const [isLiking, setIsLiking] = useState(false);
+  const { begeniler, degistir, uye } = useAkisBegenisi();
+  const begeni = begeniler.get(`activity:${activity.id}`);
+  const canLike = published && uye;
+  const isLikedByMe = begeni?.begendim ?? activity.isLikedByMe ?? false;
+  const likeCount = begeni?.sayac ?? activity.likeCount;
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -69,51 +73,59 @@ export function useActivityActions(
     [activity.id, onLocalPatch]
   );
 
-  const toggleLike = useCallback(async () => {
-    if (!accessToken || isGuest || isLiking || !isInteractive) return;
-    const nextLiked = !activity.isLikedByMe;
-    const fark = nextLiked ? 1 : -1;
-    const iyimser = Math.max(0, activity.likeCount + fark);
-    patch({ isLikedByMe: nextLiked, likeCount: iyimser });
-    setIsLiking(true);
-    try {
-      await setLike(accessToken, 'activity', activity.id, nextLiked);
-    } catch (error) {
-      console.warn('[Feed] Beğeni gönderilemedi:', error);
-      // B-4 (M489): GÖRELİ geri al — bekleme sırasında Realtime başkasının beğenisiyle
-      // kesin sayıyı getirmiş olabilir; eski anlık değeri yazmak onu silerdi.
-      const simdiki = useFeedStore.getState().activities.find((a) => a.id === activity.id)?.likeCount ?? iyimser;
-      patch({ isLikedByMe: !nextLiked, likeCount: Math.max(0, simdiki - fark) });
-    } finally {
-      setIsLiking(false);
-    }
-  }, [accessToken, isGuest, isLiking, isInteractive, activity.id, activity.isLikedByMe, activity.likeCount, patch]);
+  const toggleLike = () => canLike
+    ? degistir('activity', activity.id, isLikedByMe, likeCount)
+    : Promise.resolve();
 
   const saveNote = async (note: string, spoiler: boolean) => {
     // Oturum yoksa sessiz dönmek «buton çalışmıyor» hissi veriyordu (AI_RULES).
-    if (!accessToken) {
+    if (!accessToken || isGuest || !isOwnActivity) {
       setNoteError(t('noteSaveAuthError', 'Oturumun bulunamadı, tekrar giriş yap.'));
       return;
     }
+    if (isSavingNote) return;
+    const epoch = oturumKusagi();
     setIsSavingNote(true);
     setNoteError(null);
     try {
-      const saved = await setActivityNote(accessToken, activity.id, note || null, spoiler);
+      const metin = note.trim() || null;
+      const izlemeNotu = published && (activity.activityType === 'watched_episode' || activity.activityType === 'watched_movie');
+      if (!metin && izlemeNotu) {
+        const guncel = await akisKartiniOku(activity.id, false);
+        if (epoch !== oturumKusagi()) return;
+        if (!guncel || guncel.kartTuru !== 'gonderi' || guncel.id !== activity.id) throw { durum: 404 };
+        if ((guncel.commentCount > 0 || guncel.likeCount > 0) && !await confirmAsync(
+          t('noteDeleteTitle'), t('noteDeleteText'), t('common:delete'), t('common:cancel'),
+        )) return;
+      }
+      if (epoch !== oturumKusagi()) return;
+      const saved = await setActivityNote(accessToken, activity.id, metin, spoiler);
       // ⚠️ activityAt BİLİNÇLİ OLARAK yamanmıyor — kart kronolojik yerinde kalır.
-      patch({ note: saved.note, noteSpoiler: saved.noteSpoiler });
+      if (epoch !== oturumKusagi()) return;
+      if (saved.id === activity.id && published && saved.note !== null) {
+        patch({ note: saved.note, noteSpoiler: saved.noteSpoiler });
+        if (activity.activityType === 'reviewed' && activity.showId != null && activity.mediaType) {
+          invalidateMediaReviewsCache(activity.showId, activity.mediaType, activity.episodeNumber);
+        }
+      } else {
+        invalidateFeedCache();
+      }
       setNoteModalVisible(false);
     } catch (error: any) {
+      if (epoch !== oturumKusagi()) return;
       console.warn('[Feed] Not kaydedilemedi:', error);
       // M613: askı reddi nedeniyle gösterilir.
-      setNoteError(hataAskiMetni(error) ?? t('noteSaveError', 'Alıntı kaydedilemedi, tekrar dene.'));
+      const anahtar = akisYazimHataAnahtari(error);
+      setNoteError(hataAskiMetni(error) ?? (anahtar ? t(anahtar) : t('noteSaveError', 'Alıntı kaydedilemedi, tekrar dene.')));
     } finally {
-      setIsSavingNote(false);
+      if (epoch === oturumKusagi()) setIsSavingNote(false);
     }
   };
 
   const share = useCallback(async () => {
+    if (!published) return;
     await paylasHedefi({ tur: 'activity', id: activity.id }, t('shareActivityMsg'));
-  }, [paylasHedefi, activity.id, t]);
+  }, [paylasHedefi, published, activity.id, t]);
 
   // Takip durumu kanonik slug ile anahtarlı ama rota kullanıcı adıyla çözülüyor
   // (bkz. eski FeedCard notu) — davranış aynen korunur.
@@ -129,10 +141,9 @@ export function useActivityActions(
   /** C2 · Yayın → tam ekran detay; `yorum` true ise yorum kutusu odaklı açılır. */
   const openDetail = useCallback(
     (yorum = false) => {
-      if (!isInteractive) return;
       router.push((`/activity/${activity.id}` + (yorum ? '?yorum=1' : '')) as any);
     },
-    [router, isInteractive, activity.id]
+    [router, activity.id]
   );
 
   /**
@@ -144,24 +155,20 @@ export function useActivityActions(
    */
   const deleteOwn = useCallback(async (): Promise<boolean> => {
     if (!isOwnActivity || !accessToken || isGuest) return false;
-    const store = useFeedStore.getState();
-    const kaldirilan = store.activities.filter((a) => a.id === activity.id);
-    kaldirilan.forEach((a) => store.removeActivity(a.id));
+    const epoch = oturumKusagi();
     try {
       await deleteActivitiesBulk(accessToken, [activity.id]);
-      invalidateFeedCache();
-      invalidateUserFeedActivitiesCache();
+      if (epoch !== oturumKusagi()) return false;
       if (activity.activityType === 'reviewed' && activity.showId != null && activity.mediaType) {
         invalidateMediaReviewsCache(activity.showId, activity.mediaType, activity.episodeNumber);
       }
-      useAktiviteSurumu.getState().artir();
       return true;
     } catch (error) {
+      if (epoch !== oturumKusagi()) return false;
       console.warn('[Feed] Aktivite silinemedi:', error);
-      kaldirilan.forEach((a) => useFeedStore.getState().upsertActivity(a, false));
       notify(
         t('common:error', 'Hata'),
-        t('media:activityDeleteError', 'Aktivite(ler) silinirken bir sorun oluştu. Lütfen tekrar deneyin.')
+        t(akisYazimHataAnahtari(error) ?? 'media:activityDeleteError')
       );
       return false;
     }
@@ -176,7 +183,6 @@ export function useActivityActions(
    * (bkz. useOpenEpisode); çözülemezse dizi sayfası.
    */
   const openText = useCallback(() => {
-    if (!isInteractive) return;
     if (activity.activityType !== 'reviewed' || !hasShow) return openDetail();
     if (activity.episodeNumber) {
       const diziHref = buildMediaHref({ showId: activity.showId!, mediaType: 'show', tmdbId: activity.tmdbId });
@@ -185,7 +191,7 @@ export function useActivityActions(
     }
     const href = buildMediaHref({ showId: activity.showId!, mediaType: activity.mediaType!, tmdbId: activity.tmdbId });
     router.push((href + yorumEki(activity, href.includes('?'))) as any);
-  }, [isInteractive, activity, hasShow, openDetail, openEpisode, router]);
+  }, [activity, hasShow, openDetail, openEpisode, router]);
 
   /** CardMenu'ye verilecek eylemler — `onDelete` çağıranın (silme yolu ekrana göre değişir). */
   // Silme onayı türüne göre (DIL-05). Kart menüsü ve detay AYNI metni kullanır —
@@ -197,51 +203,62 @@ export function useActivityActions(
         ? { title: t('postDeleteConfirmTitle', 'Gönderiyi Sil'), message: t('postDeleteConfirmMessage', 'Bu gönderiyi silmek istediğine emin misin? Bu işlem geri alınamaz.') }
         : undefined;
 
+  const olayId = (activity.activityType === 'watched_episode' || activity.activityType === 'watched_movie')
+    ? (published ? activity.kaynakOlayId : activity.id) : undefined;
+  const deleteWatch = async () => {
+    if (!isOwnActivity || !accessToken || isGuest || !olayId) return;
+    const epoch = oturumKusagi();
+    if (!await confirmAsync(t('deleteWatchTitle'), t('deleteWatchText'), t('common:delete'), t('common:cancel'))
+        || epoch !== oturumKusagi()) return;
+    try {
+      await flushWatchedOutbox();
+      if (epoch !== oturumKusagi()) return;
+      await unwatchByEvent(olayId);
+      if (epoch !== oturumKusagi()) return;
+      invalidateFeedCache();
+      await refreshLibrary().catch((error) => console.warn('[Kütüphane] Yenileme tamamlanamadı:', error));
+    } catch (error) {
+      if (epoch === oturumKusagi()) notify(t('common:error'), t(akisYazimHataAnahtari(error) ?? 'feed:deleteWatchError'));
+    }
+  };
+
   const menuProps = {
     deleteConfirm,
-    onEdit: isOwnActivity ? () => setNoteModalVisible(true) : undefined,
-    onShare: share,
-    onReport: isInteractive && !isOwnActivity ? () => setReportModalVisible(true) : undefined,
+    onDeleteWatch: isOwnActivity && olayId ? deleteWatch : undefined,
+    onEdit: isOwnActivity && activity.activityType !== 'rated' ? () => setNoteModalVisible(true) : undefined,
+    onShare: published ? share : undefined,
+    onReport: canComment && !isGuest && !isOwnActivity ? () => setReportModalVisible(true) : undefined,
     onBlock:
-      isInteractive && !isOwnActivity && accessToken && !isGuest
+      !isOwnActivity && accessToken && !isGuest
         ? () => blockUserQuick({ userId: activity.user.id })
         : undefined,
   };
 
-  const modals = (
-    <>
-      {isOwnActivity && (
-        <NoteEditorModal
-          visible={noteModalVisible}
-          initialNote={activity.note ?? ''}
-          initialSpoiler={!!activity.noteSpoiler}
-          saving={isSavingNote}
-          error={noteError}
-          onSave={saveNote}
-          onCancel={() => {
-            setNoteError(null);
-            setNoteModalVisible(false);
-          }}
-        />
-      )}
-      {isInteractive && !isOwnActivity && (
-        <ReportContentModal
-          visible={reportModalVisible}
-          targetType="activity"
-          targetId={activity.id}
-          onClose={() => setReportModalVisible(false)}
-        />
-      )}
-    </>
-  );
+  const noteEditor = menuProps.onEdit ? {
+    visible: noteModalVisible,
+    initialNote: activity.note ?? '',
+    initialSpoiler: !!activity.noteSpoiler,
+    saving: isSavingNote,
+    error: noteError,
+    onSave: saveNote,
+    onCancel: () => {
+      setNoteError(null);
+      setNoteModalVisible(false);
+    },
+  } : null;
+  const reportEditor = menuProps.onReport ? {
+    visible: reportModalVisible,
+    targetType: 'activity' as const,
+    targetId: activity.id,
+    onClose: () => setReportModalVisible(false),
+  } : null;
 
   return {
-    isInteractive,
     isOwnActivity,
     published,
     canComment,
     hasShow,
-    isLiking,
+    canLike, isLikedByMe, likeCount,
     toggleLike,
     share,
     openProfile,
@@ -253,7 +270,8 @@ export function useActivityActions(
     /** Store + çağıranın yerel kopyasına kısmi yama (C3 puan düzenleme). */
     patch,
     menuProps,
-    modals,
+    noteEditor,
+    reportEditor,
   };
 }
 

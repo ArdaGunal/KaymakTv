@@ -15,11 +15,11 @@ import SyncStatusBanner from '../../components/SyncStatusBanner';
 import { useAdOnayKapisi } from '../../hooks/useAdOnayKapisi';
 
 export default function ProtectedLayout() {
-  const { accessToken, isGuest } = useAuth();
+  const { accessToken, isGuest, authProvider } = useAuth();
   const token = isGuest ? null : accessToken;
   // HIZ-02 B3: önce görünen veri (kütüphane), sonra akış ve aktarım.
   const kutuphaneHazir = useKutuphaneHazir();
-  useFeedSyncTrigger(accessToken, isGuest, kutuphaneHazir);
+  useFeedSyncTrigger(accessToken, isGuest, authProvider === 'trakt');
   useInboxSync(token);
   useNotificationTap(token);
   useOtomatikAktarim(kutuphaneHazir);

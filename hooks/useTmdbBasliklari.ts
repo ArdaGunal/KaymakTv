@@ -12,17 +12,18 @@ export function useTmdbBasliklari<T extends { ids?: { tmdb?: number | string } }
 ): T {
   const { i18n } = useTranslation();
   const tmdbId = Number(yapim?.ids?.tmdb) || null;
-  const [ek, setEk] = useState<TmdbBasliklari | null>(null);
+  const anahtar = tmdbId ? `${tur}:${tmdbId}:${i18n.language}` : null;
+  const [sonuc, setSonuc] = useState<{ anahtar: string; veri: TmdbBasliklari | null } | null>(null);
+  const ek = sonuc?.anahtar === anahtar ? sonuc.veri : null;
 
   useEffect(() => {
-    setEk(null);
-    if (!tmdbId) return undefined;
+    if (!tmdbId || !anahtar) return undefined;
     let canli = true;
     getTmdbBasliklari(tmdbId, tur, i18n.language).then((sonuc) => {
-      if (canli) setEk(sonuc);
+      if (canli) setSonuc({ anahtar, veri: sonuc });
     });
     return () => { canli = false; };
-  }, [tmdbId, tur, i18n.language]);
+  }, [anahtar, tmdbId, tur, i18n.language]);
 
   return useMemo(() => (yapim && ek ? { ...yapim, ...ek } : yapim), [yapim, ek]);
 }

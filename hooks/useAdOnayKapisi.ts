@@ -35,13 +35,14 @@ export function useAdOnayKapisi(): string | null {
     const check = async () => {
       if (pending || iptal) return;
       const started = revision;
+      const epoch = oturumKusagi();
       pending = true;
       try {
         const p = await getMyProfile(accessToken);
-        if (iptal || started !== revision) return;
+        if (iptal || started !== revision || epoch !== oturumKusagi()) return;
         // M525 (c): oturum başına bir kez — cihazdaki «ben» sunucuyla aynı mı (Hesap Seç sonrası başka cihaz).
         await benKimliginiDogrula(p.userId);
-        if (iptal || started !== revision) return;
+        if (iptal || started !== revision || epoch !== oturumKusagi()) return;
         if (p.adOnaylandi === false) router.replace('/(public)/profil-olustur');
         else {
           const userId = normalizeNotificationId(p.userId);

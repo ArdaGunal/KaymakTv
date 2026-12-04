@@ -132,6 +132,8 @@ let onayMetni;
 let yazma = 0;
 let dil = tr;
 const hook = yukle('hooks/useFollowState.ts', {
+  '../services/auth/sessionEpoch': yukle('services/auth/sessionEpoch.ts', {}),
+  '../features/feed/services/feedApi': { invalidateFeedCache: () => { throw new Error('Iptal edilen takip akisi yenilememeli'); } },
   react: { useCallback: (f) => f, useEffect: () => {}, useState: (v) => [v, () => {}] },
   'react-native': { Alert: { alert: () => {} } },
   'react-i18next': { useTranslation: () => ({ t: (k, fallback) => dil[k] ?? fallback }) },

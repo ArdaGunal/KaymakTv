@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { akisGorunurlugunuYenile } from '../../features/feed/services/feedApi';
+import { oturumKusagi } from '../auth/sessionEpoch';
 // 🔴 `expo-secure-store` DEĞİL, PLATFORM FARKINDA SARMALAYICI (2026-09-10).
 // Web'de yerel bir anahtarlık yok; ham SecureStore orada FIRLATIYOR. Bu dosya
 // havuzdaki 13 token okuyucudan (`social.ts`, `traktClient.ts`, `feedPublish.ts`
@@ -11,6 +13,8 @@ import { geciciseBirKezDaha } from '../../utils/geciciseTekrarla';
 
 import { isKaymakSessionToken } from './traktClient';
 import type { DiziYayinBilgisi } from '../../utils/diziYayinDurumu';
+import type { KutuphaneIlerlemesi, KutuphaneYaniti } from './libraryTypes';
+export type { KutuphaneIlerlemesi, KutuphaneYaniti } from './libraryTypes';
 
 // HIZ-02 (M574): Worker'ın en kötü süresinden büyük (kimlik okuması 8 sn + RPC 12 sn). 15 sn'de vazgeçen istemci,
 // Worker hâlâ çalışırken ikinci isteği yolluyordu. Takılmada Worker çoğunlukla 2–7 sn'de döner.
@@ -127,7 +131,9 @@ const istek = async (
 
   // 🔴 `user_id` GÖNDERİLMİYOR — Worker onu TOKEN'DAN çözüyor (plan §5.3).
   // Buraya bir `userId` alanı eklemek klasik mass-assignment açığı olurdu.
+  const epoch = oturumKusagi();
   const token = await SecureStore.getItemAsync('traktAccessToken');
+  if (!token || epoch !== oturumKusagi()) throw new Error('Oturum bulunamadı.');
 
   try {
     const res = await axios.post(
@@ -135,6 +141,10 @@ const istek = async (
       { ...govde, traktAccessToken: token },
       { headers: { 'Content-Type': 'application/json' }, timeout: 15000 },
     );
+    if (res.data?.success !== true) throw new Error('Kütüphane yazımı doğrulanamadı.');
+    if (epoch === oturumKusagi() && (aile === 'rating' || aile === 'watched' && govde.op === 'sil')) {
+      akisGorunurlugunuYenile();
+    }
     return res.data as LibraryYanit;
   } catch (error: any) {
     // Worker hata durumlarında da JSON gövde döner; axios 4xx/5xx'i
@@ -160,7 +170,7 @@ const istek = async (
 /** Tek bölüm. `watchedAt` verilmezse sunucu şimdiyi kullanır. */
 export const markEpisodeWatched = (
   showId: number, season: number, episode: number, watchedAt?: string,
-) => istek('watched', { op: 'ekle', trakt: { showId, season, episode }, watchedAt });
+) => istek('watched', { op: 'ekle', trakt: { showId, season, episode }, watchedAt, niyet: 'tekil' });
 
 /**
  * Aynı sezondan ÇOK bölüm — TEK istek.
@@ -168,7 +178,10 @@ export const markEpisodeWatched = (
  */
 export const markEpisodesWatched = (
   showId: number, season: number, episodes: number[], watchedAt?: string,
-) => istek('watched', { op: 'ekle', trakt: { showId, season, episodes }, watchedAt });
+) => istek('watched', { op: 'ekle', trakt: { showId, season, episodes }, watchedAt, niyet: 'toplu_temsilci' });
+
+export const unwatchByEvent = (olayId: string) =>
+  istek('watched', { op: 'sil', olayId });
 
 export const unwatchSeason = (showId: number, season: number) =>
   istek('watched', { op: 'sil', trakt: { showId, season, episodes: '*' }, tumu: true });
@@ -212,31 +225,15 @@ export const unwatchLastMoviePlay = (movieId: number) =>
 export const unwatchShow = (showId: number) =>
   istek('watched', { op: 'sil', trakt: { showId }, tumu: true });
 
-// ── Puan ──────────────────────────────────────────────────────────────────
-//
-// 🔴🔴 ÖLÇEK SÖZLEŞMESİ — BURADAN GEÇEN HER SAYI 1-10'DUR
-// ==========================================================================
-// UI **5 YILDIZ** gösteriyor ama dahili ölçek **1-10** (Trakt'la aynı):
-//   `StarSlider` `width / 10` adımla çalışır; tam yıldızda
-//   `Math.ceil(discrete / 2) * 2` ile ÇİFT sayıya oturur.
-//     5 yıldız → 10 · 4 yıldız → 8 · 4,5 yıldız → 9 (TEK sayı)
-//   Geri okurken `utils/formatRating.ts` İKİYE BÖLER.
-//
-// ⚠️ İKİYLE ÇARPMA. `StarSlider` zaten 1-10 döndürüyor; çağrı yerlerindeki
-// "tekrar ×2 yapılmamalı" notları bu yüzden var (geçmişte yaşanmış hata).
-//
-// 🔴 GELECEKTEKİ "KENDİ ORTALAMAMIZ" İŞİNE NOT (`BACKLOG` §D11): ham
-// `AVG(rating)` **10 üzerinden** gelir. Gösterime çevirmeden ikiye bölünmezse
-// kullanıcı "10/10" görür — sessiz ve utandırıcı bir hata.
-
+// Puan ölçeği 1–10, Trakt'a puan yazılmaz.
 export const rateShow = (showId: number, rating: number) =>
-  istek('rating', { op: 'ekle', trakt: { showId }, rating, ratedType: 'show' });
+  istek('rating', { op: 'ekle', trakt: { showId }, rating, ratedType: 'show', niyet: 'tekil' });
 
 export const rateMovie = (movieId: number, rating: number) =>
-  istek('rating', { op: 'ekle', trakt: { movieId }, rating, ratedType: 'movie' });
+  istek('rating', { op: 'ekle', trakt: { movieId }, rating, ratedType: 'movie', niyet: 'tekil' });
 
 export const rateEpisode = (showId: number, season: number, episode: number, rating: number) =>
-  istek('rating', { op: 'ekle', trakt: { showId, season, episode }, rating, ratedType: 'episode' });
+  istek('rating', { op: 'ekle', trakt: { showId, season, episode }, rating, ratedType: 'episode', niyet: 'yok' });
 
 export const unrateShow = (showId: number) =>
   istek('rating', { op: 'sil', trakt: { showId } });
@@ -244,17 +241,9 @@ export const unrateShow = (showId: number) =>
 export const unrateMovie = (movieId: number) =>
   istek('rating', { op: 'sil', trakt: { movieId } });
 
-/**
- * Bölüm puanı — YALNIZCA bölüm Trakt kimliğiyle.
- *
- * 🔑 NEDEN AYRI: puanlama ekranları (`useShowDetailHandlers.handleRateEpisode`)
- * yalnızca `episodeTraktId` taşıyor; sezon/bölüm numarası ellerinde YOK ve o
- * kimlikten TÜRETİLEMEZ. Çağrı yerlerini imza değiştirmeye zorlamak yerine
- * Worker çözüyor (`resolveTraktLocator` → `{ episodeId }`), ayna
- * `trakt:episode` eşlemesini zaten taşıyor.
- */
+/** Worker bölümün Trakt kimliğini katalogdan çözer. */
 export const rateEpisodeById = (episodeId: number, rating: number) =>
-  istek('rating', { op: 'ekle', trakt: { episodeId }, rating, ratedType: 'episode' });
+  istek('rating', { op: 'ekle', trakt: { episodeId }, rating, ratedType: 'episode', niyet: 'yok' });
 
 export const unrateEpisodeById = (episodeId: number) =>
   istek('rating', { op: 'sil', trakt: { episodeId } });
@@ -273,142 +262,9 @@ export const addToFavorites = (konum: TraktKonumu) =>
 export const removeFromFavorites = (konum: TraktKonumu) =>
   istek('favorite', { op: 'sil', trakt: konum });
 
-// ── Gizleme ve durum ──────────────────────────────────────────────────────
-//
-// 🔴 GİZLEME BU DOSYADAN GEÇMEZ: yazımı `services/library/hiddenOutbox/transport.ts`
-// (`/library/hidden`, diske ACK'li kuyruk) yapar. `hiddenShowIds` yalnız kütüphaneyi
-// değil, `mapCalendar.ts` üzerinden BİLDİRİMLERİ de süzer; orada bir kayıp, kullanıcının
-// gizlediği dizi için bildirim almasına yol açar.
-//
-// Worker'ın `state` ailesi («bırakıldı», Trakt'ta karşılığı yok) duruyor ama istemcide
-// çağıranı yok; eski `hideShow/unhideShow/hideMovie/unhideMovie/setShowDropped/
-// clearShowState` sarmalayıcıları M608'de ölü kod olarak silindi (git geçmişinde).
-
 // ── Okuma ─────────────────────────────────────────────────────────────────
 
-/** `POST /library/sync`'in dönüşü. Şekil Trakt'ınkiyle hizalı (bkz. aşağı). */
-export type KutuphaneIlerlemesi = {
-  aired: number;
-  completed: number;
-  last_watched_at: string | null;
-  seasons: Array<{
-    number: number;
-    aired: number;
-    completed: number;
-    episodes: Array<{
-      number: number;
-      completed: boolean;
-      last_watched_at: string | null;
-      /** 081 · bu bölümün izleme sayısı (0 = izlenmedi). 081 öncesi sunucu göndermez. */
-      plays?: number;
-      title: string | null;
-      first_aired: string | null;
-    }>;
-  }>;
-  next_episode: { season: number; number: number; title: string | null } | null;
-  last_episode: { season: number; number: number; title: string | null } | null;
-  /** M492 · izlenen bölümlerin kendi sürelerinin toplamı (dk), TEKİL bölüm, sezon 0 hariç (bitiş özeti). */
-  watched_minutes?: number;
-  /** 081 · HER izlemenin süresi (dk), sezon 0 dahil — analiz toplamı bunu okur. */
-  play_minutes?: number;
-  /** 081 · ek tekrar izleme sayısı: Σ max(plays − 1, 0), sezon 0 dahil. */
-  rewatch_plays?: number;
-  /** 081 · süresi bilinmeyip dizinin ortalamasıyla sayılan izleme. */
-  estimated_plays?: number;
-  /** 081 · dizinin ortalaması da bilinmediği için 0 dk sayılan izleme. */
-  unknown_plays?: number;
-};
-
-export type KutuphaneYaniti = {
-  success: boolean;
-  diziler: Array<{
-    traktId: number;
-    title: string | null;
-    year: number | null;
-    tmdbId: number | null;
-    /** 🔑 BÖLÜM BAŞINA dakika (§C17.2). Trakt'ın `show.runtime`'ıyla aynı anlam;
-     *  istemci izlenen bölüm sayısıyla çarpıyor. Katalogda yoksa `null`. */
-    runtime: number | null;
-    /** 🔑 Tür etiketleri (§C18). "Favori tür" istatistiği bunu okuyor.
-     *  `047` uygulanana kadar `null` gelir — istemci sessizce atlar. */
-    genres: string[] | null;
-    language?: string | null;
-    original_title?: string | null;
-    titles?: Record<string, string> | null;
-    ilerleme: KutuphaneIlerlemesi;
-    yayin_durumu?: DiziYayinBilgisi['yayin_durumu'];
-    sonraki_yayin_at?: string | null;
-    sonraki_yayin_sezon?: number;
-    sonraki_yayin_bolum?: number;
-  }>;
-  filmler: Array<{
-    traktId: number;
-    title: string | null;
-    year: number | null;
-    tmdbId: number | null;
-    /** Filmin süresi, dakika (§C17.2). */
-    runtime: number | null;
-    /** Tür etiketleri (§C18). */
-    genres: string[] | null;
-    language?: string | null;
-    original_title?: string | null;
-    titles?: Record<string, string> | null;
-    last_watched_at: string | null;
-    plays: number;
-  }>;
-  /** `true` → yanıt EKSİK olabilir (sunucu tavanı aşıldı). Sessiz kırpma yok. */
-  kirpildi: boolean;
-
-  // ── Dört koleksiyon ailesi (T1 okuma, 2026-09-08) ─────────────────────
-  // 🔴 ŞEKİL İSTEMCİNİN MAĞAZASINA GÖRE, ölçülerek belirlendi:
-  //   `userRatingsShows` → `r.show.ids.trakt` · `useShowDetailHandlers.ts:42`
-  //   `userRatingsEpisodes` → `r.episode.ids.trakt` · `app/episode/[id].tsx:115`
-  //   `hiddenShowIds` → düz `number[]`
-  // ⚠️ `state` (bırakıldı) ailesi YOK — istemcide hiç yazılmıyor/okunmuyor
-  //    ("Bırak" eylemi `hidden`'a bağlı). Bkz. Worker `koleksiyonlar.js`.
-  puanDiziler: Array<{ show: any; rating: number }>;
-  puanFilmler: Array<{ movie: any; rating: number }>;
-  puanBolumler: Array<{ episode: { ids: { trakt: number } }; rating: number }>;
-  izlemeListesiDiziler: Array<{ listed_at: string | null; show: any }>;
-  izlemeListesiFilmler: Array<{ listed_at: string | null; movie: any }>;
-  favoriDiziler: Array<{ listed_at: string | null; show: any }>;
-  favoriFilmler: Array<{ listed_at: string | null; movie: any }>;
-  gizliDiziler: number[];
-  gizliFilmler: number[];
-};
-
-/**
- * Kullanıcının kütüphanesini BİZDEN okur — `fetchers.ts`'in Trakt
- * çağrılarının Kaymak karşılığı.
- *
- * 🔴 İLERLEME SUNUCUDA HESAPLANIYOR, burada değil. Katalog "kaç bölüm
- * yayınlandı"yı biliyor; istemci bilmiyor. Trakt'ın
- * `/shows/:id/progress/watched`'ı ne yapıyorsa Worker da onu yapıyor —
- * bu yüzden dönen şekil birebir aynı ve `showProgressMap`'e doğrudan
- * yazılabiliyor.
- *
- * ⚠️ TEK İSTEK. Dizi başına çağrı yapmak plan §6.2'nin (Y28) yasakladığı
- * desendir; Worker de içeride sabit sayıda sorgu ediyor.
- */
-/**
- * 📅 TAKVİM — Trakt'ın İKİ ucunun yerine geçer (T6.2b).
- *
- * Eskiden `getMyCalendarShows(33)` + `getMyCalendarMovies(33)`, yani İKİ
- * Trakt isteği. Aynı bilgi bizde: `catalog_entities.first_aired`.
- *
- * 🔑 DÖNEN ŞEKİL TRAKT'INKİYLE AYNI — `useDashboardData` ve
- * `mapCalendar` (bildirim zamanlayıcısı) bugün o şekli okuyor:
- *   dizi : { first_aired, episode: {season, number, title}, show: {ids, title} }
- *   film : { first_aired, movie: {ids, title} }
- *
- * 🔴 HATA FIRLATMAZ ama BOŞ LİSTE DE DÖNMEZ — `null` döner.
- *
- * Bu ayrım kritik ve `fetchers.ts`'in kuralıdır: `null` = "alamadım,
- * önbellektekini KORU", boş dizi = "gerçekten hiçbir şey yok". Boş
- * dönseydik geçici bir ağ hatası kullanıcının takvimini EKRANDAN SİLERDİ.
- * (T6.1'de tohumlamada kapatılan tuzağın aynısı — orada da dolu kaydı
- * boşla ezmek tüm tikleri silecekti.)
- */
+/** Takvim okunamazsa null, başarılı boş listede boş diziler döner. */
 export const fetchTakvim = async (
   gun = 33,
 ): Promise<{ diziler: any[]; filmler: any[] } | null> => {

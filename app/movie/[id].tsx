@@ -28,6 +28,7 @@ import SectionErrorBoundary from '../../components/SectionErrorBoundary';
 import Snackbar from '../../components/Snackbar';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
+import { akisYazimHataAnahtari } from '../../features/feed/services/akisYazimHatasi';
 import { gorunenBaslik } from '../../utils/gorunenBaslik';
 import { useTmdbBasliklari } from '../../hooks/useTmdbBasliklari';
 import MediaTrailer from '../../components/detail/MediaTrailer';
@@ -115,9 +116,6 @@ export default function MovieDetailScreen() {
   // karşılığı). Diziler sayfasındaki isHidden ile birebir aynı mekanizma.
   const isHidden = hiddenMovieIds.includes(traktIdNum);
 
-  // NOT: `MediaHero`'daki tetikleyici buton zaten `isGuest` ile koruyor —
-  // buradaki kontrol ikinci bir savunma katmanı (`handleToggleWatched` ile
-  // aynı desen, bkz. aşağısı).
   const handleRate = async (rating: number) => {
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
@@ -126,14 +124,10 @@ export default function MovieDetailScreen() {
     // StarSlider zaten 1-10 dahili ölçekte değer döndürür (Trakt ile aynı) — tekrar ×2 yapılmamalı.
     try {
       setLocalRating(traktIdNum, 'movie', rating);
-      // M477: kütüphanede olmayan film de akışa yayınlansın (başlık/tmdb ipucu).
-      await rateMedia(traktIdNum, 'movie', rating, {
-        title: gorunenBaslik(movieData, i18n.language),
-        tmdbId: Number(movieData?.ids?.tmdb ?? tmdbId) || undefined,
-      });
+      await rateMedia(traktIdNum, 'movie', rating);
     } catch (e) {
       removeLocalRating(traktIdNum, 'movie');
-      notify(t('common:error'), t('common:ratingSaveError', 'Puan kaydedilirken bir hata oluştu.'));
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingSaveError'));
       console.error(e);
     }
   };
@@ -147,26 +141,17 @@ export default function MovieDetailScreen() {
       removeLocalRating(traktIdNum, 'movie');
       await unrateMedia(traktIdNum, 'movie');
     } catch (e) {
-      // Optimistic revert requires knowing the old rating, but for remove we might just fetch
-      notify(t('common:error'), t('common:ratingRemoveError', 'Puan silinirken bir hata oluştu.'));
+      if (userRating != null) setLocalRating(traktIdNum, 'movie', userRating);
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingRemoveError'));
       console.error(e);
     }
   };
 
-  // Dizilerdeki bölüm izlemeyi geri alma ile aynı davranış: tek dokunuş,
-  // onay istemeden, sayfadan çıkmadan. Eskiden bu buton izlendikten sonra
-  // tamamen kilitleniyordu — geri almanın tek yolu "..." menüsündeki, onay
-  // isteyen ve sayfadan dışarı atan "Kaydı Sil" seçeneğiydi.
   const handleToggleWatched = async () => {
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
     }
-    // 🔴 M420 — DÖNEN SİMGE YOK (M416/M417 ile aynı gerekçe): hem
-    // `markMovieAsWatched` hem `deleteMediaFromHistory` mağazayı İYİMSER
-    // güncelliyor, yani rozet basar basmaz doğru. Simge o doğru durumu ağ
-    // turu bitene kadar gizliyordu (kullanıcı: "2-3 sn yuvarlak dönüyor").
-    // Çift basış görünmez kilitle engelleniyor.
     if (actionLoading) return;
     try {
       setActionLoading(true);

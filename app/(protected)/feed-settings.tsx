@@ -51,7 +51,7 @@ export default function FeedSettingsScreen() {
           <View style={styles.privacyErrorBox}>
             <AlertTriangle size={14} color="#f87171" />
             <Text style={styles.privacyErrorText}>
-              {t('settings:feedPrivacySaveError', 'Ayar kaydedilemedi — aktiviteler hâlâ ESKİ ayarla paylaşılıyor.')}
+              {feedPrivacy.saveError}
             </Text>
           </View>
         )}

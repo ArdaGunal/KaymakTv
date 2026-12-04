@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { DOGRULAMA_ESIGI_MS } from '../utils/gorunurlukDogrulama';
+const DOGRULAMA_ESIGI_MS = 15_000;
 
 /**
  * Uygulama arka plandan öne geldiğinde (en az `esikMs` arka planda kaldıysa) ve bağlantı koptuktan

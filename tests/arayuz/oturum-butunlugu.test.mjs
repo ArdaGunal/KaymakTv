@@ -66,7 +66,7 @@ B.onKimlikDegisti(() => { sifirlama++; });
 T.ok('Ayni id → hicbir sey', (await B.benKimliginiDogrula('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')) === false && sifirlama === 0);
 T.ok('🔴 Sunucu BASKA id → disk duzelir + kimlik onbellekleri sifirlanir', (await B.benKimliginiDogrula('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')) === true && yazilan === 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' && sifirlama === 1);
 T.ok('Kapida dogrulanan kimlik kullaniliyor', /await benKimliginiDogrula\(p\.userId\);/.test(oku('hooks/useAdOnayKapisi.ts')));
-T.ok('AuthContext sifirlama: akis, takip, engel, kimlik onbellekleri', /onKimlikDegisti\(\(\) => \{[\s\S]*?useFeedStore\.getState\(\)\.reset\(\);[\s\S]*?invalidateBlockedUserIds\(\);[\s\S]*?invalidateIdentityScopedFeedCaches\(\);/.test(auth));
+T.ok('Hesap kimliği değişince oturum kuşağı ve profil deposu yenilenir', /onKimlikDegisti\(\(\) => \{[\s\S]*?oturumKusaginiIlerlet\(\);[\s\S]*?useBenimProfilimStore\.getState\(\)\.sifirla\(\);/.test(auth));
 
 T.H('(d) Baglama / Hesap Sec oncesi bekleyen is uyarisi');
 T.ok('Trakt baglama baslamadan sorulur', /if \(!\(await bekleyenIsOnayi\(\)\)\) return;\s*await traktBaglamaNiyetiYaz\(\);/.test(oku('hooks/useGirisYontemleri.ts')));

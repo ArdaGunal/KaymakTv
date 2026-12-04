@@ -8,6 +8,7 @@ interface MediaPosterProps {
   tmdbId?: number;
   type?: 'show' | 'movie';
   title?: string;
+  catalogPoster?: string | null;
   style?: StyleProp<ImageStyle | ViewStyle>;
   placeholderTextLines?: number;
 }
@@ -24,11 +25,15 @@ const initialStateFor = (tmdbId: number | undefined, type: 'show' | 'movie') => 
   return { imageUrl: null, isLoading: true };
 };
 
-const MediaPoster = memo(({ tmdbId, type = 'show', title, style, placeholderTextLines = 2 }: MediaPosterProps) => {
+const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, placeholderTextLines = 2 }: MediaPosterProps) => {
   const { t } = useTranslation('common');
-  const [{ imageUrl, isLoading }, setState] = useState(() => initialStateFor(tmdbId, type));
+  const [{ imageUrl: varsayilanAfis, isLoading: varsayilanYukleniyor }, setState] = useState(() => initialStateFor(tmdbId, type));
+
+  const imageUrl = catalogPoster === undefined ? varsayilanAfis : catalogPoster;
+  const isLoading = catalogPoster === undefined && varsayilanYukleniyor;
 
   useEffect(() => {
+    if (catalogPoster !== undefined) return;
     let isMounted = true;
 
     // Önbellekte zaten varsa (senkron isabet), ağa hiç gitmeden anında göster.
@@ -63,7 +68,7 @@ const MediaPoster = memo(({ tmdbId, type = 'show', title, style, placeholderText
     return () => {
       isMounted = false;
     };
-  }, [tmdbId, type]);
+  }, [tmdbId, type, catalogPoster]);
 
   // Yükleniyorsa ve henüz URL yoksa (İskelet/Yükleniyor görünümü)
   if (isLoading && !imageUrl) {

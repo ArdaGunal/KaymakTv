@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { fetchInboxPage, mutateInbox, type InboxRow } from '../services/notificationApi';
 
 type InboxState = {
@@ -20,6 +20,8 @@ export function resetNotificationInbox(): void {
   scope = undefined;
   useNotificationInbox.setState(EMPTY_INBOX);
 }
+
+onOturumKusagiDegisti(resetNotificationInbox);
 
 function withScope(token: string): Scope {
   const epoch = oturumKusagi();

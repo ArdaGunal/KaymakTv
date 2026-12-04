@@ -20,6 +20,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import MediaPoster from '../../../components/MediaPoster';
 import { MarathonActivity } from '../types';
+import { useAkisYapimi } from '../hooks/useAkisYapimi';
 import { getMarathonMessage } from '../utils/marathonMessages';
 import { formatRelativeTime } from '../../../utils/formatRelativeTime';
 import { buildMediaHref } from '../utils/feedNavigation';
@@ -31,15 +32,13 @@ import { profilAdSatirlari } from '../../../utils/profilAdi';
 
 interface MarathonFeedCardProps {
   activity: MarathonActivity;
-  /** Akış VE Profil › Aktiviteler'in İKİSİ de geçer — bkz. FeedCard.tsx'teki
-   *  aynı prop. Yalnızca "Sil" — maraton kartının tek bir notu/kalıcı linki
-   *  olmadığı için (sentetik bir gruplama, gerçek bir feed_activities satırı
-   *  değil) Düzenle/Paylaş burada hiç YOK, bkz. docs/HISTORY.md Madde 156. */
+  detayda?: boolean;
   onDeleteActivity?: () => void | Promise<void>;
 }
 
-export default function MarathonFeedCard({ activity, onDeleteActivity }: MarathonFeedCardProps) {
+export default function MarathonFeedCard({ activity, onDeleteActivity, detayda = false }: MarathonFeedCardProps) {
   const { t } = useTranslation('feed');
+  const { showTitle, posterUrl } = useAkisYapimi(activity);
   const router = useRouter();
   const myUserId = useMyUserId();
   const { accessToken, isGuest } = useAuth();
@@ -52,7 +51,8 @@ export default function MarathonFeedCard({ activity, onDeleteActivity }: Maratho
   // "sildim" yanılsaması yaratıyordu.
   // 🪪 `users.id` ile (M339 · §F6) — bkz. FeedCard'daki aynı not.
   const isOwnActivity = !!myUserId && myUserId === activity.user.id;
-  const message = getMarathonMessage(profilAdSatirlari(activity.user.displayName, activity.user.username).baslik, activity.episodeCount, t);
+  const name = profilAdSatirlari(activity.user.displayName, activity.user.username).baslik;
+  const message = getMarathonMessage(name, activity.episodeCount, t);
   const accentColor = nativeColor('steel', message.color);
 
   const handlePressProfile = () => {
@@ -63,16 +63,14 @@ export default function MarathonFeedCard({ activity, onDeleteActivity }: Maratho
 
   // bkz. utils/feedNavigation.ts — dizi/film ayrımına göre doğru rota.
   // (Maraton her zaman dizidir ama yönlendirme mantığı tek yerde tutuluyor.)
-  const handlePressShow = () => router.push(buildMediaHref(activity) as any);
+  const handlePressShow = () => { if (activity.showId != null) router.push(buildMediaHref({ ...activity, showId: activity.showId }) as any); };
 
   // Hex rengine opaklık katmak için basit yardımcı (inline stil gerektiğinde)
   const colorAlpha = (hex: string, alpha: string) => `${hex}${alpha}`;
 
-  // C1 · Maraton kartının boş alanı → dizinin sayfası (kullanıcı kararı: detay
-  // sayfası yok — maraton tek bir kayıt değil, bölümlerin birleşimi).
   const card = (
     <Pressable
-      onPress={handlePressShow}
+      onPress={detayda ? undefined : () => router.push(`/activity/${activity.id}`)}
       // `hovered` yalnız web'de gelir (react-native-web).
       style={(state) => [
         styles.card,
@@ -82,10 +80,6 @@ export default function MarathonFeedCard({ activity, onDeleteActivity }: Maratho
     >
       <CardMenu
         onDelete={isOwnActivity ? onDeleteActivity : undefined}
-        // Rapor YOK: maraton kartı gerçek bir feed_activities satırı değil,
-        // birden çok bölüm-izlemenin sentetik gruplaması (bkz. yukarıdaki
-        // dosya başı notu) — tek bir target_id'ye bildirilemez. Engelleme ise
-        // kullanıcı KİMLİĞİ üzerinden çalıştığı için sorunsuz.
         onBlock={
           !isOwnActivity && accessToken && !isGuest
             ? () => blockUserQuick({ userId: activity.user.id })
@@ -118,14 +112,14 @@ export default function MarathonFeedCard({ activity, onDeleteActivity }: Maratho
         {/* Dinamik başlık (marathonMessages'tan gelir) */}
         <TouchableOpacity activeOpacity={0.7} onPress={handlePressProfile}>
           <Text style={styles.headline} numberOfLines={2}>
-            {message.headline}
+            {activity.tekrar ? t('marathonRewatched', { name }) : message.headline}
           </Text>
         </TouchableOpacity>
 
         {/* Dizi adı (tıklanabilir → dizi sayfası) + bölüm aralığı */}
         <Text style={styles.subtitle} numberOfLines={1}>
           <Text style={styles.showNameLink} onPress={handlePressShow}>
-            {activity.showTitle}
+            {showTitle}
           </Text>
           {' • '}
           {activity.episodeCount > 1
@@ -133,6 +127,7 @@ export default function MarathonFeedCard({ activity, onDeleteActivity }: Maratho
             : t('marathonSingleWatched', { episode: activity.firstEpisode })}
         </Text>
 
+        {activity.tekrarSayisi > 0 && <Text style={styles.timestamp}>{t('marathonRewatchCount', { count: activity.tekrarSayisi })}</Text>}
         {/* Göreceli zaman */}
         <Text style={styles.timestamp}>{formatRelativeTime(activity.activityAt, t)}</Text>
       </View>
@@ -140,9 +135,9 @@ export default function MarathonFeedCard({ activity, onDeleteActivity }: Maratho
       {/* ── Sağ: Poster + Bölüm Sayacı rozeti ────────────────────────────── */}
       <TouchableOpacity activeOpacity={0.8} onPress={handlePressShow} style={styles.posterWrap}>
         <MediaPoster
-          tmdbId={activity.tmdbId}
+          catalogPoster={posterUrl} tmdbId={activity.tmdbId}
           type="show"
-          title={activity.showTitle}
+          title={showTitle}
           style={styles.poster}
           placeholderTextLines={2}
         />

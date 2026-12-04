@@ -3,7 +3,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Rss, WifiOff } from '../../../components/icons';
-import type { FeedFilter } from '../utils/feedFilter';
+import type { AkisSekmesi } from '../services/akisOku';
 
 /**
  * Akış listesinin boş/alt durumları — `feed.tsx` 400 satırı aşınca (C6) oradan
@@ -11,17 +11,16 @@ import type { FeedFilter } from '../utils/feedFilter';
  */
 
 interface EmptyProps {
-  isFiltering: boolean;
-  filtre: FeedFilter;
+  kilitli?: boolean;
+  sekme: AkisSekmesi;
   /** "Veri yok" ile "yüklenemedi" AYRI durumlar — hata yutulup «Akışın Boş»
    *  denirse kullanıcıya yanlış bilgi verilir. */
   showError: boolean;
   onRetry: () => void;
 }
 
-export function FeedListEmpty({ isFiltering, filtre, showError, onRetry }: EmptyProps) {
+export function FeedListEmpty({ kilitli, sekme, showError, onRetry }: EmptyProps) {
   const { t } = useTranslation('feed');
-  if (isFiltering) return <ActivityIndicator style={styles.filterLoader} color={nativeColor('steel', "#38bdf8")} />;
   if (showError) {
     return (
       <View style={styles.emptyState}>
@@ -34,18 +33,14 @@ export function FeedListEmpty({ isFiltering, filtre, showError, onRetry }: Empty
       </View>
     );
   }
-  // C6 · filtreli boş sonuç «akışın boş» DEĞİL — çipler üstte kalır, kullanıcı geri döner.
-  const filtreli = filtre !== 'tumu';
   return (
     <View style={styles.emptyState}>
       <Rss size={40} color={nativeColor('border', "#334155")} />
       <Text style={styles.emptyTitle}>
-        {filtreli ? t('filterEmptyTitle', 'Burada henüz bir şey yok') : t('emptyTitle', 'Akışın Boş')}
+        {kilitli ? t('followingLockedTitle') : sekme === 'kesfet' ? t('discoverEmptyTitle') : t('emptyTitle')}
       </Text>
       <Text style={styles.emptyText}>
-        {filtreli
-          ? t('filterEmptyText', 'Son 30 günde bu filtrede gösterilecek bir şey yok.')
-          : t('emptyText', 'Takip ettiğin kişilerin izleme aktiviteleri burada görünecek.')}
+        {kilitli ? t('followingLockedText') : sekme === 'kesfet' ? t('discoverEmptyText') : t('emptyText')}
       </Text>
     </View>
   );
@@ -95,7 +90,6 @@ export function FeedListFooter({ isLoadingMore, loadMoreFailed, hasMore, hasData
 }
 
 const styles = StyleSheet.create({
-  filterLoader: { marginTop: 40 },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, gap: 8 },
   emptyTitle: { color: nativeColor('text', '#e2e8f0'), fontSize: 16, fontWeight: '700', marginTop: 8 },
   emptyText: { color: nativeColor('mutedDeep', '#64748b'), fontSize: 13, textAlign: 'center', paddingHorizontal: 40, lineHeight: 18 },

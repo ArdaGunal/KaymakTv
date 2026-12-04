@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
 import { confirmAsync, notify } from '../../../utils/confirmDialog';
 import { blockUser, type EngelHedefi } from '../services/userBlocks';
-import { invalidateFeedCache, invalidateVisibleUserIds } from '../services/feedApi';
+import { invalidateFeedCache } from '../services/feedApi';
 
 /**
  * Kart/yorum menülerinden TEK YÖNLÜ engelleme — `useBlockState` (profil
@@ -40,7 +40,6 @@ export function useQuickBlock() {
       setIsBlocking(true);
       try {
         await blockUser(accessToken, hedef);
-        invalidateVisibleUserIds();
         invalidateFeedCache();
       } catch (error) {
         console.warn('[Feed] Hızlı engelleme başarısız:', error);

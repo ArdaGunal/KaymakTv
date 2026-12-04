@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import MediaPoster from '../../../../components/MediaPoster';
 import { ChevronRight, EyeOff, Star } from '../../../../components/icons';
 import { FeedActivity } from '../../types';
+import { useAkisYapimi } from '../../hooks/useAkisYapimi';
 import { activityLabel } from '../../utils/activityLabel';
 import { formatRating } from '../../../../utils/formatRating';
 import { useActivityActions } from '../../hooks/useActivityActions';
@@ -25,6 +26,7 @@ interface Props {
  */
 export default function ActivityDetailHero({ activity, actions, menuProps, onPressRating }: Props) {
   const { t } = useTranslation('feed');
+  const { showTitle, posterUrl } = useAkisYapimi(activity);
   const [revealed, setRevealed] = useState(!activity.noteSpoiler);
   const label = activityLabel(activity, t);
   const puan = activity.rating != null ? Number(formatRating(activity.rating)) : null;
@@ -47,7 +49,7 @@ export default function ActivityDetailHero({ activity, actions, menuProps, onPre
         // Yazısız puan: cümlenin kendisi birincil içerik.
         <Text style={styles.sentence}>
           {label.before}
-          <Text style={styles.sentenceTitle} onPress={actions.openMedia}>{activity.showTitle}</Text>
+          <Text style={styles.sentenceTitle} onPress={actions.openMedia}>{showTitle}</Text>
           {label.after}
         </Text>
       )}
@@ -78,15 +80,15 @@ export default function ActivityDetailHero({ activity, actions, menuProps, onPre
           onPress={activity.activityType === 'reviewed' ? actions.openText : actions.openMedia}
           activeOpacity={0.8}
         >
-          <MediaPoster tmdbId={activity.tmdbId} type={activity.mediaType} title={activity.showTitle} style={styles.poster} placeholderTextLines={2} />
+          <MediaPoster catalogPoster={posterUrl} tmdbId={activity.tmdbId} type={activity.mediaType} title={showTitle} style={styles.poster} placeholderTextLines={2} />
           <View style={styles.mediaText}>
-            <Text style={styles.mediaTitle} numberOfLines={1}>{activity.showTitle}</Text>
+            <Text style={styles.mediaTitle} numberOfLines={1}>{showTitle}</Text>
             <Text style={styles.mediaSub} numberOfLines={1}>
               {activity.activityType === 'posted' || !activity.note
                 ? activity.mediaType === 'movie'
                   ? t('detailMovie', 'Film')
                   : t('detailShow', 'Dizi')
-                : `${label.before}${activity.showTitle ?? ''}${label.after}`}
+                : `${label.before}${showTitle ?? ''}${label.after}`}
             </Text>
           </View>
           <ChevronRight size={18} color={nativeColor('mutedDeep', "#64748b")} />

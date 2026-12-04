@@ -3,8 +3,6 @@
 // Trakt'taki eski puanlar yalnız ilk aktarımda içeri alınır (`FARK_AILELERI` onları koşmaz).
 // Bu dosya Trakt'a dokunursa `tests/arayuz/yazim-kapisi.test.mjs` kalır.
 import * as libraryApi from '../../api/library';
-import { resolveMediaMeta } from '../mediaMeta';
-import { publishActivities, retractLocalActivity, nowStamp } from '../../../features/feed/services/feedPublish';
 import {
   CACHE_KEYS,
   safeStorageSet,
@@ -58,44 +56,12 @@ export const removeLocalRating = (id: number, type: 'show' | 'movie' | 'episode'
   else if (type === 'episode') removeStateAndCache(setUserRatingsEpisodes, CACHE_KEYS.userRatingsEpisodes, 'episode');
 };
 
-/**
- * Dizi/film puanının TEK giriş noktası: bize yazar, Akış'a anında yayınlar.
- * Düşerse hata çağırana gider, iyimser ekran geri alınır.
- *
- * `ipucu` (M477): çağıran ekranın bildiği başlık/tmdb. Kütüphanede OLMAYAN yapım
- * puanlanınca `resolveMediaMeta` boş döner; kütüphane kaydı varsa o kazanır.
- */
-export const rateMedia = async (
-  id: number,
-  type: 'show' | 'movie',
-  rating: number,
-  ipucu?: { title?: string; tmdbId?: number }
-) => {
-  await (type === 'show' ? libraryApi.rateShow(id, rating) : libraryApi.rateMovie(id, rating));
+/** Puan ve sistem kartı aynı kütüphane yazımında güncellenir. */
+export const rateMedia = (id: number, type: 'show' | 'movie', rating: number) =>
+  type === 'show' ? libraryApi.rateShow(id, rating) : libraryApi.rateMovie(id, rating);
 
-  // Başlık/poster kütüphane dilimlerinden çözülür (bkz. services/library/mediaMeta.ts).
-  const kutuphane = resolveMediaMeta(id, type);
-  const meta = { title: kutuphane.title || ipucu?.title || '', tmdbId: kutuphane.tmdbId ?? ipucu?.tmdbId };
-  if (meta.title) {
-    publishActivities([
-      {
-        activityType: 'rated',
-        showId: id,
-        mediaType: type,
-        showTitle: meta.title,
-        tmdbId: meta.tmdbId,
-        rating,
-        activityAt: nowStamp(),
-      },
-    ]);
-  }
-};
-
-/** Akış kartını sunucuda `062` tetiği siler; burada yalnız yerel akış temizlenir. */
-export const unrateMedia = async (id: number, type: 'show' | 'movie') => {
-  await (type === 'show' ? libraryApi.unrateShow(id) : libraryApi.unrateMovie(id));
-  retractLocalActivity((a) => a.activityType === 'rated' && a.showId === id && a.mediaType === type);
-};
+export const unrateMedia = (id: number, type: 'show' | 'movie') =>
+  type === 'show' ? libraryApi.unrateShow(id) : libraryApi.unrateMovie(id);
 
 // 🔑 BÖLÜM PUANI: akışa yayın yok (şema dizi/film puanı taşıyor). İmza yalnız `epTraktId`:
 // `useShowDetailHandlers.handleRateEpisode` sezon/bölüm numarası taşımıyor, Worker kimliği

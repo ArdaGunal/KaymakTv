@@ -7,10 +7,14 @@ import { ChevronLeft, SearchX } from '../../components/icons';
 import { useTranslation } from 'react-i18next';
 import { useActivityDetail } from '../../features/feed/hooks/useActivityDetail';
 import { useActivityActions } from '../../features/feed/hooks/useActivityActions';
+import ActivityActionModals from '../../features/feed/components/ActivityActionModals';
 import { isUserPublished } from '../../features/feed/utils/activityKind';
 import PublishedActivityDetail from '../../features/feed/components/detail/PublishedActivityDetail';
+import { useOwnRatingEdit } from '../../features/feed/hooks/useOwnRatingEdit';
+import ActivityDetailHero from '../../features/feed/components/detail/ActivityDetailHero';
 import SystemActivityBody from '../../features/feed/components/detail/SystemActivityBody';
-import { FeedActivity } from '../../features/feed/types';
+import MarathonFeedCard from '../../features/feed/components/MarathonFeedCard';
+import { isMarathonActivity, FeedActivity } from '../../features/feed/types';
 import { useAppBack } from '../../hooks/useAppBack';
 import { normalizeNotificationId } from '../../features/notifications/services/notificationRoutes';
 
@@ -52,10 +56,12 @@ export default function ActivityDetailScreen() {
       {/* C2 · Kullanıcı yayını → tam ekran detay + yorumlar (taslak A).
           Sistem kaydı paylaşım linkiyle açıldıysa arkasında akış yok → yarım
           pencerenin içeriği tam sayfa (taslak B). */}
-      {!isLoading && activity && isUserPublished(activity) ? (
+      {!isLoading && activity && isMarathonActivity(activity) ? (
+        <ScrollView contentContainerStyle={styles.content}><MarathonFeedCard activity={activity} detayda /></ScrollView>
+      ) : !isLoading && activity && !isMarathonActivity(activity) && isUserPublished(activity) ? (
         <PublishedActivityDetail key={activity.id} activity={activity} patchLocal={patchLocal}
           focusComposer={yorum === '1'} targetCommentId={commentId} />
-      ) : !isLoading && activity ? (
+      ) : !isLoading && activity && !isMarathonActivity(activity) ? (
         <SystemActivityPage activity={activity} patchLocal={patchLocal} />
       ) : (
       <View style={styles.content}>
@@ -77,10 +83,19 @@ export default function ActivityDetailScreen() {
 /** Paylaşım linkiyle açılan sistem kaydı: yarım pencerenin içeriği, tam sayfada. */
 function SystemActivityPage({ activity, patchLocal }: { activity: FeedActivity; patchLocal: (p: Partial<FeedActivity>) => void }) {
   const actions = useActivityActions(activity, { onLocalPatch: patchLocal });
+  const geri = useAppBack();
+  const puan = useOwnRatingEdit(activity, actions, geri);
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <SystemActivityBody activity={activity} actions={actions} />
-      {actions.modals}
+      {activity.activityType === 'rated' ? (
+        <ActivityDetailHero activity={activity} actions={actions}
+          menuProps={{ ...actions.menuProps, onDelete: actions.isOwnActivity ? async () => {
+            if (await actions.deleteOwn()) geri();
+          } : undefined }}
+          onPressRating={puan.canEditRating ? puan.openRatingEditor : undefined} />
+      ) : <SystemActivityBody activity={activity} actions={actions} />}
+      {puan.ratingModal}
+      <ActivityActionModals noteEditor={actions.noteEditor} reportEditor={actions.reportEditor} />
     </ScrollView>
   );
 }

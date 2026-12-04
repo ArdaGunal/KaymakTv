@@ -18,14 +18,10 @@ import { unwatchEpisode } from './progressUndo';
 import { deleteMediaFromHistory } from './collections';
 import { CACHE_KEYS, safeStorageSet, setShowProgressMap, setWatchedMovies } from '../utils';
 import { flushWatchedOutbox } from '../outbox/runtime';
-import { formatEpisodeCode, retractLocalActivity } from '../../../features/feed/services/feedPublish';
 import { recordMutationResult } from '../../../utils/metrics';
 import { logError } from '../../../utils/errorLog';
 import { filmIzlemeSayisi, ilerlemedenBolumSayisi } from '../../../utils/izlemeSayisi';
 import { nesliArtir, mevcutIlerleme, tazelemeyiPlanla, geriAlVeyaTazele } from './progressState';
-
-const ayniAn = (a: string | null | undefined, b: string | null | undefined) =>
-  !!a && !!b && Date.parse(a) === Date.parse(b);
 
 export const unwatchLastEpisodePlay = async (showId: number, season: number, episode: number) => {
   // Bekleyen ekleme önce sunucuya iner: «en son izleme» sunucuda da en son olmalı.
@@ -39,10 +35,7 @@ export const unwatchLastEpisodePlay = async (showId: number, season: number, epi
     return yamali ? { ...prev, [showId]: yamali } : prev;
   });
   try {
-    const yanit = await libraryApi.unwatchLastEpisodePlay(showId, season, episode);
-    const kod = formatEpisodeCode(season, episode);
-    retractLocalActivity((a) =>
-      a.activityType === 'watched_episode' && a.showId === showId && a.episodeNumber === kod && ayniAn(a.activityAt, yanit.watchedAt));
+    await libraryApi.unwatchLastEpisodePlay(showId, season, episode);
     recordMutationResult('unwatchLastEpisodePlay', true);
     // Önceki izlemenin damgası ve süreler sunucudan gelir (nesil korumalı, gecikmeli).
     tazelemeyiPlanla(showId);
@@ -66,9 +59,7 @@ export const unwatchLastMoviePlay = async (movieId: number) => {
   };
   yaz(filmIzlemesiniGeriAl(onceki, movieId));
   try {
-    const yanit = await libraryApi.unwatchLastMoviePlay(movieId);
-    retractLocalActivity((a) =>
-      a.activityType === 'watched_movie' && a.showId === movieId && ayniAn(a.activityAt, yanit.watchedAt));
+    await libraryApi.unwatchLastMoviePlay(movieId);
     recordMutationResult('unwatchLastMoviePlay', true);
   } catch (error) {
     logError('mutations.sonIzleme.unwatchLastMoviePlay', error);

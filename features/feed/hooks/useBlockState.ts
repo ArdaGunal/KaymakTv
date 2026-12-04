@@ -7,7 +7,7 @@ import {
   blockUser as blockUserApi,
   unblockUser as unblockUserApi,
 } from '../services/userBlocks';
-import { invalidateFeedCache, invalidateVisibleUserIds } from '../services/feedApi';
+import { invalidateFeedCache } from '../services/feedApi';
 
 export interface UseBlockStateResult {
   isLoading: boolean;
@@ -80,7 +80,6 @@ export function useBlockState(targetUserId: string | null): UseBlockStateResult 
       // Akış/görünürlük önbellekleri (bkz. feedApi.ts) blok değişince bayat
       // kalmasın — bu iki dosya birbirini import ETMİYOR (döngü riski), bu
       // yüzden orkestrasyon burada, çağıran hook seviyesinde.
-      invalidateVisibleUserIds();
       invalidateFeedCache();
       await refresh();
     } catch (error) {

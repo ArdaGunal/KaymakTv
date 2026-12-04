@@ -1,31 +1,55 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tsLoader } from '../ts-test-loader.mjs';
-import yardimci from '../yardimci.js';
 
-// M467 · Her işaretleme yolu akışa TEK temsilci izleme olayı yayınlar.
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const T = yardimci.baslat('SEZON CIFT TIKI AKISA DUSER (M467 / A8)', { kokOneki: 'sezon-akis-' });
-const { temsilciBolum } = tsLoader(root)('services/library/outbox/types.ts');
-const src = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const esit = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const at = '2026-10-03T00:00:00.123Z';
+const session = { owner: 'test', token: 'test-token', trakt: false };
+const key = 'kaymak-watched-outbox-v1:test';
 
-T.H('Eski yollar aynen');
-T.ok('Tekil bolum: acik activity korunur', esit(temsilciBolum({ mediaType: 'show', parts: [{ season: 1, episodes: [6] }], activity: { season: 1, episode: 6 } }), { season: 1, episode: 6 }));
-T.ok('Oncekileri isaretle: tiklanan bolum (activity) korunur, en buyuk degil',
-  esit(temsilciBolum({ mediaType: 'show', parts: [{ season: 1, episodes: [1, 2] }, { season: 4, episodes: [1, 2, 3] }], activity: { season: 4, episode: 3 } }), { season: 4, episode: 3 }));
+test('bakim ve yeniden baslatma boyunca ayni damga ve parcaya ait niyet korunur', async () => {
+  const calls = [];
+  let bakim = true;
+  const load = tsLoader(root, { axios: { default: { post: async (url, body) => {
+    calls.push({ url, ...body });
+    if (bakim) throw Object.assign(new Error('bakim'), { response: { status: 503 } });
+    return { data: { success: true, yazilan: 0 } };
+  } } } });
+  const { createWatchedOutbox } = load('services/library/outbox/engine.ts');
+  const { writeKaymakWatched } = load('services/library/outbox/transport.ts');
+  const disk = new Map();
+  const ports = {
+    read: async (k) => disk.get(k) ?? null,
+    write: async (k, v) => { disk.set(k, v); },
+    expand: async () => [1, 2],
+    kaymak: writeKaymakWatched,
+    trakt: async () => assert.fail('Google-only oturumunda Trakt yazimi'),
+    refresh: async () => {},
+    changed: () => {},
+  };
+  const engine = createWatchedOutbox(ports);
+  await engine.start(session);
+  await engine.enqueue({ mediaType: 'show', mediaId: 2, watchedAt: at,
+    parts: [{ season: 1, episodes: [1, 2], niyet: 'yok' }, { season: 2, episodes: '*', niyet: 'toplu_temsilci' }] });
+  await assert.rejects(engine.drain(), (e) => e.response.status === 503);
+  assert.deepEqual(JSON.parse(disk.get(key)).jobs[0].parts.map((p) => p.niyet), ['yok', 'toplu_temsilci']);
+  const yeniMotor = createWatchedOutbox(ports);
+  bakim = false;
+  await yeniMotor.start(session);
+  await yeniMotor.drain();
+  assert.deepEqual(calls.map((c) => [c.trakt.season, c.niyet, c.watchedAt]), [
+    [1, 'yok', at], [1, 'yok', at], [2, 'toplu_temsilci', at],
+  ]);
+  assert.deepEqual(JSON.parse(disk.get(key)).jobs, []);
+});
 
-T.H('Sezon cift tiki (activity yok)');
-T.ok('En buyuk bolum secilir', esit(temsilciBolum({ mediaType: 'show', parts: [{ season: 2, episodes: [3, 12, 7] }] }), { season: 2, episode: 12 }));
-T.ok('Birden cok parcada en buyuk sezon', esit(temsilciBolum({ mediaType: 'show', parts: [{ season: 3, episodes: [9] }, { season: 1, episodes: [20] }] }), { season: 3, episode: 9 }));
-T.ok('Ozel sezon (0) temsilci olamaz', temsilciBolum({ mediaType: 'show', parts: [{ season: 0, episodes: [1, 2] }] }) === null);
-T.ok("Genisletilmemis '*' temsilci olamaz", temsilciBolum({ mediaType: 'show', parts: [{ season: 1, episodes: '*' }] }) === null);
-T.ok('Film icin bolum yok', temsilciBolum({ mediaType: 'movie', parts: [{}] }) === null);
-
-T.H('Baglanti');
-const tr = src('services/library/outbox/transport.ts');
-T.ok('publishWatched temsilciBolum kullaniyor', tr.includes('const bolum = temsilciBolum(job);') && !tr.includes("(job.mediaType === 'show' && !job.activity)"));
-T.ok('Motor yayindan ONCE bizim yazmalari bitiriyor ('*' genisletilmis olur)',
-  src('services/library/outbox/engine.ts').indexOf('ports.expand') < src('services/library/outbox/engine.ts').indexOf('ports.publish'));
-T.bitir();
+test('eski gunlukten calisan parcaya niyet eklenir, yazilmis parca tekrar yayinlanmaz', () => {
+  const { izlemeNiyetleriniTamamla } = tsLoader(root)('services/library/outbox/types.ts');
+  const niyetler = (job) => Array.from(izlemeNiyetleriniTamamla(job).parts, (p) => p.niyet);
+  assert.deepEqual(niyetler({ mediaType: 'movie', parts: [{}] }), ['tekil']);
+  assert.deepEqual(niyetler({ mediaType: 'show', parts: [{ season: 1, episodes: [3] }] }), ['tekil']);
+  assert.deepEqual(niyetler({ mediaType: 'show', parts: [
+    { season: 1, episodes: [1, 2] }, { season: 2, episodes: [1, 2], kaymakDone: true },
+  ] }), ['toplu_temsilci', 'yok']);
+});

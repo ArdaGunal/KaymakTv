@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { useTranslation } from 'react-i18next';
+import { notify } from '../../../utils/confirmDialog';
+import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
+import { begeniOkumaSurumu, begeniOkumasiniUygula } from '../services/begeniKuyrugu';
+import { useAkisBegenisi } from './useAkisBegenisi';
 import { useAuth } from '../../../context/AuthContext';
 import {
   fetchComments,
   addComment,
   deleteComment,
-  setLike,
   getMyLikedCommentIds,
   FeedComment,
 } from '../services/feedSocial';
@@ -22,8 +27,8 @@ export interface UseFeedCommentsResult {
   likedCommentIds: Set<string>;
   /** Başarıda `count`: yeniden yüklenen görünür yorum sayısı (kesin değer). */
   /** Hata metni DÖNMEZ — arayüz t() ile gösterir (M490: ham metin ekrana sızıyordu). */
-  submitComment: (body: string, spoiler: boolean) => Promise<{ ok: true; count: number | null } | { ok: false; askiMetni?: string | null }>;
-  removeComment: (commentId: string) => Promise<void>;
+  submitComment: (body: string, spoiler: boolean) => Promise<{ ok: true; count: number | null } | { ok: false; askiMetni?: string | null; durumAnahtari?: ReturnType<typeof akisYazimHataAnahtari> }>;
+  removeComment: (commentId: string) => Promise<number | null>;
   toggleCommentLike: (commentId: string) => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -33,164 +38,126 @@ export interface UseFeedCommentsResult {
  * Supabase `comments` tablosu (bkz. docs/design/FEED_SOCIAL_PLAN.md).
  */
 export function useFeedComments(activityId: string, isOpen: boolean): UseFeedCommentsResult {
-  const { accessToken } = useAuth();
+  const { accessToken, isGuest, isLoading: authLoading } = useAuth();
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const kapsam = `${epoch}:${activityId}:${isGuest}`;
+  const [veriKapsami, setVeriKapsami] = useState<string | null>(null);
+  const sira = useRef(0);
   const [comments, setComments] = useState<FeedComment[]>([]);
   const [likedCommentIds, setLikedCommentIds] = useState<Set<string>>(new Set());
-  const begeniUcusta = useRef<Set<string>>(new Set());
+  const { begeniler, degistir } = useAkisBegenisi();
+  const { t } = useTranslation(['feed', 'common']);
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const load = useCallback(async (): Promise<FeedComment[] | null> => {
+    if (authLoading || epoch !== oturumKusagi()) return null;
+    const tur = ++sira.current;
+    const begeniSurumu = begeniOkumaSurumu();
+    const guncel = () => epoch === oturumKusagi() && tur === sira.current;
     setIsLoading(true);
     setHasError(false);
     try {
-      const [list, myId] = await Promise.all([fetchComments(activityId), getMySupabaseUserId()]);
-      setMyUserId(myId);
-      setComments(list);
+      const [list, myId] = await Promise.all([fetchComments(activityId), accessToken && !isGuest ? getMySupabaseUserId() : null]);
+      if (!guncel()) return null;
       if (myId && list.length > 0) {
         const liked = await getMyLikedCommentIds(
           myId,
           list.map((c) => c.id)
         );
+        if (!guncel()) return null;
+        begeniOkumasiniUygula(begeniSurumu, list.map((c) => ({
+          id: c.id, likeCount: c.likeCount, isLikedByMe: liked.has(c.id),
+        })), 'comment');
         setLikedCommentIds(liked);
       } else {
         setLikedCommentIds(new Set());
       }
+      setMyUserId(myId);
+      setComments(list);
+      setVeriKapsami(kapsam);
       return list;
     } catch (error) {
+      if (!guncel()) return null;
       console.warn('[Feed] Yorumlar yüklenemedi:', error);
       setHasError(true);
       return null;
     } finally {
-      setIsLoading(false);
+      if (guncel()) setIsLoading(false);
     }
-  }, [activityId]);
+  }, [activityId, epoch, kapsam, accessToken, isGuest, authLoading]);
 
   useEffect(() => {
     if (!isOpen) return;
-    load();
+    setIsSubmitting(false);
+    void load();
+    return () => { sira.current++; };
   }, [isOpen, load]);
 
-  // Moderasyon Faz 6 (MD06): liste açıkken öne gelişte / ağa dönüşte sessizce yeniden okunur;
-  // moderatörün gizlediği yorum düşer. İskelet gösterilmez, hata eldeki listeyi silmez.
-  useOneGelince(() => {
-    fetchComments(activityId)
-      .then((list) => setComments(list))
-      .catch((error) => console.warn('[Feed] Yorum doğrulaması başarısız:', error));
-  }, isOpen);
+  useOneGelince(load, isOpen);
 
   const submitComment = useCallback(
-    async (body: string, spoiler: boolean): Promise<{ ok: true; count: number | null } | { ok: false; askiMetni?: string | null }> => {
-      if (!accessToken) return { ok: false };
+    async (body: string, spoiler: boolean): Promise<{ ok: true; count: number | null } | { ok: false; askiMetni?: string | null; durumAnahtari?: ReturnType<typeof akisYazimHataAnahtari> }> => {
+      if (!accessToken || isGuest || epoch !== oturumKusagi()) return { ok: false };
       setIsSubmitting(true);
       try {
-        await addComment(accessToken, activityId, body, spoiler);
-        // Yazan kişinin ad/avatarını yerel olarak bilmiyoruz (sunucu satırı
-        // yalnızca id/createdAt döndürür) — tam, doğru bir kart için listeyi
-        // yeniden çekmek, eksik alanlı sahte bir satır uydurmaktan daha
-        // güvenilir. Yorum sık atılan bir eylem değil, maliyeti düşük.
-        const list = await load();
-        // M476: KESİN değer yazılır, +1 DEĞİL. Sunucu tetikleyicisi sayacı
-        // zaten artırıyor ve Realtime UPDATE'i kesin değeri getiriyor; o yankı
-        // yeniden yükleme sırasında gelirse «+1» onu ikinci kez artırıyordu
-        // (cihazda 1 yorum → «2» görüldü, 2026-10-10).
-        const count = list ? list.length : null;
+        const { count } = await addComment(accessToken, activityId, body, spoiler);
+        if (epoch !== oturumKusagi()) return { ok: false };
+        await load();
+        if (epoch !== oturumKusagi()) return { ok: false };
         if (count != null) useFeedStore.getState().patchActivity(activityId, { commentCount: count });
         return { ok: true, count };
       } catch (error: any) {
+        if (epoch !== oturumKusagi()) return { ok: false };
         console.warn('[Feed] Yorum gönderilemedi:', error);
         // M613: askı reddi yorum satırında nedeniyle gösterilir.
-        return { ok: false, askiMetni: hataAskiMetni(error) };
+        return { ok: false, askiMetni: hataAskiMetni(error), durumAnahtari: akisYazimHataAnahtari(error) };
       } finally {
-        setIsSubmitting(false);
+        if (epoch === oturumKusagi()) setIsSubmitting(false);
       }
     },
-    [accessToken, activityId, load]
+    [accessToken, isGuest, epoch, activityId, load, t]
   );
 
-  const removeComment = useCallback(
-    async (commentId: string) => {
-      if (!accessToken) return;
-      const previous = comments;
+  const removeComment = useCallback(async (commentId: string) => {
+    if (!accessToken || isGuest || epoch !== oturumKusagi()) return null;
+    try {
+      const count = await deleteComment(accessToken, commentId);
+      if (epoch !== oturumKusagi()) return null;
       setComments((list) => list.filter((c) => c.id !== commentId));
-      const store = useFeedStore.getState();
-      const current = store.activities.find((a) => a.id === activityId);
-      if (current) {
-        store.patchActivity(activityId, { commentCount: Math.max(0, (current.commentCount ?? 0) - 1) });
+      if (count != null) useFeedStore.getState().patchActivity(activityId, { commentCount: count });
+      return count;
+    } catch (error) {
+      if (epoch === oturumKusagi()) {
+        notify(t('common:error'), t(akisYazimHataAnahtari(error) ?? 'feed:commentDeleteError'));
       }
-      try {
-        await deleteComment(accessToken, commentId);
-      } catch (error) {
-        console.warn('[Feed] Yorum silinemedi:', error);
-        setComments(previous);
-        // B-4 (M489): KESİN değer — geri gelen liste uzunluğu (gönderme yolundaki M476
-        // kuralıyla aynı). Eskiden silme öncesi anlık sayaç yazılıyordu; bekleme sırasında
-        // Realtime kesin sayıyı getirdiyse onu eziyordu.
-        if (current) store.patchActivity(activityId, { commentCount: previous.length });
-      }
-    },
-    [accessToken, activityId, comments]
-  );
+      return null;
+    }
+  }, [accessToken, isGuest, epoch, activityId, t]);
 
-  const toggleCommentLike = useCallback(
-    async (commentId: string) => {
-      if (!accessToken) return;
-      // B-4 (M489): yorum başına uçuş kilidi. Yoktu → hızlı çift dokunuşta «beğen» ve
-      // «geri al» istekleri yarışıyor, sunucu ile ekran ayrışabiliyordu (kart beğenisinde
-      // `isLiking` kilidi zaten vardı).
-      if (begeniUcusta.current.has(commentId)) return;
-      begeniUcusta.current.add(commentId);
-      const wasLiked = likedCommentIds.has(commentId);
-      const nextLiked = !wasLiked;
+  const gorunenYorumlar = veriKapsami === kapsam ? comments : [];
+  const gorunenBegeniler = new Set<string>();
+  const kartlar = gorunenYorumlar.flatMap((yorum) => {
+    const begeni = begeniler.get(`comment:${yorum.id}`);
+    if (begeni?.sayac === null) return [];
+    if (begeni?.begendim ?? likedCommentIds.has(yorum.id)) gorunenBegeniler.add(yorum.id);
+    return [begeni ? { ...yorum, likeCount: begeni.sayac } : yorum];
+  });
 
-      setLikedCommentIds((prev) => {
-        const next = new Set(prev);
-        if (nextLiked) next.add(commentId);
-        else next.delete(commentId);
-        return next;
-      });
-      setComments((list) =>
-        list.map((c) =>
-          c.id === commentId
-            ? { ...c, likeCount: Math.max(0, c.likeCount + (nextLiked ? 1 : -1)) }
-            : c
-        )
-      );
-
-      try {
-        await setLike(accessToken, 'comment', commentId, nextLiked);
-      } catch (error) {
-        console.warn('[Feed] Yorum beğenisi gönderilemedi:', error);
-        // Geri al.
-        setLikedCommentIds((prev) => {
-          const next = new Set(prev);
-          if (wasLiked) next.add(commentId);
-          else next.delete(commentId);
-          return next;
-        });
-        setComments((list) =>
-          list.map((c) =>
-            c.id === commentId
-              ? { ...c, likeCount: Math.max(0, c.likeCount + (wasLiked ? 1 : -1)) }
-              : c
-          )
-        );
-      } finally {
-        begeniUcusta.current.delete(commentId);
-      }
-    },
-    [accessToken, likedCommentIds]
-  );
+  const toggleCommentLike = async (commentId: string) => {
+    const yorum = kartlar.find((c) => c.id === commentId);
+    if (yorum) await degistir('comment', commentId, gorunenBegeniler.has(commentId), yorum.likeCount);
+  };
 
   return {
-    comments,
+    comments: kartlar,
     isLoading,
     hasError,
     isSubmitting,
-    myUserId,
-    likedCommentIds,
+    myUserId: veriKapsami === kapsam ? myUserId : null,
+    likedCommentIds: gorunenBegeniler,
     submitComment,
     removeComment,
     toggleCommentLike,

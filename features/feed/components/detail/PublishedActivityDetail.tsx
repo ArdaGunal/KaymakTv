@@ -8,8 +8,8 @@ import { MessageSquare } from '../../../../components/icons';
 import { confirmAsync } from '../../../../utils/confirmDialog';
 import { FeedActivity } from '../../types';
 import { useActivityActions } from '../../hooks/useActivityActions';
+import ActivityActionModals from '../ActivityActionModals';
 import { useFeedComments } from '../../hooks/useFeedComments';
-import { useOwnRatingEdit } from '../../hooks/useOwnRatingEdit';
 import { useActivityCommentTarget } from '../../hooks/useActivityCommentTarget';
 import { useAppBack } from '../../../../hooks/useAppBack';
 import FeedCommentItem from '../FeedCommentItem';
@@ -41,7 +41,6 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
   const commentTarget = useActivityCommentTarget(yorumlar.comments, targetCommentId, !yorumlar.isLoading && !yorumlar.hasError);
   const geri = useAppBack();
   // C3 · Kendi yayınının düzenle/sil yolları (bugün var olanlar).
-  const puan = useOwnRatingEdit(activity, actions, geri);
   // Silme onayı metni (DIL-05) `actions.menuProps.deleteConfirm`'den gelir.
   const menuProps = {
     ...actions.menuProps,
@@ -79,16 +78,16 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
       // Store'daki kopyayı hook kesin sayıyla yazıyor; yerel kopya (paylaşım linki) için:
       if (sonuc.count != null) patchLocal({ commentCount: sonuc.count });
     } else {
-      setSubmitError(sonuc.askiMetni ?? t('commentSubmitError', 'Yorum gönderilemedi, tekrar dene.'));
+      setSubmitError(sonuc.askiMetni ?? t(sonuc.durumAnahtari ?? 'feed:commentSubmitError'));
     }
   };
 
   const removeComment = useCallback(
     async (id: string) => {
-      await yorumlar.removeComment(id);
-      patchLocal({ commentCount: Math.max(0, activity.commentCount - 1) });
+      const count = await yorumlar.removeComment(id);
+      if (count != null) patchLocal({ commentCount: count });
     },
-    [yorumlar, patchLocal, activity.commentCount]
+    [yorumlar, patchLocal]
   );
 
   // Y16 ile aynı koruma (eski yorum penceresinde vardı): yazılmış yorum varken
@@ -115,12 +114,11 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
         activity={activity}
         actions={actions}
         menuProps={menuProps}
-        onPressRating={puan.canEditRating ? puan.openRatingEditor : undefined}
       />
       <ActivityActionBar
-        activity={activity}
+        activity={{ ...activity, isLikedByMe: actions.isLikedByMe, likeCount: actions.likeCount }}
         onToggleLike={actions.toggleLike}
-        isLiking={actions.isLiking}
+        likeDisabled={!actions.canLike}
         onShare={actions.share}
         onPressComment={() => inputRef.current?.focus()}
       />
@@ -180,8 +178,7 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
           />
         </View>
       )}
-      {actions.modals}
-      {puan.ratingModal}
+      <ActivityActionModals noteEditor={actions.noteEditor} reportEditor={actions.reportEditor} />
     </KeyboardAvoidingView>
   );
 }

@@ -7,7 +7,7 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useWatchedOutboxStore } from '../../../store/watchedOutboxStore';
 import { createWatchedOutbox } from './engine';
 import { setWatchedProjection, clearSettledProjection } from './projection';
-import { expandWatchedSeason, writeKaymakWatched, writeTraktWatched, publishWatched, readWatchedSnapshot } from './transport';
+import { expandWatchedSeason, writeKaymakWatched, writeTraktWatched, readWatchedSnapshot } from './transport';
 import { logWarning, logError } from '../../../utils/errorLog';
 import type { WatchedDraft } from './types';
 
@@ -18,7 +18,7 @@ const engine = createWatchedOutbox({
   read: (key) => AsyncStorage.getItem(key),
   write: (key, value) => AsyncStorage.setItem(key, value),
   expand: expandWatchedSeason, kaymak: writeKaymakWatched,
-  trakt: writeTraktWatched, publish: publishWatched,
+  trakt: writeTraktWatched,
   refresh: async (s) => {
     if (engine.current() !== s) return;
     const response = await readWatchedSnapshot(s);
@@ -39,7 +39,7 @@ const engine = createWatchedOutbox({
     // Sunucu okuması ve disk checkpoint'i bitene kadar kart nihai caughtUp
     // sayılmaz. Identiteler hesap değişiminde changed([]) ile temizlenir.
     const pendingShowIds = [...new Set(jobs.filter((j) => j.mediaType === 'show').map((j) => j.mediaId))];
-    useWatchedOutboxStore.setState({ pendingCount: jobs.length, pendingShowIds, hasError });
+    useWatchedOutboxStore.setState({ pendingCount: jobs.length, pendingShowIds, hasError, ...(hasError ? {} : { durum: undefined }) });
     if (!jobs.length) return;
     const store = useLibraryStore.getState();
     store.setShowProgressMap(store.showProgressMap);
@@ -107,7 +107,9 @@ export function resumeWatchedOutbox() {
     const retryAfter = error?.response?.headers?.['retry-after'];
     const seconds = Number(retryAfter);
     const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
-    retryAt = Date.now() + (status === 429 ? Math.max(30000, Number.isFinite(delay) ? delay : 60000) : 5000);
+    useWatchedOutboxStore.setState({ durum: status });
+    const bekle = status === 429 || status === 503;
+    retryAt = Date.now() + (bekle ? Math.max(30000, Number.isFinite(delay) ? delay : status === 503 ? 30000 : 60000) : 5000);
     // Token/gövde loglanmaz. Kayıt korunur; bant kullanıcıya durum bildirir.
     logWarning('watchedOutbox.retry', new Error(error?.response?.status
       ? `İşaretleme gönderimi bekliyor (${error.response.status}).` : 'İşaretleme gönderimi bekliyor.'));

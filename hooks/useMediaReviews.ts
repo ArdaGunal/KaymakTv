@@ -1,10 +1,12 @@
 import type { TFunction } from 'i18next';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { hataAskiMetni } from '../services/kuralOnayiKapisi';
 import { useAuth } from '../context/AuthContext';
+import { onOturumKusagiDegisti, oturumKusagi } from '../services/auth/oturumDenetimi';
 import { fetchMediaReviews } from '../features/feed/services/feedApi';
 import { getMySupabaseUserId } from '../features/feed/services/userBlocks';
-import { setLike } from '../features/feed/services/feedSocial';
+import { useAkisBegenisi } from '../features/feed/hooks/useAkisBegenisi';
+import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
 import { publishReview, deleteReview } from '../features/feed/services/feedReviews';
 import { FeedActivity, FeedMediaType } from '../features/feed/types';
 
@@ -25,7 +27,9 @@ import { FeedActivity, FeedMediaType } from '../features/feed/types';
 export type IncelemeHataNedeni = 'misafir' | 'yapim_yok' | 'gonderilemedi' | 'silinemedi';
 
 /** Neden kodunun arayüz dilindeki metni (anahtarlar düz yazılı → çeviri denetimi sınar). */
-export function incelemeHataMetni(t: TFunction, neden: IncelemeHataNedeni): string {
+export function incelemeHataMetni(t: TFunction, neden: IncelemeHataNedeni, durum?: number): string {
+  const anahtar = akisYazimHataAnahtari({ durum });
+  if (anahtar) return t(anahtar);
   switch (neden) {
     case 'misafir':
       return t('media:reviewErrGuest', 'Bu işlem için giriş yapmalısın.');
@@ -49,8 +53,8 @@ export interface UseMediaReviewsResult {
   otherReviews: FeedActivity[];
   /** `tmdbId` henüz çözülmedi — yazma butonunun GEÇİCİ olarak pasif olduğunu ayırt eder. */
   isTmdbIdPending: boolean;
-  submitReview: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; askiMetni?: string | null }>;
-  removeReview: () => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni }>;
+  submitReview: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }>;
+  removeReview: () => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number }>;
   toggleReviewLike: (activityId: string) => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -81,20 +85,30 @@ export function useMediaReviews({
   episodeNumber,
 }: UseMediaReviewsOptions): UseMediaReviewsResult & { canSubmit: boolean } {
   const { accessToken, isGuest } = useAuth();
-  const [reviews, setReviews] = useState<FeedActivity[]>([]);
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const [veriEpoch, setVeriEpoch] = useState(epoch);
+  const [sakliIncelemeler, setReviews] = useState<FeedActivity[]>([]);
+  const { begeniler, degistir } = useAkisBegenisi();
+  const reviews = veriEpoch === epoch && !isGuest ? sakliIncelemeler.flatMap((inceleme) => {
+    const begeni = begeniler.get(`activity:${inceleme.id}`);
+    if (begeni?.sayac === null) return [];
+    return [begeni ? { ...inceleme, isLikedByMe: begeni.begendim, likeCount: begeni.sayac } : inceleme];
+  }) : [];
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Yarış koruması — `useActivityFeed.ts`/`useMyMediaComment.ts` ile aynı desen:
+  // Yarış koruması — `useAkisSayfasi.ts`/`useMyMediaComment.ts` ile aynı desen:
   // kullanıcı A dizisinden B'ye hızlıca geçtiğinde A'nın geç dönen yanıtı
   // B'nin listesini ezmemeli.
   const requestIdRef = useRef(0);
 
   const load = useCallback(
     async (force = false) => {
+      if (epoch !== oturumKusagi()) return;
       const requestId = ++requestIdRef.current;
+      const guncel = () => epoch === oturumKusagi() && requestId === requestIdRef.current;
       if (!mediaId) {
         setReviews([]);
         setIsLoading(false);
@@ -108,28 +122,31 @@ export function useMediaReviews({
         // gösterilmeli (okuma herkese açık, bkz. REVIEWS_PLAN §4.5). Bu yüzden
         // ikisi PARALEL ve kimlik hatası listeyi düşürmüyor.
         const [list, id] = await Promise.all([
-          fetchMediaReviews(mediaId, mediaType, episodeNumber, force),
-          getMySupabaseUserId().catch(() => null),
+          fetchMediaReviews(mediaId, mediaType, episodeNumber, force, isGuest || !accessToken),
+          accessToken && !isGuest ? getMySupabaseUserId().catch(() => null) : null,
         ]);
-        if (requestId !== requestIdRef.current) return;
+        if (!guncel()) return;
         setReviews(list);
+        setVeriEpoch(epoch);
         setMyUserId(id);
       } catch (error) {
-        if (requestId !== requestIdRef.current) return;
+        if (!guncel()) return;
         // Sessizce boş liste göstermek YASAK (docs/AI_RULES.md §2) — "henüz
         // inceleme yok" ile "yüklenemedi" farklı şeyler, UI ikisini ayrı
         // gösterir ve ikincisinde "Tekrar Dene" sunar.
         console.warn('[Reviews] İncelemeler yüklenemedi:', error);
         setHasError(true);
       } finally {
-        if (requestId === requestIdRef.current) setIsLoading(false);
+        if (guncel()) setIsLoading(false);
       }
     },
-    [mediaId, mediaType, episodeNumber]
+    [mediaId, mediaType, episodeNumber, epoch, accessToken, isGuest]
   );
 
   useEffect(() => {
-    load();
+    setIsSubmitting(false);
+    void load();
+    return () => { requestIdRef.current++; };
   }, [load]);
 
   const myReview = myUserId ? reviews.find((r) => r.user.id === myUserId) ?? null : null;
@@ -141,8 +158,8 @@ export function useMediaReviews({
   const canSubmit = !isGuest && !!accessToken && !!tmdbId && !!mediaTitle;
 
   const submitReview = useCallback(
-    async (body: string, spoiler: boolean): Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; askiMetni?: string | null }> => {
-      if (isGuest) return { ok: false, neden: 'misafir' };
+    async (body: string, spoiler: boolean): Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }> => {
+      if (isGuest || !accessToken || epoch !== oturumKusagi()) return { ok: false, neden: 'misafir' };
       if (!tmdbId) return { ok: false, neden: 'yapim_yok' };
 
       setIsSubmitting(true);
@@ -154,9 +171,10 @@ export function useMediaReviews({
         // v2: tek yazma hedefi kaldığı için "kısmen yazıldı" diye bir ara durum
         // YOK — `traktOk` sinyali de bu yüzden kalktı. Hata mesajı olduğu gibi
         // yukarı geçiyor; `WriteReviewSheet` sheet'i açık bırakıp metni koruyor.
+        if (epoch !== oturumKusagi()) return { ok: false, neden: 'gonderilemedi' };
         if (!result.ok) {
           console.warn('[Reviews] İnceleme paylaşılamadı:', result.message);
-          return { ok: false, neden: 'gonderilemedi', askiMetni: hataAskiMetni(result) };
+          return { ok: false, neden: 'gonderilemedi', durum: result.durum, askiMetni: hataAskiMetni(result) };
         }
 
         // Sunucu satırını (gerçek id, sayaçlar, kullanıcı bilgisi) geri
@@ -166,14 +184,14 @@ export function useMediaReviews({
         await load(true);
         return { ok: true };
       } finally {
-        setIsSubmitting(false);
+        if (epoch === oturumKusagi()) setIsSubmitting(false);
       }
     },
-    [isGuest, tmdbId, mediaId, mediaType, mediaTitle, episodeNumber, load]
+    [isGuest, accessToken, epoch, tmdbId, mediaId, mediaType, mediaTitle, episodeNumber, load]
   );
 
-  const removeReview = useCallback(async (): Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni }> => {
-    if (!myReview) return { ok: false, neden: 'silinemedi' };
+  const removeReview = useCallback(async (): Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number }> => {
+    if (isGuest || !accessToken || epoch !== oturumKusagi() || !myReview) return { ok: false, neden: 'silinemedi' };
 
     setIsSubmitting(true);
     const previous = reviews;
@@ -182,43 +200,22 @@ export function useMediaReviews({
     setReviews((list) => list.filter((r) => r.id !== myReview.id));
     try {
       const result = await deleteReview(myReview.id, { showId: mediaId, mediaType, episodeNumber });
+      if (epoch !== oturumKusagi()) return { ok: false, neden: 'silinemedi' };
       if (!result.ok) {
         setReviews(previous);
         console.warn('[Reviews] İnceleme silinemedi:', result.message);
-        return { ok: false, neden: 'silinemedi' };
+        return { ok: false, neden: 'silinemedi', durum: result.durum };
       }
       return { ok: true };
     } finally {
-      setIsSubmitting(false);
+      if (epoch === oturumKusagi()) setIsSubmitting(false);
     }
-  }, [myReview, reviews, mediaId, mediaType, episodeNumber]);
+  }, [isGuest, accessToken, epoch, myReview, reviews, mediaId, mediaType, episodeNumber]);
 
-  const toggleReviewLike = useCallback(
-    async (activityId: string) => {
-      if (!accessToken || isGuest) return;
-      const target = reviews.find((r) => r.id === activityId);
-      if (!target) return;
-
-      const nextLiked = !target.isLikedByMe;
-      const applyLocal = (liked: boolean, delta: number) =>
-        setReviews((list) =>
-          list.map((r) =>
-            r.id === activityId
-              ? { ...r, isLikedByMe: liked, likeCount: Math.max(0, r.likeCount + delta) }
-              : r
-          )
-        );
-
-      applyLocal(nextLiked, nextLiked ? 1 : -1);
-      try {
-        await setLike(accessToken, 'activity', activityId, nextLiked);
-      } catch (error) {
-        console.warn('[Reviews] Beğeni gönderilemedi:', error);
-        applyLocal(!nextLiked, nextLiked ? -1 : 1); // geri al
-      }
-    },
-    [accessToken, isGuest, reviews]
-  );
+  const toggleReviewLike = async (activityId: string) => {
+    const hedef = reviews.find((r) => r.id === activityId);
+    if (hedef) await degistir('activity', hedef.id, hedef.isLikedByMe ?? false, hedef.likeCount);
+  };
 
   return {
     reviews,

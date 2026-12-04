@@ -32,7 +32,6 @@ import {
 // SAVUNMA HATTI: yeni bir çağrı yeri eklenirse ham bir Trakt 401'i yerine
 // ne olduğunu söyleyen bir hata alınsın.
 import * as libraryApi from '../../api/library';
-import { retractLocalActivity } from '../../../features/feed/services/feedPublish';
 import {
   CACHE_KEYS,
   safeStorageSet,
@@ -270,15 +269,6 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
       () => (type === 'show' ? libraryApi.unwatchShow(id) : libraryApi.unwatchMovie(id)),
       () => removeFromHistoryTrakt(id, type),
     );
-    // 🔴 M421 (denetim I) — AKIŞTAKİ KAYIT DA GERİ ÇEKİLİR. Bölüm geri
-    // almada bu vardı (`progress.ts`), film/dizi geçmişi silmede YOKTU:
-    // kullanıcı "izlemedim" dese bile akışta "izledi" kartı kalıyordu.
-    retractLocalActivity((a: any) =>
-      a.showId === id
-      && (type === 'movie'
-        ? a.activityType === 'watched_movie'
-        : a.activityType === 'watched_episode'));
-
     recordMutationResult('deleteMediaFromHistory', true);
   } catch (err) {
     console.error('Delete from history hatası:', err);

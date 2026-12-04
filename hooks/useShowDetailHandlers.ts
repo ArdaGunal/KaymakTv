@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { tumunuKaldirOnayi } from '../utils/izlemeGeriAlma';
+import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
 import { notify } from '../utils/confirmDialog';
 import { useLibrarySelector, useLibraryActions } from '../context/LibraryContext';
 import { useAuth } from '../context/AuthContext';
@@ -7,14 +8,11 @@ import { useAuth } from '../context/AuthContext';
 interface UseShowDetailHandlersProps {
   traktIdNum: number;
   t: any;
-  /** M477: kütüphanede olmayan dizi puanlanınca da akışa yayın için başlık/tmdb. */
-  medya?: { title?: string; tmdbId?: number };
 }
 
 export function useShowDetailHandlers({
   traktIdNum,
   t,
-  medya,
 }: UseShowDetailHandlersProps) {
   // Granüler: yalnızca kullanıcının dizi puanları izlenir — kütüphanedeki
   // ilerleme/watchlist/yorum gibi ilgisiz dilimler artık bu hook'u tetiklemez.
@@ -55,13 +53,13 @@ export function useShowDetailHandlers({
     // StarSlider zaten 1-10 dahili ölçekte değer döndürür (Trakt ile aynı) — tekrar ×2 yapılmamalı.
     try {
       setLocalRating(traktIdNum, 'show', rating);
-      await rateMedia(traktIdNum, 'show', rating, medya);
+      await rateMedia(traktIdNum, 'show', rating);
     } catch (e) {
       removeLocalRating(traktIdNum, 'show');
-      notify(t('common:error'), t('common:ratingSaveError', 'Puan kaydedilirken bir hata oluştu.'));
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingSaveError'));
       console.error(e);
     }
-  }, [isGuest, traktIdNum, setLocalRating, removeLocalRating, rateMedia, medya, t]);
+  }, [isGuest, traktIdNum, setLocalRating, removeLocalRating, rateMedia, t]);
 
   const handleRateEpisode = useCallback(async (episodeTraktId: number, rating: number) => {
     if (isGuest) {
@@ -105,7 +103,7 @@ export function useShowDetailHandlers({
       removeLocalRating(traktIdNum, 'show');
       await unrateMedia(traktIdNum, 'show');
     } catch (e) {
-      notify(t('common:error'), t('common:ratingRemoveError', 'Puan silinirken bir hata oluştu.'));
+      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingRemoveError'));
       console.error(e);
     }
   }, [isGuest, traktIdNum, removeLocalRating, unrateMedia, t]);

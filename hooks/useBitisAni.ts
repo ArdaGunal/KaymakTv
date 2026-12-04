@@ -59,7 +59,7 @@ export function useBitisAni(tur: BitisTuru, id: number, ad: string, film?: any) 
     if (mesgul.current) return;
     mesgul.current = true;
     try {
-      await rateMedia(id, tur, deger, { title: ad });
+      await rateMedia(id, tur, deger);
     } catch (e) {
       console.error(e);
       notify(t('common:error'), t('common:ratingSaveError'));

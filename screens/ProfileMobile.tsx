@@ -17,6 +17,7 @@ import ProfileHeader from '../components/profile/ProfileHeader';
 import ProfileHeaderSkeleton from '../components/profile/ProfileHeaderSkeleton';
 import ProfileTabs, { ProfileTabKey } from '../components/profile/ProfileTabs';
 import ProfileActivityTab from '../components/profile/ProfileActivityTab';
+import { useUserActivity } from '../features/feed/hooks/useUserActivity';
 import ListCardSkeleton from '../components/profile/ListCardSkeleton';
 import ListsEmptyCard from '../components/profile/ListsEmptyCard';
 import SectionHeader from '../components/profile/SectionHeader';
@@ -79,6 +80,7 @@ export default function ProfileScreen() {
   const { lists, isLoading: isListsLoading } = useProfileLists(customLists, isLibraryLoading);
   const { profile, followersCount, followingCount, isLoading: isProfileLoading, kaymakNo, refetch: refetchProfile, tazeleGerekirse } = useMyTraktProfile();
   const [activeTab, setActiveTab] = useState<ProfileTabKey>('summary');
+  const aktiviteler = useUserActivity(activeTab === 'activity');
 
   // Pull-to-refresh: bu ekran İKİ ayrı kaynaktan okuyor — Trakt profili
   // (`refetchProfile`, zaten odak-tazeleme için vardı) ve kütüphane verisi
@@ -89,11 +91,11 @@ export default function ProfileScreen() {
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([refetchProfile(), refreshLibrary()]);
+      await Promise.all([refetchProfile(), refreshLibrary(), aktiviteler.refresh()]);
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchProfile, refreshLibrary]);
+  }, [refetchProfile, refreshLibrary, aktiviteler.refresh]);
 
   // Ekran her odağa geldiğinde profili tazeler — kullanıcı Trakt.tv'de
   // adını/bio'sunu değiştirip uygulamaya döndüğünde (bkz. docs/HISTORY.md
@@ -147,6 +149,8 @@ export default function ProfileScreen() {
       />
 
       <ScrollView
+        onScroll={activeTab === 'activity' ? aktiviteler.onScroll : undefined}
+        scrollEventThrottle={64}
         style={styles.container}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
         refreshControl={
@@ -169,7 +173,7 @@ export default function ProfileScreen() {
         <ProfileTabs activeTab={activeTab} onChange={setActiveTab} />
 
         {activeTab === 'activity' ? (
-          <ProfileActivityTab />
+          <ProfileActivityTab liste={aktiviteler} />
         ) : (
           <>
             <ProfileStats />

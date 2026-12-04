@@ -95,7 +95,7 @@ const motor = oku('services', 'library', 'outbox', 'engine.ts');
 // basina (Pi katalog cekmesi), kalanlar en cok 4'lu dalga. Trakt hala sirali.
 T.ok('planiIsaretle cok sezonlu; ilk parca tek, kalanlar sinirli dalga, Trakt sirali',
   /export const planiIsaretle/.test(prog)
-  && /parts: temiz.map\(\(p\) => \(\{ season: p.sezon, episodes: p.bolumler \}\)\)/.test(prog)
+  && /parts: temiz.map\(\(p, i\) => \(\{ season: p.sezon, episodes: p.bolumler,[\s\S]{0,100}'toplu_temsilci' : 'yok'/.test(prog)
   && /await ports.kaymak\(job, part, s\)/.test(motor)
   && /if \(bekleyen.length > 0\) await kaymakYaz\(bekleyen\[0\]\)/.test(motor)
   && /const KAYMAK_DALGA = 4;/.test(motor)
@@ -122,7 +122,7 @@ T.ok('Gecmis silmede GERCEK geri alma var',
 // Yorum metninde gecebilir; aranan GERCEK CAGRI (satir basinda).
 T.ok('Olu telafi cagrisi (fetchFreshData(null)) KALMADI', !/^\s*fetchFreshData\(null/m.test(kol));
 T.ok('fetchFreshData artik bu dosyaya hic IMPORT edilmiyor', !/import \{ fetchFreshData \}/.test(kol));
-T.ok('Gecmis silmede akis kaydi geri cekiliyor', /retractLocalActivity/.test(kol));
+T.ok('Gecmis silme kutuphane silme isteginden gecer', kol.includes('libraryApi.unwatchShow(id) : libraryApi.unwatchMovie(id)'));
 
 const emniyet = oku('services', 'library', 'emniyetAgi.ts');
 T.ok('Emniyet agi Google-only kullanicida da calisiyor',

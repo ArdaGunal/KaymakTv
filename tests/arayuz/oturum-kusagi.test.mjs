@@ -115,7 +115,8 @@ T.ok('Takvim diske yazilir', yazilan.includes('@trakt_lib_calendarShows') && yaz
 T.H('Baglanti');
 const auth = oku('context/AuthContext.tsx');
 const govde = auth.slice(auth.indexOf('const removeKeys = async'));
-T.ok('removeKeys kusagi HER SEYDEN ONCE ilerletir', /const removeKeys = async \(\) => \{\s*oturumKusaginiIlerlet\(\);/.test(auth) && govde.indexOf('oturumKusaginiIlerlet();') < govde.indexOf('aktarimiDurdur();'));
+const yeniOturum = auth.slice(auth.indexOf('const yeniOturum'), auth.indexOf('const saveTokens'));
+T.ok('removeKeys oturum kuşağını ağ ve cihaz temizliğinden önce ilerletir', /const removeKeys = async \(\) => \{\s*yeniOturum\(null\);/.test(govde) && /oturumKusaginiIlerlet\(\);/.test(yeniOturum));
 const birak = oku('hooks/useYeniHesapBirak.ts');
 T.ok('Yeni hesabi birak: kusak Worker silmesinden ONCE ilerler', birak.indexOf('oturumKusaginiIlerlet();') > -1 && birak.indexOf('oturumKusaginiIlerlet();') < birak.indexOf('await yeniHesabiBirak(accessToken);'));
 T.bitir();

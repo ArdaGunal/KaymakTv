@@ -13,8 +13,8 @@ T.ok('Inceleme degilse yazi -> detay sayfasi', /activity\.activityType !== 'revi
 T.ok('Inceleme -> yapim sayfasi + yorum parametresi', /href \+ yorumEki\(activity, href\.includes\('\?'\)\)/.test(eylem) && /yorum=\$\{encodeURIComponent\(a\.id\)\}/.test(eylem));
 T.ok('Bolum incelemesi -> bolum sayfasi (kimlik cozulur), olmazsa dizi', /openEpisode\(activity, diziyeGit, \{ yorum: activity\.id \}\)/.test(eylem));
 const not = oku('features/feed/components/FeedActivityNote.tsx');
-T.ok('Akis kartinda yazi dokunusu openText (eski: kendi notunda duzenleme)', /onPressText\?: \(\) => void/.test(not) && !/onPressEdit/.test(not) && /onPressText=\{isInteractive \? actions\.openText : undefined\}/.test(oku('features/feed/components/FeedCard.tsx')));
-T.ok('Duzenleme hala menude (Edit) ve alinti ikonunda', /onEdit: isOwnActivity \? \(\) => setNoteModalVisible\(true\)/.test(eylem));
+T.ok('Akis kartinda yazi dokunusu openText (eski: kendi notunda duzenleme)', /onPressText\?: \(\) => void/.test(not) && !/onPressEdit/.test(not) && /onPressText=\{actions\.openText\}/.test(oku('features/feed/components/FeedCard.tsx')));
+T.ok('Duzenleme hala menude (Edit) ve alinti ikonunda', /onEdit: isOwnActivity && activity\.activityType !== 'rated' \? \(\) => setNoteModalVisible\(true\)/.test(eylem));
 const kanca = oku('hooks/useScrollToComment.ts');
 T.ok('Sayfa yalniz BIR KEZ kaydirir (kullanici kaydirinca geri ziplamaz)', /kaydirilan\.current === focusId\) return/.test(kanca) && /measureLayout/.test(kanca));
 const bolum = oku('components/reviews/MediaCommentsSection.tsx');

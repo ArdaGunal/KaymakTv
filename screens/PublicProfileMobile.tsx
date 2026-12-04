@@ -11,28 +11,25 @@ import { gosterilenTakipci } from '../utils/gosterilenTakipci';
 
 import ProfileHeader from '../components/profile/ProfileHeader';
 import ProfileHeaderSkeleton from '../components/profile/ProfileHeaderSkeleton';
-import FeedCard from '../features/feed/components/FeedCard';
-import MarathonFeedCard from '../features/feed/components/MarathonFeedCard';
+import AkisKartSatiri from '../features/feed/components/AkisKartSatiri';
 import FeedSkeleton from '../features/feed/components/FeedSkeleton';
 import ProfilMenusu from '../features/publicProfile/components/ProfilMenusu';
 import BlockedProfileLock from '../features/feed/components/BlockedProfileLock';
 import PrivateProfileLock from '../features/publicProfile/components/PrivateProfileLock';
 import ReportContentModal from '../features/feed/components/ReportContentModal';
 import { usePublicProfileIdentity } from '../features/publicProfile/hooks/usePublicProfileIdentity';
-import { usePublicProfileActivity } from '../features/publicProfile/hooks/usePublicProfileActivity';
+import { useAkisSayfasi } from '../features/feed/hooks/useAkisSayfasi';
+import { FeedListFooter } from '../features/feed/components/FeedListStates';
 import { usePublicProfileLibrary } from '../features/publicProfile/hooks/usePublicProfileLibrary';
 import { useFollowState } from '../hooks/useFollowState';
 import { useBlockState } from '../features/feed/hooks/useBlockState';
 import { useAuth } from '../context/AuthContext';
-import { isMarathonActivity } from '../features/feed/types';
 import MediaPoster from '../components/MediaPoster';
 import { generateMediaSlug } from '../utils/slugHelper';
 import { useKendiProfilineYonlendir } from '../hooks/useKendiProfilineYonlendir';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
 
 // Başkasının aktivitesi asla silinemez — bu ekran bilinçli olarak
-// usePublicProfileActivity (salt okuma) kullanıyor, useUserActivity (silme
-// yetkili) DEĞİL. Bkz. features/publicProfile/hooks/usePublicProfileActivity.ts.
 //
 // app/(protected)/user/[slug].tsx (native) VE [slug].web.tsx'in dar ekran
 // (mobil genişlikte web tarayıcı) dalı BURAYI kullanıyor — screens/ProfileMobile.tsx
@@ -81,7 +78,6 @@ export default function PublicProfileMobile() {
   const hedefUserId = kaymakProfil?.profile.userId ?? null;
   // 🔒 §C29 (M409): gizli + takipçi değilse kütüphane/aktivite için HİÇ istek
   // atılmaz (Trakt'ın açık API'si bizim gizliliği bilmiyor).
-  const { data: activityData, isLoading: isActivityLoading, hasError: isActivityError, refresh: refreshActivity } = usePublicProfileActivity(gizliKilitli ? null : hedefUserId);
   const { shows, movies, isLoadingShows, isLoadingMovies } = usePublicProfileLibrary(gizliKilitli ? null : traktSlug);
 
   // Engelleme (bkz. docs/design/FEED_SOCIAL_PLAN.md §4) — KaymakTV'ye özel.
@@ -92,6 +88,10 @@ export default function PublicProfileMobile() {
   // karşılaştırılıyordu; Google-only'de ikisi de yoktu, düğme hiç çıkmıyordu).
   const canShowBlockButton = !!accessToken && !isGuest && !!kaymakProfil && !kaymakProfil.kendisi;
 
+  const aktiviteler = useAkisSayfasi(activeTab === 'activity' && !gizliKilitli && !isBlockedEitherWay && hedefUserId
+    ? { yazar: hedefUserId } : null);
+  const { data: activityData, isLoading: isActivityLoading, hasError: isActivityError, refresh: refreshActivity } = aktiviteler;
+
   const NUM_COLUMNS = 3;
   const SPACING = 8;
   const cardWidth = Math.round((width - SPACING * (NUM_COLUMNS + 1)) / NUM_COLUMNS);
@@ -101,7 +101,7 @@ export default function PublicProfileMobile() {
     if (activeTab === 'activity') {
       return (
         <View style={styles.itemWrap}>
-          {isMarathonActivity(item) ? <MarathonFeedCard activity={item} /> : <FeedCard activity={item} />}
+          <AkisKartSatiri kart={item} />
         </View>
       );
     }
@@ -202,6 +202,12 @@ export default function PublicProfileMobile() {
           keyExtractor={(item, index) => activeTab === 'activity' ? item.id : (item.show?.ids?.trakt || item.movie?.ids?.trakt || index.toString())}
           renderItem={renderItem}
           numColumns={activeTab === 'activity' ? 1 : NUM_COLUMNS}
+          onEndReached={activeTab === 'activity' ? aktiviteler.loadMore : undefined}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={activeTab === 'activity' ? (
+            <FeedListFooter isLoadingMore={aktiviteler.isLoadingMore} loadMoreFailed={aktiviteler.loadMoreFailed}
+              hasMore={aktiviteler.hasMore} hasData={activityData.length > 0} onRetryLoadMore={aktiviteler.retryLoadMore} />
+          ) : null}
           contentContainerStyle={[
             activeTab === 'activity' ? styles.listContent : styles.gridContent, 
             { paddingBottom: insets.bottom + 40 }

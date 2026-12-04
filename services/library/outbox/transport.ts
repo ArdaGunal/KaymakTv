@@ -1,7 +1,5 @@
 import axios from 'axios';
 import type { OutboxSession, WatchedJob, WatchedPart } from './types';
-import { temsilciBolum } from './types';
-import { formatEpisodeCode } from '../../../features/feed/services/feedPublish';
 import type { KutuphaneYaniti } from '../../api/library';
 
 const worker = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
@@ -15,7 +13,7 @@ const workerPost = async (path: string, body: any, s: OutboxSession) => {
   if (!worker) throw new Error('İşaretleme sunucusu tanımlı değil.');
   // Gövdeye owner/userId verilmez; sunucu çağıranı yakalanmış token'dan çözer.
   const res = await axios.post(`${worker}${path}`, { ...body, traktAccessToken: s.token }, { timeout: 15000 });
-  if (res.data?.success === false) throw new Error('İşaretleme sunucusu işlemi tamamlamadı.');
+  if (res.data?.success !== true) throw new Error('İşaretleme sunucusu işlemi tamamlamadı.');
   return res.data;
 };
 
@@ -33,10 +31,13 @@ export async function expandWatchedSeason(job: WatchedJob, part: WatchedPart): P
 export async function writeKaymakWatched(job: WatchedJob, part: WatchedPart, s: OutboxSession) {
   const trakt = job.mediaType === 'movie' ? { movieId: job.mediaId }
     : { showId: job.mediaId, season: part.season, episodes: part.episodes };
-  const data = await workerPost('/library/watched', { op: 'ekle', trakt, watchedAt: job.watchedAt }, s);
-  const expected = job.mediaType === 'movie' ? 1 : (part.episodes as number[]).length;
-  // Kısmi katalog yanıtı tamamlanmış SAYILMAZ; aynı damga ile tekrar güvenli.
-  if (data.eksik || data.yazilan !== expected) throw new Error('İşaretlemenin bazı bölümleri henüz kaydedilemedi.');
+  const data = await workerPost('/library/watched', {
+    op: 'ekle', trakt, watchedAt: job.watchedAt, niyet: part.niyet ?? 'yok',
+  }, s);
+  // yazilan yeni INSERT sayısıdır. Tekrarlanan damgada sıfır geçerli ACK'dir.
+  if (data.eksik || !Number.isInteger(data.yazilan) || data.yazilan < 0) {
+    throw new Error('İşaretleme yazımı tam doğrulanamadı.');
+  }
 }
 
 /**
@@ -109,20 +110,6 @@ export function traktIslenen(data: any, mediaType: 'show' | 'movie'): number {
 /** Saf — Trakt `not_found` gövdesinde herhangi bir öğe var mı. */
 export function traktTanimadi(notFound: any): boolean {
   return ['movies', 'shows', 'seasons', 'episodes'].some((k) => Array.isArray(notFound?.[k]) && notFound[k].length > 0);
-}
-
-export async function publishWatched(job: WatchedJob, s: OutboxSession) {
-  // M467: dizi işi açık `activity` taşımasa da (sezon çift tiki) temsilci bölüm
-  // yayınlanır — bkz. types.ts `temsilciBolum`.
-  const bolum = temsilciBolum(job);
-  if (!job.media?.title || (job.mediaType === 'show' && !bolum)) return;
-  const activity = {
-    activityType: job.mediaType === 'movie' ? 'watched_movie' : 'watched_episode',
-    showId: job.mediaId, mediaType: job.mediaType, showTitle: job.media.gorunenAd || job.media.title,
-    tmdbId: job.media.ids?.tmdb, activityAt: job.watchedAt,
-    ...(bolum ? { episodeNumber: formatEpisodeCode(bolum.season, bolum.episode) } : {}),
-  };
-  await workerPost('/feed/publish', { activities: [activity] }, s);
 }
 
 export const readWatchedSnapshot = (s: OutboxSession): Promise<KutuphaneYaniti> =>

@@ -58,7 +58,6 @@ T.ok('Servis katmaninda ic hata metni serbest (kullaniciya t() gider)', tara('se
 const sozluk = (d, ns) => JSON.parse(fs.readFileSync(path.join(root, `locales/${d}/${ns}.json`), 'utf8'));
 const varMi = (o, k) => k.split('.').reduce((x, p) => (x && typeof x === 'object' ? x[p] : undefined), o) !== undefined;
 const tablo = [
-  ['feed', 'features/feed/components/FeedFilterChips.tsx', /:\s*'(filter\w+)'/g],
   ['feed', 'features/feed/components/ReportContentModal.tsx', /labelKey: 'feed:(\w+)'/g],
   ['notifications', 'features/notifications/channels.ts', /'((?:episodes|premieres|movies|social))'/g],
 ];

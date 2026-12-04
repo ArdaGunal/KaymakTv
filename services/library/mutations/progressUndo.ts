@@ -3,7 +3,6 @@ import { removeEpisodeFromHistoryTrakt, removeSeasonFromHistoryTrakt } from '../
 import * as libraryApi from '../../api/library';
 import { bolumleriGeriAl } from './optimistikIlerleme';
 import { setShowProgressMap } from '../utils';
-import { formatEpisodeCode, retractLocalActivity } from '../../../features/feed/services/feedPublish';
 import { recordMutationResult } from '../../../utils/metrics';
 import { logError } from '../../../utils/errorLog';
 import { flushWatchedOutbox } from '../outbox/runtime';
@@ -46,13 +45,6 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
     // temizlenir; Supabase'deki satırı bir sonraki tam senkron kendi geri
     // alma (retraction) mantığıyla siler (bkz. Worker handleFeedSync) —
     // aynı işi ikinci bir uç noktayla tekrarlamıyoruz.
-    const removedCode = formatEpisodeCode(season, episode);
-    retractLocalActivity(
-      (a) =>
-        a.activityType === 'watched_episode' &&
-        a.showId === showId &&
-        a.episodeNumber === removedCode
-    );
 
     // 🔄 T6.1 — İLERLEME ARTIK HER ZAMAN BİZDEN TAZELENİYOR.
     // Bu blok eskiden YALNIZCA Kaymak kullanıcısınındı; Trakt'lı kullanıcı
@@ -121,13 +113,6 @@ export const unwatchSeason = async (showId: number, season: number) => {
 
     // Bkz. unwatchEpisode'daki aynı not — geri alınan sezonun TÜM bölümleri
     // yerel akıştan düşer ("S{season}E" önekiyle eşleşenler).
-    const seasonPrefix = `S${String(season).padStart(2, '0')}E`;
-    retractLocalActivity(
-      (a) =>
-        a.activityType === 'watched_episode' &&
-        a.showId === showId &&
-        !!a.episodeNumber?.startsWith(seasonPrefix)
-    );
 
     // 🔄 T6.1 — İLERLEME ARTIK HER ZAMAN BİZDEN TAZELENİYOR.
     // Bu blok eskiden YALNIZCA Kaymak kullanıcısınındı; Trakt'lı kullanıcı

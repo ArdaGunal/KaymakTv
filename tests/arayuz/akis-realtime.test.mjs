@@ -1,62 +1,42 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tsLoader } from '../ts-test-loader.mjs';
-import yardimci from '../yardimci.js';
 
-// A-4 (M489): Worker /feed/sync bir kullanıcının 50 izlemesini TEK INSERT ile yazabiliyor →
-// takipçide 50 Realtime olayı. Eskiden 50 ayrı fetchActivityById; artık toplanıp tek sorgu.
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const T = yardimci.baslat('AKIS REALTIME TOPLU TAMAMLAMA (A-4)', { kokOneki: 'akis-realtime-' });
-const oku = (p) => fs.readFileSync(path.join(root, p), 'utf8');
-const { toplayiciKur } = tsLoader(root)('features/feed/utils/realtimeToplayici.ts');
-const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 
-let partiler = [];
-let t = toplayiciKur((p) => { partiler.push(p); }, 30, 50);
-for (let i = 0; i < 40; i++) t.ekle(`id${i}`);
-T.ok('Pencere dolmadan istek atilmaz', partiler.length === 0);
-await bekle(60);
-T.ok('40 olaylik patlama TEK partide (eskiden 40 istek)', partiler.length === 1 && partiler[0].length === 40);
-
-partiler = [];
-t.ekle('a'); t.ekle('a'); t.ekle('b');
-await bekle(60);
-T.ok('Ayni id iki kez gelirse tek kez sorulur', JSON.stringify(partiler) === '[["a","b"]]');
-
-partiler = [];
-for (let i = 0; i < 120; i++) t.ekle(`x${i}`);
-await bekle(60);
-T.ok('Tavan 50: 120 olay 50+50+20 parcada (URL sismez)', partiler.map((p) => p.length).join(',') === '50,50,20');
-
-partiler = [];
-t.ekle('kapanis'); t.iptal();
-await bekle(60);
-T.ok('Abonelik kapaninca bekleyen islenmez', partiler.length === 0);
-
-partiler = [];
-t.ekle('tek');
-await bekle(60);
-T.ok('Tek olay da pencere sonunda gelir (gecikme <= pencere)', JSON.stringify(partiler) === '[["tek"]]');
-
-// Kaynak: hook INSERT'te tekil sorgu atmıyor, toplu sorgu ve temizlik bağlı
-const hook = oku('features/feed/hooks/useFeedRealtime.ts');
-const insertBlok = hook.slice(hook.indexOf("event: 'INSERT'"), hook.indexOf("event: 'UPDATE'"));
-T.ok('INSERT yolunda tekil fetchActivityById YOK, toplayici.ekle VAR', !/fetchActivityById/.test(insertBlok) && /toplayici\.ekle\(row\.id\)/.test(insertBlok));
-T.ok('Parti tek fetchActivitiesByIds ile tamamlanir, kimlik bir kez cozulur', /fetchActivitiesByIds\(ids\)/.test(hook) && /Promise\.all\(\[\s*fetchActivitiesByIds/.test(hook));
-T.ok('Kapanista toplayici.iptal()', /cancelled = true;\s*toplayici\.iptal\(\);/.test(hook));
-const api = oku('features/feed/services/feedApi.ts');
-T.ok('Toplu sorgu ayni gorunurluk kilidiyle (in_feed=true)', /\.in\('id', ids\)\s*\.eq\('in_feed', true\)/.test(api));
-
-// B-4 (M489): beğeni/yorum iyimserliği — geri alma GÖRELİ, yorum beğenisinde uçuş kilidi
-const eylem = oku('features/feed/hooks/useActivityActions.tsx');
-T.ok('Kart begenisi hatada GORELI geri alinir (Realtime kesin sayisi ezilmez)',
-  /const simdiki = useFeedStore\.getState\(\)\.activities\.find\(\(a\) => a\.id === activity\.id\)\?\.likeCount \?\? iyimser;/.test(eylem)
-  && /likeCount: Math\.max\(0, simdiki - fark\)/.test(eylem) && !/patch\(onceki\)/.test(eylem));
-T.ok('Kart begenisi ucus kilidi korunuyor (isLiking)', /isLiking \|\| !isInteractive\) return;/.test(eylem));
-const yorum = oku('features/feed/hooks/useFeedComments.ts');
-T.ok('Yorum begenisinde yorum basina ucus kilidi + finally ile acilir',
-  /if \(begeniUcusta\.current\.has\(commentId\)\) return;/.test(yorum) && /finally \{\s*begeniUcusta\.current\.delete\(commentId\);/.test(yorum));
-T.ok('Yorum silme hatasinda sayac KESIN (liste uzunlugu) geri alinir',
-  /commentCount: previous\.length/.test(yorum) && !/commentCount: current\.commentCount \}/.test(yorum));
-T.bitir();
+test('yalnız iki INSERT kanalı, misafir kısıtı ve oturum değişiminde kapanış', () => {
+  const olaylar = new Map();
+  let kapandi = 0;
+  const kanal = {
+    on(tur, { event, schema, table }, callback) {
+      assert.equal(tur, 'postgres_changes');
+      assert.equal(event, 'INSERT');
+      assert.equal(schema, 'public');
+      olaylar.set(table, callback);
+      return this;
+    },
+    subscribe(durum) { durum('SUBSCRIBED'); return this; },
+  };
+  const supabase = {
+    channel: () => kanal,
+    removeChannel: (k) => { assert.equal(k, kanal); kapandi++; },
+  };
+  const load = tsLoader(root, { './supabaseClient': { supabase } });
+  const { akisCanliliginaAboneOl } = load('features/feed/services/akisCanlilik.ts');
+  const { oturumKusagi, oturumKusaginiIlerlet } = load('services/auth/sessionEpoch.ts');
+  let bildirim = 0;
+  const abonelik = akisCanliliginaAboneOl(true, oturumKusagi(), () => bildirim++);
+  assert.deepEqual([...olaylar.keys()], ['feed_posts', 'system_events']);
+  olaylar.get('system_events')();
+  olaylar.get('feed_posts')({ new: { tur: 'izleme_notu' } });
+  olaylar.get('feed_posts')({ new: { tur: 'inceleme' } });
+  assert.equal(bildirim, 0);
+  olaylar.get('feed_posts')({ new: { tur: 'gonderi' } });
+  assert.equal(bildirim, 1);
+  oturumKusaginiIlerlet();
+  olaylar.get('feed_posts')({ new: { tur: 'gonderi' } });
+  abonelik.birak();
+  assert.equal(bildirim, 1);
+  assert.equal(kapandi, 1);
+});

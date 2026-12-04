@@ -1,18 +1,19 @@
 import { nativeColor } from '../../../constants/mobilePalette';
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import Avatar from '../../../components/Avatar';
 import { Heart, MessageCircle, Repeat } from '../../../components/icons';
 import { useTranslation } from 'react-i18next';
 import MediaPoster from '../../../components/MediaPoster';
 import { FeedActivity } from '../types';
+import { useAkisYapimi } from '../hooks/useAkisYapimi';
 import { formatRelativeTime } from '../../../utils/formatRelativeTime';
 import { activityLabel } from '../utils/activityLabel';
 import { ACTIVITY_META } from '../utils/activityMeta';
 import CardMenu from './CardMenu';
 import FeedActivityNote from './FeedActivityNote';
-import SystemActivitySheet from './detail/SystemActivitySheet';
 import { useActivityActions } from '../hooks/useActivityActions';
+import ActivityActionModals from './ActivityActionModals';
 import { profilAdSatirlari } from '../../../utils/profilAdi';
 
 interface FeedCardProps {
@@ -22,47 +23,31 @@ interface FeedCardProps {
    *  çağırırlar, kart bunu bilmek zorunda değil. Verilmezse (ör. Public
    *  Profile — başkasının aktivitesi) 3-nokta menüsünde "Sil" hiç görünmez. */
   onDeleteActivity?: () => void | Promise<void>;
-  /** C1 · Kartın boş alanına dokununca detay sayfası (`/activity/[id]`) açılır.
-   *  Detay sayfasının KENDİSİ false geçer — kart kendine yönlendirmesin. */
-  openDetailOnPress?: boolean;
 }
 
-export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress = true }: FeedCardProps) {
+export default function FeedCard({ activity: kaynak, onDeleteActivity }: FeedCardProps) {
+  const [yerel, setYerel] = useState<Partial<FeedActivity>>({});
+  useEffect(() => setYerel({}), [kaynak]);
+  const activity = { ...kaynak, ...yerel };
   const { t } = useTranslation('feed');
+  const { showTitle, posterUrl } = useAkisYapimi(activity);
   const meta = ACTIVITY_META[activity.activityType];
   const Icon = meta.icon;
   const ad = profilAdSatirlari(activity.user.displayName, activity.user.username);
   const label = activityLabel(activity, t);
-  const actions = useActivityActions(activity);
-  const { isInteractive, isOwnActivity, canComment, hasShow, isLiking } = actions;
+  const actions = useActivityActions(activity, { onLocalPatch: (patch) => setYerel((onceki) => ({ ...onceki, ...patch })) });
+  const { isOwnActivity, canComment, hasShow, canLike } = actions;
   const handlePressProfile = actions.openProfile;
   const handlePressShow = actions.openMedia;
-  // C2 · Sistem kartı («X izledi») tam ekran değil, yarım ekran pencere açar.
-  const [systemSheetVisible, setSystemSheetVisible] = useState(false);
-
-  // C1/C2 · Dokunma haritası (AKIS_PLANI Faz C): kartın boş alanı →
-  // kullanıcının yayını ise tam ekran detay, sistem kaydıysa yarım pencere.
-  // İçteki hedefler (avatar/ad, yapım adı/poster, kalp, yorum, menü, alıntı)
-  // kendi dokunuşunu yakalar: native'de iç yanıtlayıcı kazanır, web'de
-  // react-native-web Pressable ve Text onPress `stopPropagation` yapar.
-  // Bekleyen (isPending) kartın gerçek id'si yok → dokunulmaz.
-  const canOpenDetail = openDetailOnPress && isInteractive;
-  const handleOpenDetail = () => {
-    if (!canOpenDetail) return;
-    if (actions.published) actions.openDetail();
-    else setSystemSheetVisible(true);
-  };
 
   const card = (
     <Pressable
-      onPress={handleOpenDetail}
-      disabled={!canOpenDetail}
+      onPress={() => actions.openDetail()}
       // `hovered` yalnız web'de gelir (react-native-web); native'de undefined.
       style={(state) => [
         styles.card,
-        activity.isPending && styles.cardPending,
-        canOpenDetail && (state as { hovered?: boolean }).hovered && styles.cardHover,
-        canOpenDetail && state.pressed && styles.cardPressed,
+        (state as { hovered?: boolean }).hovered && styles.cardHover,
+        state.pressed && styles.cardPressed,
       ]}
     >
       <TouchableOpacity activeOpacity={0.7} onPress={handlePressProfile}>
@@ -78,14 +63,7 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
             </TouchableOpacity>
             <Icon size={14} color={meta.color} />
           </View>
-          {/* Geçici/optimistic (isPending) kartlarda hiç render edilmez —
-              henüz gerçek bir id'si yok, silinemez/paylaşılamaz. */}
-          {isInteractive && (
-            <CardMenu
-              {...actions.menuProps}
-              onDelete={isOwnActivity && onDeleteActivity ? onDeleteActivity : undefined}
-            />
-          )}
+          <CardMenu {...actions.menuProps} onDelete={isOwnActivity ? onDeleteActivity : undefined} />
         </View>
 
         {/* Görsel hiyerarşi (kullanıcı geri bildirimi): alıntı VARSA o
@@ -103,10 +81,7 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
             <FeedActivityNote
               note={activity.note}
               spoiler={!!activity.noteSpoiler}
-              // C4 · yazıya dokun → inceleme ise yapım sayfasındaki o yorum,
-              // değilse detay. Detay sayfasının KENDİSİNDE (openDetailOnPress
-              // false) yazı dokunulmaz değil, yine incelemeye götürür.
-              onPressText={isInteractive ? actions.openText : undefined}
+              onPressText={actions.openText}
             />
 
             {/* Bağlam satırı — artık küçük/soluk bir "chip": hangi yapımdan/
@@ -123,7 +98,7 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
               >
                 <Icon size={10} color={meta.color} />
                 <Text style={styles.contextChipText} numberOfLines={1}>
-                  {`${label.before}${activity.showTitle ?? ''}${label.after}`}
+                  {`${label.before}${showTitle ?? ''}${label.after}`}
                 </Text>
               </TouchableOpacity>
             )}
@@ -133,7 +108,7 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
             <Text style={styles.label} numberOfLines={2}>
               {label.before}
               <Text style={styles.showNameLink} onPress={handlePressShow}>
-                {activity.showTitle}
+                {showTitle}
               </Text>
               {label.after}
             </Text>
@@ -144,27 +119,24 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
           <Text style={styles.timestamp}>{formatRelativeTime(activity.activityAt, t)}</Text>
           {/* Yayınlanıyor göstergesi: kart ekranda ama sunucu onayı henüz
               gelmedi. Onaylanınca kaybolur, hata olursa kart geri alınır. */}
-          {activity.isPending && <ActivityIndicator size="small" color={nativeColor('mutedDeep', "#475569")} />}
         </View>
 
-        {/* Sosyal eylem satırı — sunucu onayı gelene kadar (isPending)
-            gösterilmez, geçici bir id'ye like/comment atmak anlamsız. */}
-        {isInteractive && (
+        {(actions.published || isOwnActivity && activity.activityType !== 'rated') && (
           <View style={styles.socialRow}>
-            <TouchableOpacity
+            {actions.published && <TouchableOpacity
               style={styles.socialBtn}
               onPress={actions.toggleLike}
               activeOpacity={0.7}
-              disabled={isLiking}
+              disabled={!canLike}
               hitSlop={6}
             >
               <Heart
                 size={15}
-                color={activity.isLikedByMe ? '#f87171' : nativeColor('mutedDeep', '#64748b')}
-                fill={activity.isLikedByMe ? '#f87171' : 'none'}
+                color={actions.isLikedByMe ? '#f87171' : nativeColor('mutedDeep', '#64748b')}
+                fill={actions.isLikedByMe ? '#f87171' : 'none'}
               />
-              {activity.likeCount > 0 && <Text style={styles.socialCount}>{activity.likeCount}</Text>}
-            </TouchableOpacity>
+              {actions.likeCount > 0 && <Text style={styles.socialCount}>{actions.likeCount}</Text>}
+            </TouchableOpacity>}
 
             {canComment && (
               <TouchableOpacity
@@ -185,7 +157,7 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
                 yorumla BİREBİR aynı stil: salt gri ikon, etiket metni yok,
                 vurgu rengi yok (önceki mor + "Alıntı" yazısı denemesi
                 kullanıcı geri bildirimiyle geri alındı). */}
-            {isOwnActivity && !activity.note && (
+            {isOwnActivity && activity.activityType !== 'rated' && !activity.note && (
               <TouchableOpacity
                 style={styles.socialBtn}
                 onPress={actions.openNoteEditor}
@@ -208,9 +180,9 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
       {hasShow && (
         <TouchableOpacity activeOpacity={0.8} onPress={handlePressShow}>
           <MediaPoster
-            tmdbId={activity.tmdbId}
+            catalogPoster={posterUrl} tmdbId={activity.tmdbId}
             type={activity.mediaType}
-            title={activity.showTitle}
+            title={showTitle}
             style={styles.poster}
             placeholderTextLines={2}
           />
@@ -223,15 +195,7 @@ export default function FeedCard({ activity, onDeleteActivity, openDetailOnPress
     <>
       {card}
       {/* Modaller kartın DIŞINDA (Akış VE Profil › Aktiviteler aynı davranış). */}
-      {actions.modals}
-      {!actions.published && isInteractive && (
-        <SystemActivitySheet
-          visible={systemSheetVisible}
-          activity={activity}
-          actions={actions}
-          onClose={() => setSystemSheetVisible(false)}
-        />
-      )}
+      <ActivityActionModals noteEditor={actions.noteEditor} reportEditor={actions.reportEditor} />
     </>
   );
 }
@@ -249,10 +213,6 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 12,
     gap: 12,
-  },
-  // Sunucu onayı beklenirken hafif soluk — "gönderiliyor" hissi.
-  cardPending: {
-    opacity: 0.65,
   },
   // C1 · Dokunulabilir kart geri bildirimi — web'de fare üstünde, her yerde basılıyken.
   cardHover: {

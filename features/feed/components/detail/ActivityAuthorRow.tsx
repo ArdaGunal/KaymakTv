@@ -35,7 +35,7 @@ export default function ActivityAuthorRow({ activity, onPressProfile, menuProps 
         </TouchableOpacity>
         <Text style={styles.date}>{formatExactDate(activity.activityAt, i18n.language)}</Text>
       </View>
-      {!activity.isPending && <CardMenu {...menuProps} />}
+      <CardMenu {...menuProps} />
     </View>
   );
 }

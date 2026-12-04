@@ -1,26 +1,6 @@
 import axios from 'axios';
 
-// KaymakTV'ye özel gizlilik ayarları — Trakt'taki `private` ayarından
-// BAĞIMSIZ (bkz. docs/design/feed.md). Okuma da yazma da artık Worker üzerinden
-// (kimlik doğrulamalı, /feed/privacy/get + /feed/privacy) — F11/Y15: bu
-// alanlar eskiden anon key ile doğrudan `users`'tan okunuyordu, `028`
-// migration'ı bu okumayı GRANT'tan kaldırdığı için taşındı (bkz.
-// docs/HISTORY.md).
-//
-// NOT: ÜÇ alan var, ayrı bir "her şeyi gizle" sütunu YOK. "Her Şeyi Gizle"
-// UI'da bu üçünden TÜRETİLİR (bkz. useFeedPrivacy.ts) — ayrı bir DB bayrağı,
-// diğerleriyle senkron dışı kalıp çelişkili bir duruma (ör. "gizle" açık ama
-// "izlediklerimi paylaş" da açık) yol açardı. Bu, `008_drop_feed_hidden.sql`
-// ile alınan kararın aynısıdır ve korunuyor.
-//
-// Üçü AYRIK kümeleri yönetir — hiçbiri diğerinin gerçeğini tutmaz:
-//   publishWatches → watched_episode, watched_movie   (kapatılınca SİLİNİR)
-//   publishRatings → rated                            (kapatılınca SİLİNİR)
-//   publishManual  → reviewed, posted                 (kapatılınca GİZLENİR)
-//
-// Üçüncüsünün silme YERİNE gizleme olmasının gerekçesi: elle yazılan içerik
-// hiçbir yerden yeniden üretilemez (Madde 165). Ayrıntı ve mekanizma:
-// docs/design/FEED_VISIBILITY_PLAN.md.
+// Tercihler RLS görünürlüğünü değiştirir. Kayıtlar kütüphanede ve kaynak tablolarda kalır.
 const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 
 export interface FeedPrivacySettings {

@@ -33,8 +33,10 @@ export function activityLabel(
   a: FeedActivity,
   t: (key: string, options?: Record<string, unknown>) => string
 ): ActivityLabel {
+  const tekrarAnahtari = a.tekrar && (a.activityType === 'watched_episode' ? 'feed:activityRewatchedEpisode'
+    : a.activityType === 'watched_movie' ? 'feed:activityRewatchedMovie' : null);
   const metin = String(
-    t(ANAHTAR[a.activityType](a), {
+    t(tekrarAnahtari || ANAHTAR[a.activityType](a), {
       title: ISARET,
       episode: a.episodeNumber ?? '',
       // `formatRating`: Trakt 1-10 tutar, uygulama her yerde 5 üzerinden gösterir.

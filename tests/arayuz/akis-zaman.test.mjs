@@ -10,9 +10,6 @@ const T = yardimci.baslat('AKIS ZAMAN AYRACI + MARATON SINIRI (C5)', { kokOneki:
 const as = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} };
 const load = tsLoader(root, { '@react-native-async-storage/async-storage': { default: as, ...as } }, { __DEV__: false });
 const { dayLabel, dayLabelsFor } = load('features/feed/utils/dayLabel.ts');
-const { marathonSayfaSinirinda } = load('features/feed/utils/marathonSinir.ts');
-const { diskSatirlari, AKIS_DISK_SATIR } = load('features/feed/store/feedDiskCache.ts');
-const { groupMarathonActivities } = load('features/feed/utils/groupMarathonActivities.ts');
 
 const t = (k) => ({ dayToday: 'Bugün', dayYesterday: 'Dün' }[k]);
 const simdi = new Date(2026, 9, 10, 14, 0); // 10 Eki 2026 Cuma 14:00 (yerel)
@@ -35,16 +32,5 @@ const maraton = Array.from({ length: 47 }, (_, i) => ({
   episodeNumber: `S01E${String(48 - i).padStart(2, '0')}`, activityAt: new Date(t0 - i * 30 * 60_000).toISOString(), likeCount: 0, commentCount: 0,
 }));
 const eskiKayit = { id: 'eski', user: u('B'), activityType: 'watched_movie', showId: 9, mediaType: 'movie', showTitle: 'X', activityAt: new Date(t0 - 5 * 86_400_000).toISOString(), likeCount: 0, commentCount: 0 };
-const ilk40 = maraton.slice(0, 40);
-T.ok('40 satirda kesilen maraton SINIRDA', marathonSayfaSinirinda(ilk40) === true);
-T.ok('Tamami + 24 saatten eski bir satir = sinirda DEGIL', marathonSayfaSinirinda([...maraton, eskiKayit]) === false);
-T.ok('Maraton olmayan (2 bolum) sinirda sayilmaz', marathonSayfaSinirinda(maraton.slice(0, 2)) === false);
-const say = (liste) => groupMarathonActivities(liste).find((x) => x.type === 'marathon')?.episodeCount;
-T.ok(`Kesik liste x${say(ilk40)}, tam liste x${say([...maraton, eskiKayit])} (eski hata: sayi ziplar)`, say(ilk40) === 40 && say([...maraton, eskiKayit]) === 47);
-const disk = diskSatirlari([...maraton, eskiKayit]);
-T.ok(`Disk kopyasi maratonun ortasinda kesilmez (${disk.length} satir, taban ${AKIS_DISK_SATIR})`, say(disk) === 47);
-
-const kanca = fs.readFileSync(path.join(root, 'features/feed/hooks/useFeed.ts'), 'utf8');
-T.ok('Sinirdaki maraton icin sonraki sayfa kendiliginden (en fazla 3, yukleme bayragina bagli)', /MARATON_OTO_SAYFA = 3/.test(kanca) && /marathonSayfaSinirinda\(activities\)/.test(kanca) && /\[activities, hasMore, isLoadingMore, canLoad, loadMoreFailed, doLoadMore\]/.test(kanca));
 T.ok('Akis ekrani ayraci ciziyor', /<DaySeparator label=/.test(fs.readFileSync(path.join(root, 'app/(protected)/(tabs)/feed.tsx'), 'utf8')));
 T.bitir();

@@ -3,22 +3,15 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Rss, WifiOff } from '../icons';
-import FeedCard from '../../features/feed/components/FeedCard';
-import MarathonFeedCard from '../../features/feed/components/MarathonFeedCard';
+import AkisKartSatiri from '../../features/feed/components/AkisKartSatiri';
 import FeedSkeleton from '../../features/feed/components/FeedSkeleton';
-import { useUserActivity } from '../../features/feed/hooks/useUserActivity';
-import { isMarathonActivity } from '../../features/feed/types';
+import { FeedListFooter } from '../../features/feed/components/FeedListStates';
+import type { useUserActivity } from '../../features/feed/hooks/useUserActivity';
 import { SECTION_PADDING_H } from './profileMetrics';
 
-/**
- * KENDİ profilimin aktiviteleri. 🪪 Prop YOK (M339 · §F6): kimlik
- * `useUserActivity` içinde `users.id` olarak çözülüyor. Eskiden
- * `profile.ids.slug` veriliyordu — Google-only kullanıcıda boş string, sekme
- * HİÇ yüklenmiyordu.
- */
-export default function ProfileActivityTab() {
+export default function ProfileActivityTab({ liste }: { liste: ReturnType<typeof useUserActivity> }) {
   const { t } = useTranslation(['media', 'common']);
-  const { data, isLoading, hasError, refresh, deleteItem } = useUserActivity();
+  const { data, isLoading, hasError, refresh, deleteActivity, isLoadingMore, loadMoreFailed, hasMore, retryLoadMore } = liste;
 
   if (isLoading) {
     return (
@@ -28,10 +21,6 @@ export default function ProfileActivityTab() {
     );
   }
 
-  // "Veri yok" ile "yüklenemedi" AYRI durumlar (bkz. useFeed'deki AYNI ayrım,
-  // docs/AI_RULES.md § Sessiz başarısızlık YASAKTIR) — eskiden gerçek bir ağ/
-  // veritabanı hatasında da kullanıcı "Henüz aktivite yok" yazısını görüyordu,
-  // yani uygulama ona YANLIŞ bilgi veriyordu.
   if (hasError && data.length === 0) {
     return (
       <View style={styles.emptyState}>
@@ -65,16 +54,9 @@ export default function ProfileActivityTab() {
         <Text style={styles.headerTitle}>{t('profileActivityTab')}</Text>
       </View>
 
-      {/* Silme artık her kartın kendi 3-nokta menüsünden (CardMenu.tsx) — ayrı
-          bir "Düzenle" seçim modu / toplu silme çubuğu YOK, bkz. docs/HISTORY.md
-          (eski ActivityDeleteRow tabanlı tasarım kaldırıldı). */}
-      {data.map((item) =>
-        isMarathonActivity(item) ? (
-          <MarathonFeedCard key={item.id} activity={item} onDeleteActivity={() => deleteItem(item)} />
-        ) : (
-          <FeedCard key={item.id} activity={item} onDeleteActivity={() => deleteItem(item)} />
-        )
-      )}
+      {data.map((item) => <AkisKartSatiri key={item.id} kart={item} onDelete={deleteActivity} />)}
+      <FeedListFooter isLoadingMore={isLoadingMore} loadMoreFailed={loadMoreFailed}
+        hasMore={hasMore} hasData={data.length > 0} onRetryLoadMore={retryLoadMore} />
     </View>
   );
 }

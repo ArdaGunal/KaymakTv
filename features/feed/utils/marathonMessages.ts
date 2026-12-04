@@ -5,7 +5,7 @@
  * Gelecekte yeni seviye veya mesaj eklemek için yalnızca bu dosyaya dokunmak yeterli.
  *
  * `count` HER ZAMAN farklı (tekilleştirilmiş) bölüm sayısıdır — ham satır
- * sayısı DEĞİL (bkz. groupMarathonActivities.ts). Alt sınır zaten
+ * sayısı DEĞİL (bkz. akış kartı sözleşmesi). Alt sınır zaten
  * MARATHON_MIN_COUNT=3 ile garanti edildiği için bu fonksiyon 3'ün altında
  * bir `count` ile hiç çağrılmaz.
  *

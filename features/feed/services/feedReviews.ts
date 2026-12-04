@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { kuralOnayiSagla, KuralOnayiReddi } from '../../../services/kuralOnayiKapisi';
 import * as SecureStore from '../../../utils/secureStorage';
 import { recordApiLatency, recordMutationResult } from '../../../utils/metrics';
@@ -10,7 +11,6 @@ import {
   deleteActivitiesBulk,
   invalidateFeedCache,
   invalidateMediaReviewsCache,
-  invalidateUserFeedActivitiesCache,
 } from './feedApi';
 
 /**
@@ -58,7 +58,7 @@ export type ReviewResult =
   /** `noteSpoiler`: veritabanına YAZILAN değer. Moderatör spoiler kilidi koyduysa yazar `false`
    *  gönderse de `true` döner (Moderasyon Faz 3/6); eski Worker alanı göndermezse istekteki değer. */
   | { ok: true; activityId: string; updated: boolean; noteSpoiler: boolean }
-  | { ok: false; message: string; aski?: AskiBilgisi | null };
+  | { ok: false; message: string; durum?: number; aski?: AskiBilgisi | null };
 
 /** Yayın/silme sonrası bayat kalabilecek önbellekleri tek yerden temizler. */
 function invalidateAfterReviewChange(
@@ -70,8 +70,6 @@ function invalidateAfterReviewChange(
   // önbelleği atlanır — kendi TTL'iyle (60sn) zaten tazelenir.
   if (showId && mediaType) invalidateMediaReviewsCache(showId, mediaType, episodeNumber);
   invalidateFeedCache();
-  // Kimlik gerekmiyor (M339): önbelleğin tamamı temizlenir.
-  invalidateUserFeedActivitiesCache();
 }
 
 /**
@@ -87,17 +85,14 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
     return { ok: false, message: 'Sunucu adresi tanımlı değil.' };
   }
 
+  const epoch = oturumKusagi();
   const token = await SecureStore.getItemAsync('traktAccessToken');
-  if (!token) return { ok: false, message: 'Oturum bulunamadı.' };
+  if (!token || epoch !== oturumKusagi()) return { ok: false, message: 'Oturum bulunamadı.' };
 
   // Adım 4b (M609): içerik yazmadan önce Topluluk Kuralları onayı.
   if (!(await kuralOnayiSagla())) return { ok: false, message: new KuralOnayiReddi().message };
 
-  // Damga İSTEMCİDE üretilip Worker'a gönderiliyor. Gerekçe R6 (bkz.
-  // docs/design/REVIEWS_PLAN.md): sunucu kendi zamanını yazarsa Realtime yankısı
-  // akıştaki kartla eşleşmez ve aynı inceleme iki kart görünür.
-  const activityAt = new Date().toISOString();
-
+  if (epoch !== oturumKusagi()) return { ok: false, message: 'Oturum değişti.' };
   const start = Date.now();
   try {
     const response = await axios.post(
@@ -111,7 +106,6 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
         showTitle: input.showTitle,
         tmdbId: input.tmdbId,
         episodeNumber: input.episodeNumber,
-        activityAt,
       },
       { headers: { 'Content-Type': 'application/json' }, timeout: 15000 }
     );
@@ -120,20 +114,17 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
       return { ok: false, message: response.data?.message || 'İnceleme paylaşılamadı.' };
     }
 
-    // Worker'ın güncel sürümle deploy edildiğini doğrula — `feedPublish.ts`'teki
-    // `published` alanı kontrolüyle AYNI sınıf koruma: eski bir Worker sürümü
-    // isteği tanımayıp farklı bir işleyiciye düşürüp yine `success: true`
-    // dönebilirdi (bkz. HISTORY Madde 146).
     const activityId = response.data?.activity?.id;
-    if (typeof activityId !== 'string') {
+    if (typeof activityId !== 'string' || typeof response.data.noteSpoiler !== 'boolean') {
       throw new Error(
         'İnceleme uç noktası yanıt vermedi — Worker güncel sürümle deploy edilmiş mi? (/feed/review)'
       );
     }
 
+    if (epoch !== oturumKusagi()) return { ok: false, message: 'Oturum değişti.' };
     invalidateAfterReviewChange(input.showId, input.mediaType, input.episodeNumber);
     recordMutationResult('publishReview', true);
-    const noteSpoiler = typeof response.data?.noteSpoiler === 'boolean' ? response.data.noteSpoiler : input.spoiler;
+    const noteSpoiler: boolean = response.data.noteSpoiler;
     // Akışta açık kart varsa yazılan hâli göstersin (kilitliyse yazar da maskeli görür). Kart yoksa no-op.
     useFeedStore.getState().patchActivity(activityId, { note: input.body, noteSpoiler });
     return { ok: true, activityId, updated: response.data?.updated === true, noteSpoiler };
@@ -144,6 +135,7 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
     return {
       ok: false,
       message: error?.response?.data?.message || error?.message || 'İnceleme paylaşılamadı.',
+      durum: error?.response?.status,
       aski: askiYanitiCoz(error?.response?.status, error?.response?.data),
     };
   } finally {
@@ -163,12 +155,14 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
 export async function deleteReview(
   activityId: string,
   media: { showId?: number; mediaType?: FeedMediaType; episodeNumber?: string }
-): Promise<{ ok: true } | { ok: false; message: string }> {
+): Promise<{ ok: true } | { ok: false; message: string; durum?: number }> {
+  const epoch = oturumKusagi();
   const token = await SecureStore.getItemAsync('traktAccessToken');
-  if (!token) return { ok: false, message: 'Oturum bulunamadı.' };
+  if (!token || epoch !== oturumKusagi()) return { ok: false, message: 'Oturum bulunamadı.' };
 
   try {
     await deleteActivitiesBulk(token, [activityId]);
+    if (epoch !== oturumKusagi()) return { ok: false, message: 'Oturum değişti.' };
     invalidateAfterReviewChange(media.showId, media.mediaType, media.episodeNumber);
     recordMutationResult('deleteReview', true);
     return { ok: true };
@@ -179,6 +173,7 @@ export async function deleteReview(
     return {
       ok: false,
       message: error?.response?.data?.message || error?.message || 'İnceleme silinemedi.',
+      durum: error?.response?.status,
     };
   }
 }

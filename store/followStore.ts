@@ -309,7 +309,7 @@ export function selectIsFollowingListStale(state: FollowState): boolean {
  * tuttuğu `connectionStates`'ten türetilir, AYRI bir ağ isteği YAPILMAZ.
  *
  * 🪪 ESKİ ADI `getFollowingSlugs` İDİ. Slug döndürmediği için adı da
- * değişti: `feedApi` artık dönen değeri DOĞRUDAN `feed_activities.user_id`
+ * değişti: `feedApi` artık dönen değeri DOĞRUDAN `feed_posts.user_id`
  * filtresinde kullanıyor, arada bir slug→uuid çevirisi YOK (o adım M337'de
  * silindi).
  *

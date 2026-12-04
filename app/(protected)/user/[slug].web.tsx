@@ -11,11 +11,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResponsive } from '../../../hooks/useResponsive';
 import { useFollowState } from '../../../hooks/useFollowState';
 import { usePublicProfileIdentity } from '../../../features/publicProfile/hooks/usePublicProfileIdentity';
-import { usePublicProfileActivity } from '../../../features/publicProfile/hooks/usePublicProfileActivity';
+import { useAkisSayfasi } from '../../../features/feed/hooks/useAkisSayfasi';
+import { FeedListFooter } from '../../../features/feed/components/FeedListStates';
 import { usePublicProfileLibrary } from '../../../features/publicProfile/hooks/usePublicProfileLibrary';
 import PublicProfileMobile from '../../../screens/PublicProfileMobile';
-import FeedCard from '../../../features/feed/components/FeedCard';
-import MarathonFeedCard from '../../../features/feed/components/MarathonFeedCard';
+import AkisKartSatiri from '../../../features/feed/components/AkisKartSatiri';
 import FeedSkeleton from '../../../features/feed/components/FeedSkeleton';
 import SkeletonLoader from '../../../components/SkeletonLoader';
 import ProfilMenusu from '../../../features/publicProfile/components/ProfilMenusu';
@@ -24,7 +24,6 @@ import PrivateProfileLock from '../../../features/publicProfile/components/Priva
 import ReportContentModal from '../../../features/feed/components/ReportContentModal';
 import { useBlockState } from '../../../features/feed/hooks/useBlockState';
 import { useAuth } from '../../../context/AuthContext';
-import { FeedItem, isMarathonActivity } from '../../../features/feed/types';
 import MediaPoster from '../../../components/MediaPoster';
 import { generateMediaSlug } from '../../../utils/slugHelper';
 import { styles } from '../../../features/publicProfile/publicProfile.web.styles';
@@ -76,7 +75,6 @@ export default function PublicProfileScreenWeb() {
   // (başkasının izleme geçmişini bizden okumak gizlilik kuralları ister → T6).
   const hedefUserId = kaymakProfil?.profile.userId ?? null;
   // 🔒 §C29 (M409): gizli + takipçi değilse kütüphane/aktivite için HİÇ istek atılmaz.
-  const { data: activityData, isLoading: isActivityLoading, hasError: isActivityError, refresh: refreshActivity } = usePublicProfileActivity(gizliKilitli ? null : hedefUserId);
   const { shows, movies, isLoadingShows, isLoadingMovies } = usePublicProfileLibrary(gizliKilitli ? null : traktSlug);
 
   // Engelleme (bkz. docs/design/FEED_SOCIAL_PLAN.md §4) — KaymakTV'ye özel.
@@ -88,6 +86,9 @@ export default function PublicProfileScreenWeb() {
   const canShowBlockButton = !!accessToken && !isGuest && !!kaymakProfil && !kaymakProfil.kendisi;
 
   const [activeTab, setActiveTab] = useState<'activity' | 'shows' | 'movies'>('activity');
+  const aktiviteler = useAkisSayfasi(isDesktop && activeTab === 'activity' && !gizliKilitli && !isBlockedEitherWay && hedefUserId
+    ? { yazar: hedefUserId } : null);
+  const { data: activityData, isLoading: isActivityLoading, hasError: isActivityError, refresh: refreshActivity } = aktiviteler;
   // T4 · `043` — açıklama raporu. Yalnızca BİZİM açıklamamız, başkasının profilinde.
   const [bioRaporAcik, setBioRaporAcik] = useState(false);
   const { width } = useWindowDimensions();
@@ -108,6 +109,8 @@ export default function PublicProfileScreenWeb() {
   return (
     <View style={styles.pageBackground}>
       <ScrollView
+        onScroll={activeTab === 'activity' ? aktiviteler.onScroll : undefined}
+        scrollEventThrottle={64}
         style={styles.container}
         contentContainerStyle={[
           styles.contentContainer,
@@ -264,14 +267,10 @@ export default function PublicProfileScreenWeb() {
                     </Text>
                   </View>
                 ) : (
-                  activityData.map((item: FeedItem) =>
-                    isMarathonActivity(item) ? (
-                      <MarathonFeedCard key={item.id} activity={item} />
-                    ) : (
-                      <FeedCard key={item.id} activity={item} />
-                    )
-                  )
+                  activityData.map((item) => <AkisKartSatiri key={item.id} kart={item} />)
                 )}
+                <FeedListFooter isLoadingMore={aktiviteler.isLoadingMore} loadMoreFailed={aktiviteler.loadMoreFailed}
+                  hasMore={aktiviteler.hasMore} hasData={activityData.length > 0} onRetryLoadMore={aktiviteler.retryLoadMore} />
               </View>
             ) : (
               <View style={styles.gridContainer}>

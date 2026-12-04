@@ -127,7 +127,6 @@ export default function ShowDetailScreen() {
   } = useShowDetailHandlers({
     traktIdNum,
     t,
-    medya: { title: gorunenBaslik(showData, i18n.language), tmdbId: Number(showData?.ids?.tmdb ?? tmdbId) || undefined },
   });
 
   // 🆕 M421/M425 — ORTAK TÜREV (utils/sezonEvreni.ts): "öncekileri de işaretle"

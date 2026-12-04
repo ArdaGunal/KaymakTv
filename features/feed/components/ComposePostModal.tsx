@@ -22,6 +22,7 @@ import MediaPoster from '../../../components/MediaPoster';
 import MediaPickerModal from './MediaPickerModal';
 import { PickedMedia } from './MediaPickerRow';
 import { publishPost } from '../services/feedPublish';
+import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
 import { hataAskiMetni } from '../../../services/kuralOnayiKapisi';
 
 const POST_MAX_LENGTH = 1000;
@@ -97,9 +98,9 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
       if (result.ok) {
         resetAndClose();
       } else {
-        console.warn('[Feed] Gönderi paylaşılamadı:', result.message);
+        console.warn('[Feed] Gönderi paylaşılamadı:', result.durum);
         // M613: askı reddi «tekrar dene» değil, nedeniyle gösterilir.
-        setError(hataAskiMetni(result) ?? t('postShareError', 'Gönderi paylaşılamadı, tekrar dene.'));
+        setError(hataAskiMetni(result) ?? t(akisYazimHataAnahtari(result) ?? 'feed:postShareError'));
       }
     } finally {
       setIsSubmitting(false);

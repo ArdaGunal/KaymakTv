@@ -43,7 +43,7 @@ const confirmed = { ...partial, completed: 8, next_episode: { season: 1, number:
 const afterRead = projection.projectProgress({ [id]: confirmed });
 T.ok('Sunucunun E09 bilgisi eksik seasons yuzunden null olmadi', afterRead[id].next_episode?.number === 9);
 T.ok('Sunucu sayaclari ikinci yamada 1/1 olarak daralmadi', afterRead[id].aired === 9 && afterRead[id].completed === 8);
-projection.setWatchedProjection([{ ...job, feedDone: true }]);
+projection.setWatchedProjection([{ ...job, parts: job.parts.map((p) => ({ ...p, kaymakDone: true, traktDone: true })) }]);
 projection.setWatchedProjection([]);
 T.ok('Kuyruk bittikten sonra gec gelen yama da karti kaybettirmez', visible(categories(projection.projectProgress({ [id]: confirmed }))) === 1);
 const finished = { ...confirmed, aired: 8, next_episode: null };
@@ -74,7 +74,7 @@ runtimeLoad = tsLoader(root, {
   '../../../store/watchedOutboxStore': { useWatchedOutboxStore: { getState: () => outboxState, setState: (s) => { Object.assign(outboxState, s); sample(); } } },
   './transport': { expandWatchedSeason: async () => [8], writeKaymakWatched: async () => {
     sends++; if (blocked) throw Object.assign(new Error('429 fixture'), { response: { status: 429, headers: { 'retry-after': '45' } } });
-  }, writeTraktWatched: async () => {}, publishWatched: async () => {}, readWatchedSnapshot: async () => {
+  }, writeTraktWatched: async () => {}, readWatchedSnapshot: async () => {
     reads++; return { success: true, diziler: [{ traktId: id, title: media.title, ilerleme: confirmed }], filmler: [] };
   } },
   '../../../utils/errorLog': { logWarning: () => {}, logError: () => {} },

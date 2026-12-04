@@ -12,14 +12,14 @@
  * fonksiyonu yok, yalnızca sınırlar var.
  *
  * ⚠️ ÜÇ YERDE SENKRON OLMALI:
- *   1. DB CHECK `feed_activities_note_length` — **GERÇEK KAYNAK** (020)
+ *   1. DB CHECK `metin uzunluğu denetimi` — **GERÇEK KAYNAK** (020)
  *   2. Worker `MAX_NOTE_LENGTH` / `MIN_REVIEW_CHARS`
  *   3. Burası
  * Biri değişirse üçü birden değişmeli.
  */
 
 /**
- * Üst sınır. `feed_activities.note` kolonunun DB CHECK'iyle AYNI olmak zorunda.
+ * Üst sınır. `feed_posts.note` kolonunun DB CHECK'iyle AYNI olmak zorunda.
  *
  * 1000'den 5000'e çıkarıldı (020): eski sınır ≈150 kelimeye denk geliyordu ve
  * "inceleme" için dardı — Trakt'ın kendi 200 kelimelik review eşiğinin bile

@@ -19,6 +19,7 @@ import { confirmAsync } from '../../../utils/confirmDialog';
 interface CardMenuProps {
   /** Verilmezse "Düzenle" satırı hiç render edilmez. */
   onEdit?: () => void;
+  onDeleteWatch?: () => void;
   /** Verilmezse "Sil" satırı hiç render edilmez. Onay burada (CardMenu
    *  içinde) alınır — çağıran yalnızca "onaylandı, gerçekleştir" alır. */
   onDelete?: () => void | Promise<void>;
@@ -56,7 +57,7 @@ const ROW_HEIGHT = 46;
 // TrackingCardMenu afiş kartlarına özel (favori/listeye ekle/bırak) mantık
 // taşıyor, burası yalnızca Düzenle/Sil/Paylaş — genelleştirmek gereksiz bir
 // bağımlılık yaratırdı.
-export default function CardMenu({ onEdit, onDelete, onShare, onReport, onBlock, deleteConfirm, reportLabel, blocked = false, iconSize = 16, style }: CardMenuProps) {
+export default function CardMenu({ onEdit, onDelete, onDeleteWatch, onShare, onReport, onBlock, deleteConfirm, reportLabel, blocked = false, iconSize = 16, style }: CardMenuProps) {
   const { t } = useTranslation(['media', 'feed', 'common']);
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -68,7 +69,7 @@ export default function CardMenu({ onEdit, onDelete, onShare, onReport, onBlock,
 
   // Hiçbir eylem verilmediyse (ör. isPending bir kartta hiç render edilmemesi
   // gerekiyordu ama çağıran unutursa) sessizce hiçbir şey gösterme.
-  if (!onEdit && !onDelete && !onShare && !onReport && !onBlock) return null;
+  if (!onEdit && !onDelete && !onDeleteWatch && !onShare && !onReport && !onBlock) return null;
 
   const openMenu = () => {
     triggerRef.current?.measureInWindow((x, y, width, height) => {
@@ -177,6 +178,13 @@ export default function CardMenu({ onEdit, onDelete, onShare, onReport, onBlock,
                 <Text style={[styles.menuItemText, !blocked && styles.deleteText]}>
                   {blocked ? t('feed:unblock', 'Engeli Kaldır') : t('feed:blockUserMenuLabel', 'Kullanıcıyı Engelle')}
                 </Text>
+              </TouchableOpacity>
+            )}
+
+            {onDeleteWatch && (
+              <TouchableOpacity style={styles.menuItem} onPress={() => { closeMenu(); onDeleteWatch(); }}>
+                <Trash2 size={16} color="#f87171" />
+                <Text style={[styles.menuItemText, styles.deleteText]}>{t('feed:deleteWatch')}</Text>
               </TouchableOpacity>
             )}
 

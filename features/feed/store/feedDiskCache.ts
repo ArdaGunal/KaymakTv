@@ -1,79 +1,55 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { FeedActivity } from '../types';
-import { marathonSayfaSinirinda } from '../utils/marathonSinir';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { begenileriOku } from '../services/begeniKuyrugu';
+import type { AkisSekmesi } from '../services/akisOku';
+import type { FeedItem } from '../types';
 
-/**
- * B-2 · Akışın son 1. sayfasının DİSK kopyası — soğuk açılışta ağ beklenmeden
- * gösterilir, taze sayfa gelince yerini alır (bkz. useFeed, feedStore.hydrateFromDisk).
- *
- * 🔴 SAHİP ANAHTARI ŞART: kartlar kimliğe bağlı alan taşıyor (`isLikedByMe`,
- * kendi kartımda «Sil»). Kopya Supabase `users.id` ile etiketlenir; okuyan
- * hesap farklıysa kopya hiç gösterilmez ve silinir. Çıkışta AuthContext tüm
- * AsyncStorage anahtarlarını zaten siliyor — bu etiket, çıkıştan hemen sonra
- * gecikmeli bir yazmanın yeni hesaba sızmasına karşı ikinci kilit.
- *
- * Önbellek DEĞİL, yalnız ilk kare: tazelik kararı hiçbir yerde buna dayanmaz;
- * ağ her açılışta yine gider.
- */
-export const AKIS_DISK_ANAHTARI = 'akis.ilkSayfa.v1';
-/** feedApi PAGE_SIZE ile aynı — ekranı dolduracak kadar, fazlası değil. */
-export const AKIS_DISK_SATIR = 40;
-/** Maraton zinciri uzatsa bile diske yazılacak en fazla satır. */
-export const AKIS_DISK_UST_SINIR = 120;
-/** Bundan eski kopya gösterilmez (30 günlük akış penceresinin yanında kısa). */
-export const AKIS_DISK_MAX_YAS_MS = 7 * 24 * 60 * 60 * 1000;
+const ANAHTAR = 'akis.ilkSayfa.v2';
+const AZAMI_YAS = 24 * 60 * 60 * 1000;
+const anahtar = (sekme: AkisSekmesi) => `${ANAHTAR}.${sekme}`;
+let kuyruk: Promise<void> = Promise.resolve();
 
-interface DiskKopyasi {
-  sahip: string;
-  kaydedildi: number;
-  satirlar: FeedActivity[];
+function sirala(islem: () => Promise<void>) {
+  kuyruk = kuyruk.then(islem).catch((hata) => console.warn('[Akış] Disk önbelleği:', hata));
+  return kuyruk;
 }
 
-/** Diske gidecek satırlar: iyimser/geçici kartlar sunucu gerçeği değil. */
-export function diskSatirlari(activities: FeedActivity[]): FeedActivity[] {
-  const gercek = activities.filter((a) => !a.isPending && !a.id.startsWith('temp-'));
-  // C5 / A-7: kesim bir maratonun ortasına denk gelirse zincir tamamlanana kadar
-  // uzat — yoksa açılışta kart «×37», ağ gelince «×47» diye zıplardı.
-  let n = Math.min(AKIS_DISK_SATIR, gercek.length);
-  while (n < gercek.length && n < AKIS_DISK_UST_SINIR && marathonSayfaSinirinda(gercek.slice(0, n))) n++;
-  return gercek.slice(0, n);
+export function akisDiskiniTemizle() {
+  return sirala(() => AsyncStorage.multiRemove([anahtar('takip'), anahtar('kesfet'), 'akis.ilkSayfa.v1']));
 }
 
-export async function akisiDiskeYaz(sahip: string, activities: FeedActivity[]): Promise<void> {
-  if (!sahip) return;
-  const kopya: DiskKopyasi = { sahip, kaydedildi: Date.now(), satirlar: diskSatirlari(activities) };
+onOturumKusagiDegisti(() => { void akisDiskiniTemizle(); });
+
+export function akisiDiskeYaz(sekme: AkisSekmesi, sahip: string, kartlar: FeedItem[], epoch: number) {
+  if (!sahip || kartlar.some((a) => a.kartTuru !== 'maraton' && typeof a.isLikedByMe !== 'boolean')) return;
+  return sirala(async () => {
+    if (epoch !== oturumKusagi()) return;
+    const begeniler = begenileriOku();
+    const diskKartlari = kartlar.flatMap((kart) => {
+      if (kart.kartTuru !== 'gonderi') return [kart];
+      const begeni = begeniler.get(`activity:${kart.id}`);
+      if (!begeni || begeni.bekliyor) return [kart];
+      if (begeni.sayac === null) return [];
+      return [{ ...kart, isLikedByMe: begeni.begendim, likeCount: begeni.sayac }];
+    });
+    await AsyncStorage.setItem(anahtar(sekme), JSON.stringify({ sahip, kartlar: diskKartlari, an: Date.now() }));
+  });
+}
+
+export async function akisiDisktenOku(sekme: AkisSekmesi, sahip: string): Promise<FeedItem[] | null> {
+  const epoch = oturumKusagi();
   try {
-    await AsyncStorage.setItem(AKIS_DISK_ANAHTARI, JSON.stringify(kopya));
-  } catch (error) {
-    // Sessiz değil ama ölümcül de değil: yalnız bir sonraki açılış iskeletle başlar.
-    console.warn('[Feed] Akış diske yazılamadı:', error);
-  }
-}
-
-/** Geçerli kopyanın satırları; yoksa / başka hesabınsa / bozuksa / eskiyse null. */
-export async function akisiDisktenOku(sahip: string, simdi: number = Date.now()): Promise<FeedActivity[] | null> {
-  if (!sahip) return null;
-  try {
-    const ham = await AsyncStorage.getItem(AKIS_DISK_ANAHTARI);
-    if (!ham) return null;
-    const kopya = JSON.parse(ham) as Partial<DiskKopyasi>;
-    const gecerli =
-      kopya?.sahip === sahip &&
-      typeof kopya.kaydedildi === 'number' &&
-      simdi - kopya.kaydedildi < AKIS_DISK_MAX_YAS_MS &&
-      Array.isArray(kopya.satirlar);
-    if (!gecerli) {
-      await AsyncStorage.removeItem(AKIS_DISK_ANAHTARI);
-      return null;
-    }
-    const satirlar = (kopya.satirlar as FeedActivity[]).filter(
-      (a) => a && typeof a.id === 'string' && typeof a.activityAt === 'string' && a.user?.id
-    );
-    return satirlar.length ? satirlar : null;
-  } catch (error) {
-    console.warn('[Feed] Akış diskten okunamadı:', error);
-    // Bozuk kopya her açılışta yeniden patlamasın.
-    AsyncStorage.removeItem(AKIS_DISK_ANAHTARI).catch(() => {});
+    await kuyruk;
+    if (!sahip || epoch !== oturumKusagi()) return null;
+    const ham = await AsyncStorage.getItem(anahtar(sekme));
+    if (!ham || epoch !== oturumKusagi()) return null;
+    const kopya = JSON.parse(ham);
+    if (kopya.sahip !== sahip || Date.now() - kopya.an >= AZAMI_YAS || !Array.isArray(kopya.kartlar)) return null;
+    return kopya.kartlar.every((a: FeedItem) => a?.id && a.user?.id &&
+      (a.kartTuru === 'maraton' || ((a.kartTuru === 'gonderi' || a.kartTuru === 'sistem') &&
+        typeof a.isLikedByMe === 'boolean'))) ? kopya.kartlar : null;
+  } catch (hata) {
+    console.warn('[Akış] Disk kopyası okunamadı:', hata);
     return null;
   }
 }

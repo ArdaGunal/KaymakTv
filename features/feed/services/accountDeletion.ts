@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 // Hesap silme — yalnızca KaymakTV'nin kendi Supabase verisini (users satırı,
-// buna FK ile bağlı feed_activities/comments CASCADE ile) siler. Trakt
+// buna FK ile bağlı feed_posts/comments CASCADE ile) siler. Trakt
 // hesabına HİÇ dokunmaz: Trakt zaten bir hesap silme API'si sunmuyor,
 // `traktAccessToken` yalnızca KİMLİK doğrulamak (hangi kullanıcının verisi
 // silinecek) için Worker'a gönderilir, orada da yalnızca okunur.

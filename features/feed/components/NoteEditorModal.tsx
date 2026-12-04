@@ -17,7 +17,7 @@ import {
 import { X } from '../../../components/icons';
 
 // 500 DEĞİL 1000: Worker'ın `/feed/note`si (handleFeedNote) ve DB kısıtı
-// (`feed_activities_note_length`, 017_feed_posts.sql) 1000'e çıkarıldı —
+// (`metin uzunluğu denetimi`, 017_feed_posts.sql) 1000'e çıkarıldı —
 // bu alan artık hem kısa alıntıları hem "Fikir Paylaş" gönderilerinin ana
 // metnini taşıyor (bkz. FeedActivityNote.tsx, ComposePostModal.tsx'in AYNI
 // POST_MAX_LENGTH'i). Bu sabit eskiden 500'de kalmıştı — 501-1000 karakter

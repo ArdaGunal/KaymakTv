@@ -1,3 +1,4 @@
+import { oturumKusagi } from '../services/auth/sessionEpoch';
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserProfile, TraktUserProfile } from '../services/api/social';
@@ -55,15 +56,17 @@ let ucustaki: Promise<void> | null = null;
 let diskOkundu: Promise<void> | null = null;
 // Sıfırlamadan önce başlamış bir turun sonucu yeni oturuma yazılmasın.
 let nesil = 0;
+let diskIsi: Promise<unknown> = Promise.resolve();
 
 const bosVeri = (): BenimProfilVerisi => ({ profile: null, followersCount: 0, followingCount: 0, kaymakNo: null });
 
 function diskiOku(set: (p: Partial<Durum>) => void, get: () => Durum): Promise<void> {
   if (!diskOkundu) {
     const baslangicNesli = nesil;
-    diskOkundu = AsyncStorage.getItem(DISK_ANAHTARI)
+    const epoch = oturumKusagi();
+    diskOkundu = diskIsi.then(() => AsyncStorage.getItem(DISK_ANAHTARI))
       .then((ham) => {
-        if (!ham || get().veri || baslangicNesli !== nesil) return;
+        if (!ham || get().veri || baslangicNesli !== nesil || epoch !== oturumKusagi()) return;
         const kayit = JSON.parse(ham) as BenimProfilVerisi;
         if (kayit && typeof kayit === 'object' && kayit.profile) set({ veri: kayit, isLoading: false });
       })
@@ -74,6 +77,7 @@ function diskiOku(set: (p: Partial<Durum>) => void, get: () => Durum): Promise<v
 
 /** Eski `useMyTraktProfile.fetchProfile`'ın mantığı, AYNEN — yalnız sonuç döndürüyor. */
 async function profiliCek(b: ProfilBaglami, onceki: BenimProfilVerisi): Promise<BenimProfilVerisi> {
+  const epoch = oturumKusagi();
   const sonuc: BenimProfilVerisi = { ...onceki };
   const sayilariTazele = async () => {
     try {
@@ -137,7 +141,7 @@ async function profiliCek(b: ProfilBaglami, onceki: BenimProfilVerisi): Promise<
   if (kaymakProfil) {
     sonuc.kaymakNo = kaymakProfil.kaymakNo;
     // Yerel kopya sunucuyla aynı kalsın (çevrimdışı yedek + iyimser kartlar).
-    if (kaymakProfil.username && kaymakProfil.username !== b.myUsername) {
+    if (epoch === oturumKusagi() && kaymakProfil.username && kaymakProfil.username !== b.myUsername) {
       b.updateMyProfile({ username: kaymakProfil.username }).catch(() => {});
     }
   } else if (onceki.profile) {
@@ -170,28 +174,34 @@ export const useBenimProfilimStore = create<Durum>((set, get) => ({
       set({ isLoading: false });
       return;
     }
+    const baslangicNesli = nesil;
+    const epoch = oturumKusagi();
+    const guncel = () => nesil === baslangicNesli && epoch === oturumKusagi();
     await diskiOku(set, get);
+    if (!guncel()) return;
     if (ucustaki) {
       if (!zorla) return ucustaki;
       // Zorlanmış tazeleme (ör. Profili Düzenle → Kaydet) KAYDETMEDEN önce başlamış bir turun
       // sonucuyla yetinmez: onu bekler, sonra yenisini atar.
       await ucustaki.catch(() => {});
+      if (!guncel()) return;
       if (ucustaki) return ucustaki;
     }
     if (!zorla && get().veri && Date.now() - get().sonTazeleme < TAZE_SURE_MS) return;
 
-    const baslangicNesli = nesil;
     ucustaki = (async () => {
       try {
         const yeni = await profiliCek(b, get().veri ?? bosVeri());
-        if (baslangicNesli !== nesil) return;
+        if (!guncel()) return;
         set({ veri: yeni, sonTazeleme: Date.now() });
-        if (yeni.profile) AsyncStorage.setItem(DISK_ANAHTARI, JSON.stringify(yeni)).catch(() => {});
+        if (yeni.profile) diskIsi = diskIsi.then(async () => {
+          if (guncel()) await AsyncStorage.setItem(DISK_ANAHTARI, JSON.stringify(yeni));
+        }).catch(() => {});
       } catch (error) {
         console.warn('[Profile] Profil yüklenemedi:', error);
       } finally {
         // Sıfırlamadan önce başlamış tur, sonrasında başlamış yeni turun kaydını SİLMEZ.
-        if (baslangicNesli === nesil) {
+        if (guncel()) {
           set({ isLoading: false });
           ucustaki = null;
         }
@@ -205,6 +215,6 @@ export const useBenimProfilimStore = create<Durum>((set, get) => ({
     ucustaki = null;
     diskOkundu = null;
     set({ veri: null, isLoading: true, sonTazeleme: 0 });
-    AsyncStorage.removeItem(DISK_ANAHTARI).catch(() => {});
+    diskIsi = diskIsi.then(() => AsyncStorage.removeItem(DISK_ANAHTARI)).catch(() => {});
   },
 }));

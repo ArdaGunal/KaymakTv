@@ -103,5 +103,5 @@ T.ok('Ham yapim adi yalniz adres uretiminde', bulgular.length === 0, bulgular.jo
 T.ok('Ham buyuk harf kalmadi', !/\.title \|\| t\('unnamed(Show|Movie)'\)\)\.toUpperCase/.test(oku('hooks/useDashboardData.ts') + oku('hooks/useMoviesDashboardData.ts')));
 T.ok('Olu ceviri kaldirildi', !/applyTranslation/.test(oku('services/api/shows.ts') + oku('services/api/movies.ts') + oku('services/api/traktClient.ts')));
 T.ok('Iki dilde etiket', /"originalTitleLabel": "Özgün ad: \{\{ad\}\}"/.test(oku('locales/tr/media.json')) && /"originalTitleLabel": "Original title: \{\{ad\}\}"/.test(oku('locales/en/media.json')));
-T.ok('Akis kartina ekrandaki ad gider', /gorunenAd: gorunenBaslik\(media, i18n\.language\)/.test(oku('services/library/mutations/progress.ts')) && /showTitle: job\.media\.gorunenAd \|\| job\.media\.title/.test(oku('services/library/outbox/transport.ts')));
+T.ok('Akis karti basligini okuyucunun katalog yanitindan alir', /catalogTitle/.test(oku('features/feed/hooks/useAkisYapimi.ts')) && /i18n\.language/.test(oku('hooks/useTmdbBasliklari.ts')));
 T.bitir();

@@ -31,7 +31,6 @@ function harness(disk = new Map(), remote = new Set(), traktRows = new Set(), ov
       events.push(['trakt', p.traktStarted]);
       for (const e of p.episodes || [0]) traktRows.add(key(j, p, e, s));
     },
-    publish: async (_j, s) => { events.push(['publish', s.owner]); },
     refresh: async (s) => { events.push(['refresh', s.owner]); },
     changed: (jobs, error) => { events.push(['changed', jobs.length, error]); },
     ...overrides,
@@ -95,7 +94,7 @@ const nextSession = owner.engine.start(B); await tick();
 T.ok('Yeni oturum eski belirsiz POST bitmeden yeniden gondermez', owner.engine.current()?.owner === 'B' && owner.events.filter((e) => e[0] === 'captured').length === 1);
 ownerGate.resolve(); await oldFlight; await nextSession;
 T.ok('B gunlugu bos ve eski A kaydi diskte duruyor', owner.engine.pending().length === 0 && JSON.parse(owner.disk.get('kaymak-watched-outbox-v1:A')).jobs.length === 1);
-T.ok('Eski ucus feed/refresh B ile calismadi', !owner.events.some((e) => e[0] === 'publish' || e[0] === 'refresh'));
+T.ok('Eski ucus feed/refresh B ile calismadi', !owner.events.some((e) => e[0] === 'refresh'));
 
 T.H('Trakt ucus notu once diskte, yari kalmis plan parcasi hatirlanir');
 const trSession = { ...A, trakt: true };
@@ -126,7 +125,6 @@ const transport = tsLoader(root, {
       return { data: { added: { episodes: 1 }, success: true, yazilan: 2 } };
     },
   } },
-  '../../../features/feed/services/feedPublish': { formatEpisodeCode: (s, e) => `S${s}E${e}` },
 })('services/library/outbox/transport.ts');
 const job = { ...draft(), owner: 'A', id: 'job', trakt: true };
 await transport.writeTraktWatched(job, { season: 1, episodes: [6, 7], traktStarted: true }, trSession);
@@ -150,7 +148,6 @@ const sahte = (gecmis, postYaniti) => {
       get: async (url, opts) => { kayit.push(['GET', url, opts]); return { headers: { 'x-pagination-page-count': '1' }, data: gecmis() }; },
       post: async (url, body) => { kayit.push(['POST', url, body]); return { data: postYaniti(body) }; },
     } },
-    '../../../features/feed/services/feedPublish': { formatEpisodeCode: (s, e) => `S${s}E${e}` },
   })('services/library/outbox/transport.ts');
   return { tr, kayit };
 };
@@ -220,7 +217,6 @@ const progress = tsLoader(root, {
     queueWatched: async (d) => { await localGate.promise; durable = true; return d; }, resumeWatchedOutbox: () => {},
   },
   '../../../utils/metrics': { recordMutationResult: () => {} },
-  '../../../features/feed/services/feedPublish': { nowStamp: () => at },
   '../../../locales/index': { default: { language: 'tr' } },
   '../mediaMeta': { resolveMediaMeta: () => ({ title: 'Test', tmdbId: 1 }) },
   './progressState': { nesliArtir: () => {}, reactivateShowTracking: () => {}, unhideMovieIfNeeded: () => {},
@@ -255,9 +251,9 @@ await pieceRestart.engine.start(A); await pieceRestart.engine.drain();
 T.ok('Ilk sezon tekrarlanmadi, iki sezon dort bolum diskte/sunucuda tam', pieceRestart.events.filter((e) => e[0] === 'kaymak').length === 1 && pieces.remote.size === 4);
 const readFail = harness(undefined, undefined, undefined, { refresh: async () => { throw new Error('son okuma yok'); } });
 await readFail.engine.start(A); await readFail.engine.enqueue(draft()); await assert.rejects(readFail.engine.drain());
-T.ok('Remote ACK sonrasi tam okuma dusunce gunluk tutulur', JSON.parse(readFail.disk.get('kaymak-watched-outbox-v1:A')).jobs[0].feedDone === true);
+T.ok('Remote ACK sonrasi tam okuma dusunce gunluk tutulur', JSON.parse(readFail.disk.get('kaymak-watched-outbox-v1:A')).jobs[0].parts.every((p) => p.kaymakDone));
 const readRestart = harness(readFail.disk, readFail.remote); await readRestart.engine.start(A); await readRestart.engine.drain();
-T.ok('Yeniden acilista kayitlar tekrarlanmaz, yalniz tam okuma/gunluk tamamlama', !readRestart.events.some((e) => e[0] === 'kaymak' || e[0] === 'publish') && readRestart.engine.pending().length === 0);
+T.ok('Yeniden acilista kayitlar tekrarlanmaz, yalniz tam okuma/gunluk tamamlama', !readRestart.events.some((e) => e[0] === 'kaymak') && readRestart.engine.pending().length === 0);
 
 T.H('Gercek runtime: acilis cift tetik, erken dokunus ve oturum iptali');
 const identityGate = deferred();
@@ -281,7 +277,7 @@ const runtime = tsLoader(root, {
   './transport': { expandWatchedSeason: async () => [1], writeKaymakWatched: async () => {
     if (rt401) throw Object.assign(new Error('yetki'), { response: { status: 401 } });
   }, writeTraktWatched: async () => {},
-    publishWatched: async () => {}, readWatchedSnapshot: async () => ({ success: true }) },
+    readWatchedSnapshot: async () => ({ success: true }) },
   '../../../utils/errorLog': { logWarning: () => {}, logError: () => {} },
 })('services/library/outbox/runtime.ts');
 const firstStart = runtime.startWatchedOutbox('kaymak_session_v1.test');

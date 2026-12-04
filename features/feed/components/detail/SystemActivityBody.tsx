@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next';
 import MediaPoster from '../../../../components/MediaPoster';
 import { Tv, Film, PlayCircle } from '../../../../components/icons';
 import { FeedActivity } from '../../types';
+import { useAkisYapimi } from '../../hooks/useAkisYapimi';
 import { activityLabel } from '../../utils/activityLabel';
 import { useActivityActions } from '../../hooks/useActivityActions';
 import { useOpenEpisode } from '../../hooks/useOpenEpisode';
 import ActivityAuthorRow from './ActivityAuthorRow';
-import ActivityActionBar from './ActivityActionBar';
 
 interface Props {
   activity: FeedActivity;
@@ -25,6 +25,7 @@ interface Props {
  */
 export default function SystemActivityBody({ activity, actions, beforeNavigate }: Props) {
   const { t } = useTranslation('feed');
+  const { showTitle, posterUrl } = useAkisYapimi(activity);
   const { openEpisode, isOpening } = useOpenEpisode();
   // Bölüm kodu cümleden çıkarılıp ayrı etikete taşınır (ikisi tekrar etmesin).
   const label = activityLabel({ ...activity, episodeNumber: undefined }, t);
@@ -55,7 +56,7 @@ export default function SystemActivityBody({ activity, actions, beforeNavigate }
       <View style={styles.mediaRow}>
         {actions.hasShow && (
           <TouchableOpacity activeOpacity={0.8} onPress={go(actions.openMedia)}>
-            <MediaPoster tmdbId={activity.tmdbId} type={activity.mediaType} title={activity.showTitle} style={styles.poster} placeholderTextLines={3} />
+            <MediaPoster catalogPoster={posterUrl} tmdbId={activity.tmdbId} type={activity.mediaType} title={showTitle} style={styles.poster} placeholderTextLines={3} />
           </TouchableOpacity>
         )}
         <View style={styles.mediaText}>
@@ -64,7 +65,7 @@ export default function SystemActivityBody({ activity, actions, beforeNavigate }
             {/* Düz metin (onPress YOK): Text yanıtlayıcısı dokunuşu bırakmıyor ve
                 pencerenin aşağı sürükleyip kapatılmasını engelliyordu. Yapıma
                 gitmek için poster ve «Diziye git» var. */}
-            <Text style={styles.title}>{activity.showTitle}</Text>
+            <Text style={styles.title}>{showTitle}</Text>
             {label.after}
           </Text>
           {!!activity.episodeNumber && (
@@ -74,14 +75,6 @@ export default function SystemActivityBody({ activity, actions, beforeNavigate }
           )}
         </View>
       </View>
-
-      <ActivityActionBar
-        activity={activity}
-        onToggleLike={actions.toggleLike}
-        isLiking={actions.isLiking}
-        onShare={actions.share}
-        showCounts={false}
-      />
 
       {actions.hasShow && (
         <View style={styles.buttons}>

@@ -35,6 +35,8 @@ import {
   type Saat,
 } from '../utils/supabaseBelgeZamani';
 
+import { oturumKusagi } from '../../../services/auth/sessionEpoch';
+
 const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 
 // HIZ-01 (M542): istek ESKİDEN SINIRSIZDI — supabase-js HER istekte (akış, sürüm kontrolü…) bu
@@ -106,6 +108,10 @@ let yoldaki: Promise<string | null> | null = null;
 export function supabaseKimlikKaynaginiAyarla(oturumTokeni: string | null): void {
   if (oturumTokeni === kaynak) return;
   kaynak = oturumTokeni;
+  supabaseKimliginiTemizle();
+}
+
+export function supabaseKimliginiTemizle(): void {
   onbellek = null;
   hata = null;
   yoldaki = null;
@@ -128,6 +134,8 @@ export async function supabaseErisimTokeni(): Promise<string | null> {
   if (yoldaki) return yedek ?? yoldaki;
 
   const istenen = kaynak;
+  const epoch = oturumKusagi();
+  const guncel = () => kaynak === istenen && epoch === oturumKusagi();
   // `let` + sonradan atama: `finally` bu sözü (await'ten sonra) kendisiyle karşılaştırır.
   let bu: Promise<string | null> | undefined;
   bu = (async () => {
@@ -136,16 +144,16 @@ export async function supabaseErisimTokeni(): Promise<string | null> {
       try {
         veri = await belgeIste(istenen);
       } catch (error) {
-        if (!(error instanceof BelgeHatasi) || !error.gecici || kaynak !== istenen) throw error;
+        if (!(error instanceof BelgeHatasi) || !error.gecici || !guncel()) throw error;
         veri = await belgeIste(istenen);
       }
       // Yol üstündeyken kimlik değiştiyse bu belge ESKİ kişinindir — kullanma.
-      if (kaynak !== istenen) return null;
+      if (!guncel()) return null;
       onbellek = { token: veri.token, omurMs: belgeOmruMs(veri.token, veri.expiresAt, veri.alis.duvar), alis: veri.alis };
       hata = null;
       return veri.token;
     } catch (error) {
-      if (kaynak !== istenen) return null;
+      if (!guncel()) return null;
       const durum = error instanceof BelgeHatasi ? error.durum : null;
       if (kesinRetMi(durum)) onbellek = null;
       const ardisik = (hata?.ardisik ?? 0) + 1;

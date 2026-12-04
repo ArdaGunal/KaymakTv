@@ -14,20 +14,14 @@ import { bildirimCikisiniBaslat } from './bildirimCikisi';
 import { aktarimiDurdur } from '../services/import/aktarimBaglanti';
 import { useFeedStore } from '../features/feed/store/feedStore';
 import { useBenimProfilimStore } from '../store/benimProfilimStore';
-import { clearFeedPublishIdentity } from '../features/feed/services/feedPublish';
-import {
-  invalidateFeedCache,
-  invalidateVisibleUserIds,
-  invalidateIdentityScopedFeedCaches,
-} from '../features/feed/services/feedApi';
 import { invalidateMySupabaseUserId, invalidateBlockedUserIds, setMySupabaseUserId } from '../features/feed/services/userBlocks';
 import { recordPerfMark } from '../utils/perfLog';
 import { getMyProfile } from '../features/feed/services/profile';
 import { supabase } from '../features/feed/services/supabaseClient';
-import { supabaseKimlikKaynaginiAyarla } from '../features/feed/services/supabaseKimlik';
+import { supabaseKimliginiTemizle, supabaseKimlikKaynaginiAyarla } from '../features/feed/services/supabaseKimlik';
 import { stopWatchedOutbox } from '../services/library/outbox/runtime';
 import { stopHiddenOutbox } from '../services/library/hiddenOutbox/runtime';
-import { onHesapGecersiz, oturumKusaginiIlerlet } from '../services/auth/oturumDenetimi';
+import { onHesapGecersiz, oturumKusagi, oturumKusaginiIlerlet } from '../services/auth/oturumDenetimi';
 import { onKimlikDegisti } from '../services/auth/benKimligi';
 import { workerYanitKoruyucusunuKur } from '../services/api/workerYanitKoruyucu';
 
@@ -103,7 +97,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // değişince önbellek sıfırlanır ve Realtime yeni belgeyle yeniden yetkilenir
   // (yoksa açık kanal bir önceki kişinin — ya da anon'un — yetkisiyle kalırdı).
   useEffect(() => {
-    supabaseKimlikKaynaginiAyarla(isGuest ? null : accessToken);
     supabase.realtime.setAuth().catch((error: unknown) => {
       console.warn('[AuthContext] Realtime yetkisi yenilenemedi:', error);
     });
@@ -112,13 +105,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // traktClient.ts kesin oturum bitişinde diskten token'ı siler.
   useEffect(() => {
     return onSessionExpired(() => {
-      oturumKusaginiIlerlet();
+      yeniOturum(null);
       stopWatchedOutbox();
       stopHiddenOutbox();
       const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
       void unregisterPushToken().finally(pushKaydiniDevamEttir);
       console.warn('[Auth] Oturum süresi doldu, kullanıcı çıkışa alınıyor.');
       // Misafir kipinin süresi dolacak bir oturumu yoktur.
+      supabaseKimlikKaynaginiAyarla(null);
       setAccessToken(null);
     });
   }, []);
@@ -134,19 +128,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // M525 (c): sunucu bu token'ı BAŞKA bir hesaba çözüyor (Hesap Seç başka cihazda yapıldı) →
   // kimliğe bağlı önbellekler çıkıştakiyle aynı biçimde sıfırlanır; oturum KAPANMAZ.
   useEffect(() => onKimlikDegisti(() => {
+    supabaseKimliginiTemizle();
+    setMyUsername(null);
+    setMyAvatarUrl(null);
     oturumKusaginiIlerlet();
     const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
     void unregisterPushToken().finally(pushKaydiniDevamEttir);
     useFollowStore.getState().reset();
     useFeedStore.getState().reset();
-    // M544: kendi profilim (disk + RAM) — önceki hesabın adı/sayıları sızmasın.
     useBenimProfilimStore.getState().sifirla();
     clearMyTraktSlug();
-    clearFeedPublishIdentity();
-    invalidateFeedCache();
-    invalidateVisibleUserIds();
     invalidateBlockedUserIds();
-    invalidateIdentityScopedFeedCaches();
     resetFetchState();
   }), []);
 
@@ -156,6 +148,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // artık geçersiz token'ı göndermeye devam ediyordu (canlı testte bulundu).
   useEffect(() => {
     return onTokenRefreshed((newToken) => {
+      supabaseKimlikKaynaginiAyarla(newToken);
       setAccessToken(newToken);
     });
   }, []);
@@ -174,6 +167,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       ]);
 
       if (token) {
+        supabaseKimlikKaynaginiAyarla(token);
         setAccessToken(token);
         // Y23'ten önce yazılmış eski bir token'da bu anahtar hiç olmayabilir
         // — `null !== 'google'` zaten `traktClient.ts`'teki varsayılanla
@@ -197,12 +191,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   // Trakt kasası: yenileme anahtarı cihaza YAZILMAZ; sahibi Worker (plan İlke 1).
+  const yeniOturum = (token: string | null) => {
+    supabaseKimlikKaynaginiAyarla(token);
+    setAccessToken(token);
+    setIsGuest(false);
+    setMyUsername(null);
+    setMyAvatarUrl(null);
+    clearMyTraktSlug();
+    invalidateMySupabaseUserId();
+    invalidateBlockedUserIds();
+    useBenimProfilimStore.getState().sifirla();
+    oturumKusaginiIlerlet();
+  };
+
   const saveTokens = async (access: string, kaymakOturum: string, userId?: string) => {
     try {
       await SecureStore.setItemAsync('traktAccessToken', access);
       await SecureStore.setItemAsync('kaymakOturum', kaymakOturum);
       await SecureStore.deleteItemAsync('traktRefreshToken');
-      if (userId) await setMySupabaseUserId(userId);
       await SecureStore.deleteItemAsync('traktGuestMode');
       // Y23: gerçek Trakt token'ları her yazıldığında (ilk giriş VEYA
       // Google-only bir hesabın sonradan Trakt'a bağlanması — bkz.
@@ -211,9 +217,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // sona erdiğinde interceptor bunu "Trakt'sız kullanıcı, beklenen"
       // sanıp çıkışa atmaz — kullanıcı sessizce bozuk/bayat veriyle kalır.
       await SecureStore.setItemAsync('traktAuthProvider', 'trakt');
-      setAccessToken(access);
+      yeniOturum(access);
+      if (userId) void setMySupabaseUserId(userId);
       setAuthProvider('trakt');
-      setIsGuest(false);
     } catch (error) {
       console.error('Error saving tokens:', error);
       throw error;
@@ -238,20 +244,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await SecureStore.deleteItemAsync('kaymakOturum');
       await SecureStore.setItemAsync('traktAuthProvider', 'google');
       await SecureStore.deleteItemAsync('traktGuestMode');
-      setAccessToken(sessionToken);
+      yeniOturum(sessionToken);
       setAuthProvider('google');
-      setIsGuest(false);
+      const epoch = oturumKusagi();
       // `profile` yalnızca create_new'in `status:'created'` dalında dolu
       // gelir (bkz. googleAuth.ts) — yarış durumunda (`'linked'`) verilmez,
       // önceki bilinen değer (varsa) korunur; yoksa sunucudan tamamlanır (C37).
       if (!profile?.username) yerelProfiliTamamla(sessionToken);
       if (profile?.username) {
         await SecureStore.setItemAsync('kaymakMyUsername', profile.username);
+        if (epoch !== oturumKusagi()) return;
         setMyUsername(profile.username);
       }
       if (profile?.avatarUrl) {
         await SecureStore.setItemAsync('kaymakMyAvatarUrl', profile.avatarUrl);
-        setMyAvatarUrl(profile.avatarUrl);
+        if (epoch === oturumKusagi()) setMyAvatarUrl(profile.avatarUrl);
       }
     } catch (error) {
       console.error('Error saving google session:', error);
@@ -264,19 +271,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
    * çağrısı başarılı olduktan SONRA çağrılır — yerel kopyayı sunucudaki
    * gerçek değerle senkron tutar. Yalnızca dolu gelen alanlar güncellenir.
    */
-  // C37 (M489): var olan hesaba Google ile girişte ad/fotoğraf yerelde hiç yazılmıyordu →
-  // iyimser gönderi kartında «Kaymak Kullanıcısı», gönderi kutusunda «?». Bir kez sunucudan
-  // okunup yerel kopyaya yazılır. Sunucuda fotoğraf yoksa (null) yerel kopyaya dokunulmaz.
   const yerelProfiliTamamla = (token: string) => {
+    const epoch = oturumKusagi();
     getMyProfile(token)
-      .then((p) => updateMyProfile({ username: p.username || undefined, ...(p.avatarUrl ? { avatarUrl: p.avatarUrl } : {}) }))
+      .then((p) => {
+        if (epoch === oturumKusagi()) return updateMyProfile({ username: p.username || undefined, avatarUrl: p.avatarUrl });
+      })
       .catch((error) => console.warn('[Auth] Profil yerel kopyası tamamlanamadı:', error));
   };
 
   const updateMyProfile = async (patch: { username?: string; avatarUrl?: string | null }) => {
+    const epoch = oturumKusagi();
     try {
       if (patch.username !== undefined) {
         await SecureStore.setItemAsync('kaymakMyUsername', patch.username);
+        if (epoch !== oturumKusagi()) return;
         setMyUsername(patch.username);
       }
       if (patch.avatarUrl !== undefined) {
@@ -285,7 +294,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         } else {
           await SecureStore.deleteItemAsync('kaymakMyAvatarUrl');
         }
-        setMyAvatarUrl(patch.avatarUrl);
+        if (epoch === oturumKusagi()) setMyAvatarUrl(patch.avatarUrl);
       }
     } catch (error) {
       console.error('Error updating my profile:', error);
@@ -298,6 +307,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await SecureStore.setItemAsync('traktGuestMode', 'true');
       // M620: yarım kalan Trakt cihaz kodu girişi misafire geçince unutulur (açılışta geri çağırmasın).
       await SecureStore.deleteItemAsync('traktCihazOturumu');
+      yeniOturum(null);
+      setAccessToken(null);
       setIsGuest(true);
     } catch (error) {
       console.error('Error activating guest mode:', error);
@@ -305,7 +316,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const removeKeys = async () => {
-    oturumKusaginiIlerlet(); // M538: yoldaki eski-oturum istekleri artık hiçbir şey yazmaz (D8 yarışı)
+    yeniOturum(null);
     let pushKaydiniDevamEttir: (() => void) | undefined;
     try {
       // §C33 / M430: Boş token'la yenilemeye başlamadan aktarım ve kuyrukları durdur.
@@ -347,12 +358,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       clearMyTraktSlug();
       useFeedStore.getState().reset();
       useBenimProfilimStore.getState().sifirla();
-      clearFeedPublishIdentity();
-      invalidateFeedCache();
-      invalidateVisibleUserIds();
       invalidateMySupabaseUserId();
       invalidateBlockedUserIds();
-      invalidateIdentityScopedFeedCaches();
       setAccessToken(null);
       setAuthProvider(null);
       setIsGuest(false);

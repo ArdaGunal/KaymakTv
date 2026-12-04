@@ -13,7 +13,7 @@ import RatingModal from '../../components/RatingModal';
 import MediaCommentsSection from '../../components/reviews/MediaCommentsSection';
 import { useScrollToComment } from '../../hooks/useScrollToComment';
 import SectionErrorBoundary from '../../components/SectionErrorBoundary';
-import { formatEpisodeCode } from '../../features/feed/services/feedPublish';
+import { formatEpisodeCode } from '../../utils/formatEpisodeCode';
 import MediaCast from '../../components/MediaCast';
 import { useLibrary } from '../../context/LibraryContext';
 import { getProgressBarColor } from '../../utils/progressBarColor';

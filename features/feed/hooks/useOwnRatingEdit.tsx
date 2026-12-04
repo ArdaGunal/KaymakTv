@@ -1,4 +1,6 @@
 import React, { useCallback, useState } from 'react';
+import { oturumKusagi } from '../../../services/auth/oturumDenetimi';
+import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
 import { notify } from '../../../utils/confirmDialog';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
@@ -43,18 +45,20 @@ export function useOwnRatingEdit(
   const onRate = useCallback(
     async (val: number) => {
       if (!canEditRating || val === activity.rating) return;
+      const epoch = oturumKusagi();
       const id = activity.showId!;
       const tur = activity.mediaType!;
       const onceki = activity.rating!;
       setLocalRating(id, tur, val);
       actions.patch({ rating: val });
       try {
-        await rateMedia(id, tur, val, { title: activity.showTitle, tmdbId: activity.tmdbId });
+        await rateMedia(id, tur, val);
       } catch (error) {
+        if (epoch !== oturumKusagi()) return;
         console.warn('[Feed] Puan değiştirilemedi:', error);
         setLocalRating(id, tur, onceki);
         actions.patch({ rating: onceki });
-        notify(t('common:error', 'Hata'), t('detailRatingError', 'Puan kaydedilemedi, tekrar dene.'));
+        notify(t('common:error', 'Hata'), t(akisYazimHataAnahtari(error) ?? 'feed:detailRatingError'));
       }
     },
     [canEditRating, activity.rating, activity.showId, activity.mediaType, activity.showTitle, activity.tmdbId, setLocalRating, rateMedia, actions, t]
@@ -62,19 +66,19 @@ export function useOwnRatingEdit(
 
   const onRemove = useCallback(async () => {
     if (!canEditRating) return;
+    const epoch = oturumKusagi();
     const id = activity.showId!;
     const tur = activity.mediaType!;
     const onceki = activity.rating!;
     removeLocalRating(id, tur);
     try {
-      // unrateMedia akıştaki kartı da geri çeker (retractLocalActivity); sunucu
-      // satırını 062 tetikleyicisi siler. Kart artık yok → sayfadan çık.
       await unrateMedia(id, tur);
-      onRemoved();
+      if (epoch === oturumKusagi()) onRemoved();
     } catch (error) {
+      if (epoch !== oturumKusagi()) return;
       console.warn('[Feed] Puan kaldırılamadı:', error);
       setLocalRating(id, tur, onceki);
-      notify(t('common:error', 'Hata'), t('detailRatingRemoveError', 'Puan kaldırılamadı, tekrar dene.'));
+      notify(t('common:error', 'Hata'), t(akisYazimHataAnahtari(error) ?? 'feed:detailRatingRemoveError'));
     }
   }, [canEditRating, activity.showId, activity.mediaType, activity.rating, removeLocalRating, unrateMedia, setLocalRating, onRemoved, t]);
 

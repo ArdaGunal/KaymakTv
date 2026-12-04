@@ -102,7 +102,7 @@ export default function MediaCommentsSection({
     const result = await removeReview();
     if (!result.ok) {
       // Sessiz başarısızlık YASAK — kart geri geldi, sebebi de görünmeli.
-      notify(t('common:error'), incelemeHataMetni(t, result.neden));
+      notify(t('common:error'), incelemeHataMetni(t, result.neden, result.durum));
     }
   };
 

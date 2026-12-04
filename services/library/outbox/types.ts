@@ -1,11 +1,11 @@
 /** Token ASLA diske yazılmaz. owner yalnız yerel hesap izolasyonudur. */
-export type WatchedPart = { season?: number; episodes?: number[] | '*'; kaymakDone?: boolean; traktStarted?: boolean; traktDone?: boolean };
+export type KutuphaneNiyeti = 'tekil' | 'toplu_temsilci' | 'yok';
+export type WatchedPart = { niyet?: KutuphaneNiyeti; season?: number; episodes?: number[] | '*'; kaymakDone?: boolean; traktStarted?: boolean; traktDone?: boolean };
 export type WatchedDraft = {
   mediaType: 'show' | 'movie'; mediaId: number; watchedAt: string;
   parts: WatchedPart[]; media?: any; skeleton?: any[];
-  activity?: { season: number; episode: number };
 };
-export type WatchedJob = WatchedDraft & { id: string; owner: string; trakt: boolean; feedDone?: boolean };
+export type WatchedJob = WatchedDraft & { id: string; owner: string; trakt: boolean };
 export type OutboxSession = { owner: string; token: string; trakt: boolean };
 export const OUTBOX_PREFIX = 'kaymak-watched-outbox-v1:';
 
@@ -15,29 +15,25 @@ export function validateJob(job: WatchedJob, owner: string): boolean {
     && Number.isInteger(job.mediaId) && job.mediaId > 0
     && Number.isFinite(Date.parse(job.watchedAt)) && typeof job.trakt === 'boolean'
     && Array.isArray(job.parts) && job.parts.length > 0
-    && job.parts.every((p) => !!p && (job.mediaType === 'movie'
+    && job.parts.every((p) => !!p && (p.niyet === undefined || ['tekil', 'toplu_temsilci', 'yok'].includes(p.niyet)) && (job.mediaType === 'movie'
       || (Number.isInteger(p.season) && p.season! >= 0 && (p.episodes === '*'
         || (Array.isArray(p.episodes) && p.episodes.length > 0
           && p.episodes.every((e) => Number.isInteger(e) && e > 0))))));
 }
 
-/**
- * M467 · Akışa düşecek TEK temsilci bölüm. İşaretleme hangi yoldan yapılırsa
- * yapılsın (bölüm ✓, «öncekileri de işaretle», sezon çift tiki) akışa tam bir
- * `watched_episode` olayı gider. Eskiden sezon çift tiki `activity` taşımadığı
- * için hiç olay yayınlamıyordu (kullanıcı: «bazen düşüyor bazen düşmüyor»).
- * Açık `activity` varsa o; yoksa en büyük sezonun en büyük bölümü. Özel
- * bölümler (sezon 0) ve genişletilmemiş `'*'` temsilci olamaz.
- */
-export function temsilciBolum(job: Pick<WatchedJob, 'mediaType' | 'parts' | 'activity'>): { season: number; episode: number } | null {
-  if (job.mediaType !== 'show') return null;
-  if (job.activity) return job.activity;
-  let secilen: { season: number; episode: number } | null = null;
-  for (const p of job.parts || []) {
-    if (!Number.isInteger(p?.season) || (p.season as number) <= 0 || !Array.isArray(p.episodes) || !p.episodes.length) continue;
-    const ep = Math.max(...p.episodes);
-    if (!secilen || (p.season as number) > secilen.season) secilen = { season: p.season as number, episode: ep };
-  }
-  return secilen;
+
+/** Eski günlüklerde niyet yoktur. Yazılmış parçalar korunur. */
+export function izlemeNiyetleriniTamamla<T extends WatchedDraft>(job: T): T {
+  if (job.parts.every((p) => p.niyet !== undefined)) return job;
+  const bekleyenler = job.parts.map((p, i) => ({ p, i })).filter(({ p }) => !p.kaymakDone);
+  const temsilci = bekleyenler.reduce((son, aday) =>
+    (aday.p.season ?? -1) >= (son?.p.season ?? -1) ? aday : son, bekleyenler[0]);
+  const tekil = job.mediaType === 'movie' || job.parts.length === 1 &&
+    Array.isArray(job.parts[0].episodes) && job.parts[0].episodes.length === 1;
+  return { ...job, parts: job.parts.map((p, i) => ({
+    ...p, niyet: p.niyet ?? (temsilci?.i === i ? tekil ? 'tekil' : 'toplu_temsilci' : 'yok'),
+  })) };
 }
 
+export const izlemeIsiTamam = (job: WatchedJob): boolean =>
+  job.parts.every((p) => p.kaymakDone && (!job.trakt || p.traktDone));

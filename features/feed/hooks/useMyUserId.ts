@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/oturumDenetimi';
 import { useAuth } from '../../../context/AuthContext';
 import { getMySupabaseUserId } from '../services/userBlocks';
 
@@ -16,17 +17,18 @@ import { getMySupabaseUserId } from '../services/userBlocks';
  */
 export function useMyUserId(): string | null {
   const { accessToken, isGuest } = useAuth();
-  const [id, setId] = useState<string | null>(null);
+  const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const [kimlik, setKimlik] = useState<{ id: string | null; epoch: number } | null>(null);
 
   useEffect(() => {
     if (!accessToken || isGuest) {
-      setId(null);
+      setKimlik(null);
       return;
     }
     let cancelled = false;
     getMySupabaseUserId()
       .then((v) => {
-        if (!cancelled) setId(v);
+        if (!cancelled && epoch === oturumKusagi()) setKimlik({ id: v, epoch });
       })
       .catch((error) => {
         // Sessiz değil: kimlik çözülemezse her kart "başkasının" sayılır.
@@ -35,7 +37,7 @@ export function useMyUserId(): string | null {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isGuest]);
+  }, [accessToken, isGuest, epoch]);
 
-  return id;
+  return accessToken && !isGuest && kimlik?.epoch === epoch ? kimlik.id : null;
 }

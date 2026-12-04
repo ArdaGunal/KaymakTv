@@ -19,7 +19,6 @@ const row = (id, overrides) => ({
 });
 const calls = [];
 const prefs = { ...initialPrefs };
-let epoch = 0;
 let failDelete = false;
 let defer;
 let requestSignal;
@@ -32,7 +31,6 @@ const load = tsLoader(root, {
       setState: (patch) => { state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) }; },
     };
   } },
-  '../../../services/auth/oturumDenetimi': { oturumKusagi: () => epoch },
   '../../feed/services/supabaseClient': { supabase: {} },
   axios: { default: { request: async (config) => {
     calls.push(json(config));
@@ -108,7 +106,7 @@ let release;
 defer = new Promise((resolve) => { release = resolve; });
 const old = refreshInbox(token);
 await new Promise((resolve) => setImmediate(resolve));
-epoch++;
+load('services/auth/sessionEpoch.ts').oturumKusaginiIlerlet();
 resetNotificationInbox();
 release();
 await old;

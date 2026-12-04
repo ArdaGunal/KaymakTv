@@ -238,9 +238,10 @@ for (const omurSn of [300, 900]) {
 
 {
   const kaynak = oku('features/feed/services/supabaseKimlik.ts');
-  T.ok('supabaseKimlik açılış yolunda: yalnız importsuz saf yardımcıyı içe aktarır',
-    (kaynak.match(/^import /gm) || []).length === 1 && /from '\.\.\/utils\/supabaseBelgeZamani'/.test(kaynak)
-    && !/^import /m.test(oku('features/feed/utils/supabaseBelgeZamani.ts')));
+  T.ok('supabaseKimlik açılış yolunda: yalnız bağımlılıksız zaman ve oturum modüllerini içe aktarır',
+    (kaynak.match(/^import /gm) || []).length === 2 && /from '\.\.\/utils\/supabaseBelgeZamani'/.test(kaynak)
+    && !/^import /m.test(oku('features/feed/utils/supabaseBelgeZamani.ts'))
+    && !/^import /m.test(oku('services/auth/sessionEpoch.ts')));
   T.ok('Cihaz saati bitişle (expiresAt) doğrudan karşılaştırılmıyor', !/bitis\s*-\s*simdi/.test(kaynak) && !/expiresAt\s*-\s*Date/.test(kaynak));
 }
 
@@ -251,13 +252,4 @@ T.ok('Plan: 2, 4, 8, 16, 30 sn sonra vazgeç',
 T.ok('Plan: sayaç her denemede artar', p(0, null).deneme === 1 && p(3, 1000).deneme === 4);
 T.ok('Plan: kanal ≥60 sn açık kaldıysa sayaç sıfırlanır; hemen kapanan kanal döngüye girmez',
   p(5, 60_000).beklemeMs === 2000 && p(5, 60_000).deneme === 1 && p(5, 59_000) === null);
-const hook = oku('features/feed/hooks/useFeedRealtime.ts');
-T.ok('Hook: subscribe durum geri çağrısı, yalnız CLOSED yeniden kurar, güncel kanal + cancelled bekçisi',
-  /\.subscribe\(\(durum, hata\) =>/.test(hook) && /if \(cancelled \|\| channelRef\.current !== channel\) return;/.test(hook)
-  && /if \(durum !== 'CLOSED'\)/.test(hook) && /yenidenAbonelikPlani\(deneme,/.test(hook));
-T.ok('Hook: kapanışta bekleyen yeniden abonelik zamanlayıcısı temizlenir',
-  /if \(yenidenZamanlayici\) clearTimeout\(yenidenZamanlayici\);/.test(hook));
-T.ok('Hook: denemeler tükenince öne gelişte yeniden kurulur',
-  /if \(vazgecildi\) \{\s*vazgecildi = false;\s*deneme = 0;\s*subscribe\(\);/.test(hook));
-
 T.bitir();
