@@ -12,7 +12,7 @@ interface WebCarouselProps {
 
 const keyExtractor = (item: any, index: number) => (item.id ? item.id.toString() : index.toString());
 
-function WebCarouselInner({ title, data, renderItem, onViewAll }: WebCarouselProps) {
+function WebCarouselInner({ title, data, renderItem, viewAllText, onViewAll }: WebCarouselProps) {
   const flatListRef = useRef<FlatList>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(data.length > 5); // Rough estimate, updated on content size change
@@ -73,14 +73,21 @@ function WebCarouselInner({ title, data, renderItem, onViewAll }: WebCarouselPro
       onMouseLeave={() => setIsHovered(false)}
     >
       <View style={styles.headerRow}>
-        <Text style={styles.categoryTitle}>{title}</Text>
+        {onViewAll ? (
+          // Başlık da hedefe gider (ör. tek listede liste adı → listenin kendisi).
+          <Pressable onPress={onViewAll} accessibilityRole="link">
+            <Text style={styles.categoryTitle}>{title}</Text>
+          </Pressable>
+        ) : <Text style={styles.categoryTitle}>{title}</Text>}
 
         {onViewAll && (
           <Pressable
             onPress={onViewAll}
+            accessibilityLabel={viewAllText}
             // @ts-ignore
             style={({hovered}) => [styles.viewAllButton, hovered && styles.viewAllHovered]}
           >
+            {!!viewAllText && <Text style={styles.viewAllText}>{viewAllText}</Text>}
             <ChevronRight color="#a3a3a3" size={24} />
           </Pressable>
         )}
@@ -160,9 +167,18 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   viewAllButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
     padding: 4,
     borderRadius: 20,
     ...( { cursor: 'pointer', transition: 'all 0.2s ease' } as any)
+  },
+  viewAllText: {
+    color: '#8CA5B5',
+    fontSize: 14,
+    fontWeight: '600',
+    paddingLeft: 8,
   },
   viewAllHovered: {
     backgroundColor: '#1f2937',

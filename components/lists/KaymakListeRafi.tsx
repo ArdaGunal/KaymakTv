@@ -14,8 +14,7 @@ export default function KaymakListeRafi({ userId, tam = false }: { userId?: stri
   if (!raf.veri || (!tam && !raf.veri.sayi)) return tam ? <Text style={styles.metin}>{t('media:listsEmptyTitle')}</Text> : null;
   return (
     <View style={styles.raf}>
-      <Text accessibilityRole="header" style={styles.metin}>{t(userId ? 'media:listeRafBaslik' : 'media:myLists')}</Text>
-      {!!raf.veri.limitler && <Text style={styles.metin}>{t('media:listeKota', { toplam: raf.veri.sayi, sinir: raf.veri.limitler.en_cok_liste })}</Text>}
+      {!tam && <Text accessibilityRole="header" style={styles.baslik}>{t(userId ? 'media:listeRafBaslik' : 'media:myLists')}</Text>}
       <ScrollView horizontal={!tam} contentContainerStyle={tam ? styles.izgara : styles.satir}>
         {raf.veri.listeler.map(liste => <ListCard key={liste.id} data={liste} />)}
       </ScrollView>
@@ -23,8 +22,9 @@ export default function KaymakListeRafi({ userId, tam = false }: { userId?: stri
   );
 }
 const styles = StyleSheet.create({
-  raf: { padding: 12, gap: 8 },
+  raf: { padding: 16, gap: 12 },
   satir: { flexDirection: 'row' },
   izgara: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
   metin: { color: nativeColor('text', '#fff') },
+  baslik: { color: nativeColor('text', '#E6E9E8'), fontSize: 17, fontWeight: '700' },
 });

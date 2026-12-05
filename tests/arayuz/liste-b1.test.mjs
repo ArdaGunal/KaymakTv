@@ -83,6 +83,9 @@ async function ortam(t, yanit, { web = false, mutasyon = {} } = {}) {
     '../hooks/useAppBack': { useAppBack: () => () => {} },
     '../components/settings/SettingsHeader': { SettingsHeader: () => null },
     '../components/MediaPoster': { default: () => null },
+    '../MediaPoster': { default: () => null },
+    '../icons': new Proxy({}, { get: () => () => null }),
+    '../components/icons': new Proxy({}, { get: () => () => null }),
     '../utils/confirmDialog': { confirmAsync: async () => true },
   }, { localStorage }, Object.fromEntries(Object.entries(mutasyon).map(([f, fn]) => [path.join(root, f), fn(kaynak(f))])));
   const epoch = load('services/auth/sessionEpoch.ts');
@@ -134,7 +137,9 @@ test('Kuşak denetimi mutasyonu raf izolasyonu sınamasını bozar', t => assert
   'services/auth/sessionEpoch.ts': s => s.replace('baslangic === kusak', 'true'),
 }), { code: 'ERR_ASSERTION', message: /B rafı A yanıtıyla değişti/ }));
 
-const dugme = (dom, etiket) => dom.dugumler().find(n => n.getAttribute('role') === 'button' && n.textContent === etiket);
+// Satır eylemleri yalnız ikonlu düğmedir: adı aria-label'da (M721).
+const dugmeAdi = n => n.textContent || n.getAttribute('aria-label');
+const dugme = (dom, etiket) => dom.dugumler().find(n => n.getAttribute('role') === 'button' && dugmeAdi(n) === etiket);
 const kutu = (dom, ad) => dom.dugumler().find(n => n.getAttribute('role') === 'checkbox' && n.textContent.includes(ad));
 const kapali = n => n?.getAttribute('aria-disabled') === 'true' || n?.hasAttribute('disabled');
 
@@ -239,7 +244,7 @@ test('RNW sıralı liste detayı hareket sınırlarını ve A9 izleme eşlemesin
   }, { web: true });
   await goster(load('screens/KaymakListeDetayScreen.tsx').default);
   const hareket = anahtar => dom.dugumler().filter(n => n.getAttribute('role') === 'button'
-    && n.textContent === i18n.t('media:' + anahtar));
+    && dugmeAdi(n) === i18n.t('media:' + anahtar));
   assert.deepEqual(hareket('listeYukari').map(kapali), [true, false, false, false]);
   assert.deepEqual(hareket('listeAsagi').map(kapali), [false, false, false, true]);
   assert.ok(dom.dugumler().some(n => n.getAttribute('dir') === 'auto' && n.textContent === liste(1).ad));

@@ -395,5 +395,6 @@
   "listeAktarDegisti": "The list changed while it was being read. Try again later.",
   "listeAktarBaskaCihaz": "This list is being processed on another device. Try again later.",
   "listeAktarYetki": "Sign in with your linked Trakt account to import lists.",
-  "listeCokIstek": "Too many requests. Wait a moment and try again.", "listeBakim": "Lists are temporarily under maintenance. Try again later."
+  "listeCokIstek": "Too many requests. Wait a moment and try again.", "listeAc": "Open list",
+  "listeBakim": "Lists are temporarily under maintenance. Try again later."
 }

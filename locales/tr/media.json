@@ -350,8 +350,8 @@
   "playCountA11y": "{{count}} kez izlendi",
   "rewatchSummaryShows": "+{{count}} tekrar bölüm izlemesi",
   "rewatchSummaryMovies": "+{{count}} tekrar film izlemesi",
-  "listeKota": "{{sinir}} listeden {{toplam}}’si",
-  "listeOgeKota": "{{sinir}} öğeden {{toplam}}’i",
+  "listeKota": "{{toplam}} / {{sinir}} liste",
+  "listeOgeKota": "{{toplam}} / {{sinir}} içerik",
   "listeIzlemeKota": "İzleme listesi: {{toplam}} / {{sinir}}",
   "listeIzlemeKotaHatasi": "İzleme listende {{toplam}} öğe var. Yeni öğe eklemek için sayıyı {{sinir}} sınırının altına indir.",
   "listeKotaHatasi": "Liste sınırına ulaştın. Yeni liste oluşturmak için bir liste sil.",
@@ -387,5 +387,6 @@
   "listeAktarDegisti": "Liste okunurken değişti. Daha sonra yeniden dene.",
   "listeAktarBaskaCihaz": "Bu liste başka bir cihazda işleniyor. Daha sonra tekrar dene.",
   "listeAktarYetki": "İçe almak için bağlı Trakt hesabınla oturum aç.",
-  "listeCokIstek": "Çok fazla istek gönderildi. Biraz bekleyip tekrar dene.", "listeBakim": "Listeler kısa süreli bakımda. Daha sonra tekrar dene."
+  "listeCokIstek": "Çok fazla istek gönderildi. Biraz bekleyip tekrar dene.", "listeAc": "Listeyi aç",
+  "listeBakim": "Listeler kısa süreli bakımda. Daha sonra tekrar dene."
 }

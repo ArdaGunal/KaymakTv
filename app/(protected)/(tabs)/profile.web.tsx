@@ -18,6 +18,7 @@ import WebCarousel from '../../../components/web/WebCarousel';
 import EpisodeCard from '../../../components/EpisodeCard';
 import MovieCard from '../../../components/movies/MovieCard';
 import ListCard from '../../../components/profile/ListCard';
+import { listeBolumu } from '../../../utils/listeBolumu';
 import ListCardSkeleton from '../../../components/profile/ListCardSkeleton';
 import ListsEmptyCard from '../../../components/profile/ListsEmptyCard';
 import LoginPaywall from '../../../components/LoginPaywall';
@@ -60,6 +61,7 @@ export default function ProfileScreenWeb() {
 
   const listeRafi = useKaymakListeleri(undefined, isDesktop);
   const lists = listeRafi.veri?.listeler ?? [];
+  const listeBolumuBilgi = listeBolumu(lists, t('myLists'));
   const isListsLoading = listeRafi.yukleniyor;
   const { profile, followersCount, followingCount, isLoading: isProfileLoading, kaymakNo, tazeleGerekirse } = useMyTraktProfile();
   const [activeTab, setActiveTab] = useState<ProfileTabKey>('summary');
@@ -179,10 +181,14 @@ export default function ProfileScreenWeb() {
               {accessToken && (
               lists.length > 0 ? (
                 <WebCarousel
-                  title={listeRafi.veri?.limitler ? t('listeKota', { toplam: listeRafi.veri.sayi, sinir: listeRafi.veri.limitler.en_cok_liste }) : t('myLists')}
+                  // Karşılaştırıcı onViewAll'u yok sayar: hedef liste değişince (sil + aynı adla yeniden kur) bayat
+                  // kimliğe gitmesin diye anahtar hedefe bağlı.
+                  key={typeof listeBolumuBilgi.hedef === 'string' ? 'raf' : listeBolumuBilgi.hedef?.params.id}
+                  title={listeBolumuBilgi.baslik}
                   data={lists}
                   renderItem={renderListItem}
-                  onViewAll={() => openViewAll('lists')}
+                  viewAllText={listeBolumuBilgi.tekListe ? t('listeAc') : undefined}
+                  onViewAll={() => listeBolumuBilgi.hedef && router.push(listeBolumuBilgi.hedef)}
                 />
               ) : (
                 <View style={styles.listsSection}>

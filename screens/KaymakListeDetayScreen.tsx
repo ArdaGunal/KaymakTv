@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,15 +8,17 @@ import { useKaymakListe, useKaymakListeleri, useListeIzlemeSuzgeci } from '../ho
 import { useListeIslemi } from '../hooks/useListeIslemi';
 import { useMyUserId } from '../features/feed/hooks/useMyUserId';
 import { KaymakListeHatasi, listeOgesiniCikar, listeOgesiniTasi, listeyiGuncelle, listeyiSil, listeyiSikayetEt,
-  type ListeFormu, type ListeSikayetNedeni } from '../services/api/kaymakListeler';
+  type ListeFormu, type ListeOgeleri, type ListeSikayetNedeni } from '../services/api/kaymakListeler';
 import { listeHataMetni } from '../utils/listeHataMetni';
 import { confirmAsync, notify } from '../utils/confirmDialog';
 import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { SettingsHeader } from '../components/settings/SettingsHeader';
 import ListeFormAlanlari, { listeFormuGecerli } from '../components/lists/ListeFormAlanlari';
-import ListeMetni from '../components/lists/ListeMetni';
-import MediaPoster from '../components/MediaPoster';
-import { nativeColor } from '../constants/mobilePalette';
+import ListeDetayBasligi from '../components/lists/ListeDetayBasligi';
+import ListeDugmesi from '../components/lists/ListeDugmesi';
+import ListeOgeSatiri from '../components/lists/ListeOgeSatiri';
+import { Flag, ListVideo } from '../components/icons';
+import { nativeColor, nativeTint } from '../constants/mobilePalette';
 import { generateMediaSlug } from '../utils/slugHelper';
 
 const nedenler = {
@@ -72,110 +74,106 @@ export default function KaymakListeDetayScreen() {
   }
 
   const dugme = (etiket: string, islem: () => void, kapali = mesgul) => (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: kapali }} disabled={kapali}
-      style={[styles.dugme, kapali && styles.pasif]} onPress={islem}>
-      <Text style={styles.metin}>{etiket}</Text>
-    </Pressable>
+    <ListeDugmesi etiket={etiket} onPress={islem} kapali={kapali} />
   );
+
+  function ac(item: ListeOgeleri) {
+    if (item.trakt_id == null) return;
+    const slug = generateMediaSlug(item.trakt_id, undefined, item.baslik);
+    router.push({ pathname: item.tip === 'show' ? '/show/[id]' : '/movie/[id]',
+      params: { id: slug, ...(item.tmdb_id && { tmdbId: String(item.tmdb_id) }) } });
+  }
 
   return (
     <SafeAreaView style={styles.arka}>
       <SettingsHeader title={t('media:listDetail')} isDesktop={false} onBack={geri} />
       {sorgu.misafir ? <Text style={styles.durum}>{t('common:guestRestrictedMessage')}</Text>
         : bulunamadi ? <Text accessibilityRole="header" style={styles.durum}>{t('media:listeBulunamadi')}</Text>
-        : sorgu.yukleniyor && !liste || sorgu.yeniId ? <ActivityIndicator />
-        : !liste ? <View style={styles.durum}>
+        : sorgu.yukleniyor && !liste || sorgu.yeniId ? <ActivityIndicator style={styles.yukleniyor} color={nativeColor('steel', '#8CA5B5')} />
+        : !liste ? <View style={[styles.durum, styles.satir]}>
           {!!sorgu.hata && <Text style={styles.metin}>{listeHataMetni(t, sorgu.hata)}</Text>}
           {dugme(t('common:retry'), () => void sorgu.yenile(), false)}
         </View>
         : <FlatList data={gorunenOgeler} keyExtractor={item => item.kaymak_id}
           contentContainerStyle={styles.icerik}
-          ListHeaderComponent={<View style={styles.basliklar}>
-            <ListeMetni accessibilityRole="header" style={styles.ad} numberOfLines={3}>{liste.ad}</ListeMetni>
-            <Text style={styles.metin}>{liste.sahip.display_name || liste.sahip.username}</Text>
-            <Text style={styles.metin}>{t(liste.gizlilik === 'herkes' ? 'media:listeAcik' : 'media:listeGizli')}
-              {liste.sirali ? ' · ' + t('media:listeSirali') : ''}</Text>
-            {!!liste.aciklama && <ListeMetni style={styles.metin}>{liste.aciklama}</ListeMetni>}
-            <Text style={styles.metin}>{raf?.limitler
-              ? t('media:listeOgeKota', { toplam: liste.oge_sayisi, sinir: raf.limitler.liste_basi_oge })
-              : t('media:itemsCount', { count: liste.oge_sayisi })}</Text>
-            <Pressable accessibilityRole="checkbox" aria-checked={izlenmemis}
-              style={styles.dugme} onPress={() => setIzlenmemis(x => !x)}>
-              <Text style={styles.metin}>{t('media:listeIzlenmemis')}</Text>
-            </Pressable>
-            {benim && <View style={styles.satir}>
-              {dugme(t('media:listeDuzenle'), () => {
+          ListHeaderComponent={<View>
+            <ListeDetayBasligi liste={liste} benim={benim} mesgul={mesgul}
+              ogeSiniri={benim ? raf?.limitler?.liste_basi_oge : undefined}
+              izlenmemis={izlenmemis} onIzlenmemis={() => setIzlenmemis(x => !x)}
+              onDuzenle={() => {
                 temizle();
                 setDuzenleme({ id, form: { ad: liste.ad, aciklama: liste.aciklama, gizlilik: liste.gizlilik, sirali: liste.sirali } });
-              })}
-              {dugme(t('common:delete'), () => void sil())}
-            </View>}
-            {benim && form && <>
+              }}
+              onSil={() => void sil()} />
+            {benim && form && <View style={styles.panel}>
               <ListeFormAlanlari form={form} degistir={deger => setDuzenleme({ id, form: deger })} />
               <View style={styles.satir}>
-                {dugme(t('common:save'), kaydet, mesgul || !listeFormuGecerli(form))}
+                <ListeDugmesi etiket={t('common:save')} tur="vurgu" onPress={kaydet} kapali={mesgul || !listeFormuGecerli(form)} />
                 {dugme(t('common:cancel'), () => setDuzenleme(undefined))}
               </View>
-            </>}
-            {!benim && benimId && liste.gizlilik === 'herkes' && dugme(t('media:listeSikayet'), () => setSikayet(id))}
-            {!benim && sikayet === id && (Object.keys(nedenler) as ListeSikayetNedeni[]).map(neden => <React.Fragment key={neden}>
-              {dugme(t(nedenler[neden]), () => void calistir(
-                () => listeyiSikayetEt(id, neden), () => {
-                  setSikayet(undefined);
-                  notify(t('media:listeSikayet'), t('media:listeSikayetAlindi'));
-                }))}
-            </React.Fragment>)}
-            {!!sorgu.hata && <View style={styles.satir}>
+            </View>}
+            {!benim && benimId && liste.gizlilik === 'herkes' && <View style={styles.satir}>
+              <ListeDugmesi etiket={t('media:listeSikayet')} onPress={() => setSikayet(id)} kapali={mesgul}
+                ikon={<Flag size={14} color={nativeColor('steel', '#8CA5B5')} />} />
+            </View>}
+            {!benim && sikayet === id && <View style={[styles.panel, styles.satir]}>
+              {(Object.keys(nedenler) as ListeSikayetNedeni[]).map(neden => <React.Fragment key={neden}>
+                {dugme(t(nedenler[neden]), () => void calistir(
+                  () => listeyiSikayetEt(id, neden), () => {
+                    setSikayet(undefined);
+                    notify(t('media:listeSikayet'), t('media:listeSikayetAlindi'));
+                  }))}
+              </React.Fragment>)}
+            </View>}
+            {!!sorgu.hata && <View style={[styles.satir, styles.uyari]}>
               <Text accessibilityRole="alert" style={styles.metin}>{listeHataMetni(t, sorgu.hata)}</Text>
               {dugme(t('common:retry'), () => void sorgu.yenile())}
             </View>}
-            {!!hataMetni && <Text accessibilityRole="alert" style={styles.metin}>{hataMetni}</Text>}
+            {!!hataMetni && <Text accessibilityRole="alert" style={[styles.metin, styles.uyari]}>{hataMetni}</Text>}
           </View>}
           renderItem={({ item }) => (
-            <View style={styles.oge}>
-              {liste.sirali && <Text style={styles.metin}>{item.sira}</Text>}
-              <MediaPoster tmdbId={item.tmdb_id ?? undefined} type={item.tip} title={item.baslik} style={styles.afis} />
-              <View style={styles.ogeGovde}>
-                <Pressable disabled={item.trakt_id == null} onPress={() => {
-                  if (item.trakt_id == null) return;
-                  const slug = generateMediaSlug(item.trakt_id, undefined, item.baslik);
-                  router.push({ pathname: item.tip === 'show' ? '/show/[id]' : '/movie/[id]',
-                    params: { id: slug, ...(item.tmdb_id && { tmdbId: String(item.tmdb_id) }) } });
-                }}>
-                  <ListeMetni style={styles.metin} numberOfLines={2}>{item.baslik}</ListeMetni>
-                </Pressable>
-                {item.yil != null && <Text style={styles.metin}>{item.yil}</Text>}
-                {benim && <View style={styles.satir}>
-                  {liste.sirali && <>
-                    {dugme(t('media:listeYukari'), () => void calistir(() => listeOgesiniTasi(id, item.kaymak_id, 'yukari'), sorgu.degisiklikUygulandi), mesgul || item.sira <= 1)}
-                    {dugme(t('media:listeAsagi'), () => void calistir(() => listeOgesiniTasi(id, item.kaymak_id, 'asagi'), sorgu.degisiklikUygulandi),
-                      mesgul || item.sira >= liste.oge_sayisi)}
-                  </>}
-                  {dugme(t('media:listeOgeCikar'), () => void calistir(() => listeOgesiniCikar(id, item.kaymak_id), sorgu.degisiklikUygulandi))}
-                </View>}
-              </View>
-            </View>
+            <ListeOgeSatiri oge={item} sirali={liste.sirali} onAc={item.trakt_id == null ? undefined : () => ac(item)}
+              eylem={benim ? {
+                kapali: mesgul, yukariKapali: item.sira <= 1, asagiKapali: item.sira >= liste.oge_sayisi,
+                yukari: () => void calistir(() => listeOgesiniTasi(id, item.kaymak_id, 'yukari'), sorgu.degisiklikUygulandi),
+                asagi: () => void calistir(() => listeOgesiniTasi(id, item.kaymak_id, 'asagi'), sorgu.degisiklikUygulandi),
+                cikar: () => void calistir(() => listeOgesiniCikar(id, item.kaymak_id), sorgu.degisiklikUygulandi),
+              } : undefined} />
           )}
-          ListEmptyComponent={<Text style={styles.metin}>{t(izlenmemis ? 'media:listeIzlenmemisBos' : 'media:emptyListTitle')}</Text>}
-          ListFooterComponent={sorgu.detay?.sonraki_imlec != null ? dugme(
+          ListEmptyComponent={<View style={styles.bos}>
+            <View style={styles.bosRozet}><ListVideo size={26} color={nativeColor('steel', '#8CA5B5')} /></View>
+            <Text style={styles.bosBaslik}>{t(izlenmemis ? 'media:listeIzlenmemisBos' : 'media:emptyListTitle')}</Text>
+            {!izlenmemis && benim && <Text style={styles.bosAlt}>{t('media:emptyListText')}</Text>}
+          </View>}
+          ListFooterComponent={sorgu.detay?.sonraki_imlec != null ? <View style={styles.devam}>{dugme(
             t('media:listeDevam'), () => void sorgu.devam(), sorgu.yukleniyor || mesgul,
-          ) : null}
+          )}</View> : null}
         />}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  arka: { flex: 1, backgroundColor: nativeColor('background', '#0b1220') },
-  icerik: { width: '100%', maxWidth: 820, alignSelf: 'center', padding: 16, gap: 8 },
-  durum: { padding: 16, color: nativeColor('text', '#fff') },
-  basliklar: { gap: 8, marginBottom: 12 },
-  ad: { fontSize: 25, fontWeight: '700', color: nativeColor('text', '#fff') },
-  metin: { color: nativeColor('text', '#fff') },
-  dugme: { backgroundColor: nativeColor('raised', '#26354c'), borderRadius: 8, padding: 8 },
-  pasif: { opacity: 0.4 },
-  satir: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  oge: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: nativeColor('surface', '#172033'), borderRadius: 8, padding: 8 },
-  ogeGovde: { flex: 1, minWidth: 0, gap: 5 },
-  afis: { width: 42, height: 63 },
+  arka: { flex: 1, backgroundColor: nativeColor('background', '#0C1D2B') },
+  icerik: { width: '100%', maxWidth: 820, alignSelf: 'center', padding: 16, gap: 8, flexGrow: 1 },
+  yukleniyor: { marginTop: 40 },
+  durum: { padding: 16, color: nativeColor('text', '#E6E9E8') },
+  metin: { color: nativeColor('text', '#E6E9E8') },
+  satir: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  panel: {
+    gap: 12, padding: 14, borderRadius: 16, marginBottom: 14,
+    backgroundColor: nativeColor('surface', '#15222E'), borderWidth: 1, borderColor: nativeColor('border', '#263B4F'),
+  },
+  uyari: { marginBottom: 12 },
+  bos: {
+    alignItems: 'center', gap: 8, paddingVertical: 36, paddingHorizontal: 24, borderRadius: 18,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: nativeColor('border', '#263B4F'),
+  },
+  bosRozet: {
+    width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 4,
+    backgroundColor: nativeTint('steel', 0.1, 'rgba(140,165,181,0.10)'),
+  },
+  bosBaslik: { fontSize: 16, fontWeight: '700', color: nativeColor('text', '#E6E9E8') },
+  bosAlt: { fontSize: 13, lineHeight: 19, textAlign: 'center', color: nativeColor('muted', '#9AAAB8'), maxWidth: 320 },
+  devam: { alignItems: 'center', marginTop: 8 },
 });

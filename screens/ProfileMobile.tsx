@@ -11,6 +11,7 @@ import { useLibrarySelector, useLibraryActions } from '../context/LibraryContext
 import { useRouter } from 'expo-router';
 import SkeletonLoader from '../components/SkeletonLoader';
 import ListCard from '../components/profile/ListCard';
+import { listeBolumu } from '../utils/listeBolumu';
 import ProfileStats from '../components/profile/ProfileStats';
 import ProfileHeader from '../components/profile/ProfileHeader';
 import ProfileHeaderSkeleton from '../components/profile/ProfileHeaderSkeleton';
@@ -76,6 +77,7 @@ export default function ProfileScreen() {
 
   const listeRafi = useKaymakListeleri();
   const lists = listeRafi.veri?.listeler ?? [];
+  const listeBolumuBilgi = listeBolumu(lists, t('myLists'));
   const isListsLoading = listeRafi.yukleniyor;
   const { profile, followersCount, followingCount, isLoading: isProfileLoading, kaymakNo, refetch: refetchProfile, tazeleGerekirse } = useMyTraktProfile();
   const [activeTab, setActiveTab] = useState<ProfileTabKey>('summary');
@@ -181,12 +183,12 @@ export default function ProfileScreen() {
             {accessToken && (
             <View style={styles.listsSection}>
               <SectionHeader
-                title={listeRafi.veri?.limitler ? t('listeKota', { toplam: listeRafi.veri.sayi, sinir: listeRafi.veri.limitler.en_cok_liste }) : t('myLists')}
+                title={listeBolumuBilgi.baslik}
                 icon={<ListIcon size={14} color={nativeColor('steel', "#60a5fa")} />}
                 iconTint={nativeColor('steel', "#60a5fa")}
-                count={listeRafi.veri?.sayi ?? 0}
-                seeAllLabel={seeAllLabel}
-                onSeeAll={lists.length > 0 ? () => router.push('/(protected)/library/lists') : undefined}
+                count={listeBolumuBilgi.tekListe ? undefined : lists.length}
+                seeAllLabel={listeBolumuBilgi.tekListe ? t('listeAc') : seeAllLabel}
+                onSeeAll={listeBolumuBilgi.hedef ? () => router.push(listeBolumuBilgi.hedef!) : undefined}
               />
 
               {lists.length > 0 ? (

@@ -101,6 +101,7 @@ const TAKIMLAR = [
   { ad: 'yazim-kapisi', grup: 'arayuz', dosya: 'arayuz/yazim-kapisi.test.mjs', aciklama: 'M575: Trakt yazimi yalniz cift yazim kapisindan, puan yalniz bizde' },
   { ad: 'liste-b1', grup: 'arayuz', dosya: 'arayuz/liste-b1.test.mjs', aciklama: 'KaymakTV listeleri, A9 uyelik, oturum ve aktarim' },
   { ad: 'liste-b0', grup: 'arayuz', dosya: 'arayuz/liste-b0.test.mjs', aciklama: 'K-58: Trakt kusak yalitimi ve Worker koleksiyonlari' },
+  { ad: 'liste-bolumu', grup: 'arayuz', dosya: 'arayuz/liste-bolumu.test.mjs', aciklama: 'M721: profil liste bolumu tek listede listenin adi + dogrudan acar, basliga kota donmez' },
   { ad: 'surum-kapisi', grup: 'arayuz', dosya: 'arayuz/surum-kapisi.test.mjs', aciklama: 'M458: surum kapisi agi beklemez, onbellekten anlik karar' },
   { ad: 'kural-onayi', grup: 'arayuz', dosya: 'arayuz/kural-onayi.test.mjs', aciklama: 'YAYIN Adim 4a/4b: uc yasal belge iki dilde, icerik yazan her servis kural onayi kapisindan gecer' },
   { ad: 'tek-ucus', grup: 'arayuz', dosya: 'arayuz/tek-ucus.test.mjs', aciklama: 'M461: profil/graf eszamanli kopya istekleri birlesir' },
