@@ -132,7 +132,11 @@ select '4-DEPOLAMA', 'storage.objects', 'name ~ uuid', '-',
 union all
 -- 6) Akış göçünde dondurulan eski kayıtlar, etkin gönderi sayaçlarından ayrı.
 select '6-DONDURULMUS AKIS', 'gizli.feed_activities_eski', 'user_id', 'arşiv',
-       (select count(*)::int from gizli.feed_activities_eski where user_id = (select id from u))
+       -- Kesişten 14 gün sonra _TASLAK_akis_eski_kopya_temizle.sql bu tabloyu kaldırır (AÇIK-17); yoksa 0.
+       (select case when to_regclass('gizli.feed_activities_eski') is null then 0 else
+          (xpath('/row/n/text()', query_to_xml(format(
+            'select count(*) as n from gizli.feed_activities_eski where user_id = %L', (select id from u)),
+            false, true, '')))[1]::text::int end)
 union all
 select '6-DONDURULMUS AKIS', 'gizli.deleted_feed_activities_eski', 'user_id', 'arşiv',
        (select count(*)::int from gizli.deleted_feed_activities_eski where user_id = (select id from u))
