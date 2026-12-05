@@ -1,33 +1,7 @@
 import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
 import { flushWatchedOutbox } from '../outbox/runtime';
 import { queueHidden } from '../hiddenOutbox/runtime';
-import {
-  addToWatchlistTrakt,
-  removeFromWatchlistTrakt,
-  removeFromHistoryTrakt,
-  toggleLikedMedia,
-} from '../../traktApi';
-// ==========================================================================
-// 🎯 ADAPTÖR — Faz T · T1 (kullanıcı kararı, 2026-09-07)
-// ==========================================================================
-// `progress.ts` ile AYNI desen: token tipine bakıp isteği ya Trakt'a ya
-// `services/api/library.ts`'e yönlendiriyoruz. 🔴 UI hiçbir şeyin
-// değiştiğini bilmez — çağrı imzaları aynı kaldı.
-//
-// Kilit YALNIZCA bu yönlendirme için açıktır; 400 satır kuralı için genel
-// bir refactor ya da temizlik YAPILMADI (kullanıcının dar kapsam kararı).
-//
-// ⚠️ ÖZEL LİSTE FONKSİYONLARI (`createNewList` · `toggleMediaInList` ·
-// `deleteListById` · `getOrCreateDefaultList`) ADAPTE EDİLMEDİ — Worker'da
-// liste ailesi, veritabanında `user_lists` tablosu YOK. Kapsam sürünmesini
-// önlemek için bilinçli ertelendi (kullanıcı kararı, 2026-09-07):
-// altyapı işi `BACKLOG.md` §T2'de, T1'in çekirdeği değil.
-//
-// 🔴 O YÜZDEN BU DÖRDÜ KAYMAK KULLANICISINDA AÇIKÇA HATA FIRLATIR
-// (`KaymakDesteklenmiyorError`). Asıl koruma UI'da — bu fonksiyonlara
-// götüren butonlar Kaymak kullanıcısına hiç GÖSTERİLMİYOR. Buradaki fırlatma
-// SAVUNMA HATTI: yeni bir çağrı yeri eklenirse ham bir Trakt 401'i yerine
-// ne olduğunu söyleyen bir hata alınsın.
+import { removeFromHistoryTrakt } from '../../traktApi';
 import * as libraryApi from '../../api/library';
 import {
   CACHE_KEYS,
@@ -47,18 +21,11 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { logError } from '../../../utils/errorLog';
 import { recordMutationResult } from '../../../utils/metrics';
 import { heryereYaz } from './yazimKapisi';
-export { createNewList, getOrCreateDefaultList, toggleMediaInList, deleteListById, KaymakDesteklenmiyorError } from './customLists';
-
-/**
- * UI'ın `(id, type)` ikilisini Worker'ın beklediği Trakt konumuna çevirir.
- * Tek satırlık ama DÖRT yerde tekrar ederdi; çeviri hatası bu dosyada
- * yanlış yapıma yazmak demek olurdu.
- */
-const konumu = (id: number, type: 'show' | 'movie'): libraryApi.TraktKonumu =>
-  type === 'show' ? { showId: id } : { movieId: id };
+import { watchlistEklemeKotasiniDogrula } from '../watchlistKotasi';
 
 export const toggleWatchlistStatus = async (id: number, type: 'show' | 'movie', isCurrentlyWatchlisted: boolean, mediaData: any) => {
   const guncel = oturumKorumasiniAl();
+  if (!isCurrentlyWatchlisted) watchlistEklemeKotasiniDogrula();
   let previousWatchlistShows: any[] | null = null;
   let previousWatchlistMovies: any[] | null = null;
 
@@ -83,11 +50,8 @@ export const toggleWatchlistStatus = async (id: number, type: 'show' | 'movie', 
   }
 
   try {
-    const konum = konumu(id, type);
-    await heryereYaz(
-      () => (isCurrentlyWatchlisted ? libraryApi.removeFromWatchlist(konum) : libraryApi.addToWatchlist(konum)),
-      () => (isCurrentlyWatchlisted ? removeFromWatchlistTrakt(id, type) : addToWatchlistTrakt(id, type)),
-    );
+    const konum = libraryApi.traktKonumu(id, type);
+    await (isCurrentlyWatchlisted ? libraryApi.removeFromWatchlist(konum) : libraryApi.addToWatchlist(konum));
     guncel.dogrula();
     recordMutationResult('toggleWatchlistStatus', true);
   } catch (err) {
@@ -132,13 +96,8 @@ export const toggleFavoriteStatus = async (id: number, type: 'show' | 'movie', i
   }
 
   try {
-    // ⚠️ Trakt'ta favori, gizli bir ÖZEL LİSTEDİR (`toggleLikedMedia`). Bizde
-    // ayrı tablo: `user_favorites`; karşılığı `favorite` ailesidir.
-    const konum = konumu(id, type);
-    await heryereYaz(
-      () => (isCurrentlyFavorited ? libraryApi.removeFromFavorites(konum) : libraryApi.addToFavorites(konum)),
-      () => toggleLikedMedia(id, type, !isCurrentlyFavorited),
-    );
+    const konum = libraryApi.traktKonumu(id, type);
+    await (isCurrentlyFavorited ? libraryApi.removeFromFavorites(konum) : libraryApi.addToFavorites(konum));
     guncel.dogrula();
     recordMutationResult('toggleFavoriteStatus', true);
   } catch (err) {

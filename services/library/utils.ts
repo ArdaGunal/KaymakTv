@@ -3,7 +3,6 @@ import i18n from '../../locales';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { kutuphaneDiskiniOku, kutuphaneDiskineYaz } from './kutuphaneDiski';
-import { filterUserLists } from '../../utils/listHelpers';
 
 export const safeStorageSet = async (key: string, value: string) => {
   try {
@@ -122,7 +121,6 @@ export const persistShowProgressMap = (map: Record<string, any>) => {
 export const CACHE_KEYS = {
   watchedShows: '@trakt_lib_watchedShows',
   watchedMovies: '@trakt_lib_watchedMovies',
-  customLists: '@trakt_lib_customLists',
   favShows: '@trakt_lib_favShows',
   favMovies: '@trakt_lib_favMovies',
   watchlistShows: '@trakt_lib_watchlistShows',
@@ -153,14 +151,6 @@ export const setWatchedMovies = (val: any) => {
   const state = useLibraryStore.getState();
   const nextVal = typeof val === 'function' ? val(state.watchedMovies) : val;
   state.setWatchedMovies(nextVal);
-};
-export const setCustomLists = (val: any) => {
-  const state = useLibraryStore.getState();
-  const nextVal = typeof val === 'function' ? val(state.customLists) : val;
-  // TEK SÜZME NOKTASI: favori (liked) listesi kullanıcı listelerinden her yazımda
-  // ayıklanır. Böylece profil, "listeye ekle", kütüphane vb. tüm tüketiciler
-  // otomatik olarak temiz kalır ve "ikinci favoriler" karışıklığı ortadan kalkar.
-  state.setCustomLists(filterUserLists(Array.isArray(nextVal) ? nextVal : []));
 };
 export const setFavShows = (val: any) => {
   const state = useLibraryStore.getState();

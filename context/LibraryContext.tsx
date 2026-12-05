@@ -32,23 +32,8 @@ export const LibraryProvider = ({ children }: { children: React.ReactNode }) => 
   // yoktu). Standart RN deseni: arka plan → ön plan GEÇİŞİNİ (yalnızca ilk
   // mount'u DEĞİL) yakala ve bir senkron tetikle.
   //
-  // BİLİNÇLİ KARAR (Madde 107) — `force=false`, `force=true` DEĞİL:
-  // Kullanıcı hem "cihazlar arası gecikme istemiyorum" hem "pil/performansı
-  // yorma, spam yapma" dedi — ilk bakışta çelişkili görünen bu iki isteği TEK
-  // parametre değişikliğiyle karşılıyoruz. `fetchFreshData` (bkz.
-  // services/library/fetchers.ts) içindeki `syncHiddenLists(accessToken)`
-  // çağrısı BİLİNÇLİ OLARAK `force`/TTL kontrolünden ÖNCE, KOŞULSUZ çalışır
-  // (Madde 102) — yani `force=false` verilse BİLE "Bırak" (hide/unhide)
-  // durumu HER foreground geçişinde, TTL'den bağımsız, iki hafif GET isteğiyle
-  // anında tazelenir; hiçbir gecikme eklenmez. Yalnızca ARKASINDAN gelen ağır
-  // ~15 uç noktalı tam senkron (izleme geçmişi, puanlar, listeler, takvim vb.)
-  // 10 dakikalık TTL'e tabi kalır — kullanıcı uygulamalar arasında sık sık
-  // geçiş yapsa bile (bildirim kontrolü, kısa bir göz atma) her seferinde
-  // ağır bir senkron tetiklenip pil/veri harcamaz. `force=true` kullanılsaydı
-  // "Bırak" için zaten gereksiz olan bu ağır senkron da her foreground'da
-  // tetiklenir, tam olarak kullanıcının istemediği "spam" davranışını
-  // üretirdi. Mevcut `isFetchingFreshData` kilidi + devre kesici + rate-limit
-  // koruması ayrıca üst üste binen çağrılara karşı savunma sağlıyor.
+  // Öne dönüş TTL'li Worker senkronunu tetikler. Gizleme kuyruğu kendi
+  // onayını ayrıca alır (useHiddenOutbox).
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
 
   useEffect(() => {

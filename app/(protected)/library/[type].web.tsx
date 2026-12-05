@@ -1,3 +1,4 @@
+import KaymakListeRafScreen from '../../../screens/KaymakListeRafScreen';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -127,6 +128,7 @@ export default function LibraryScreenWeb() {
 
   const keyExtractor = useCallback((item: LibraryItem) => item.key, []);
 
+  if (type === 'lists') return <KaymakListeRafScreen />;
   if (!isDesktop) {
     return <LibraryMobile />;
   }

@@ -1,3 +1,4 @@
+import KaymakListeRafScreen from './KaymakListeRafScreen';
 import { nativeColor } from '../constants/mobilePalette';
 import { PROGRESS_BAR_COLOR } from '../constants/progressBarColors';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -122,13 +123,9 @@ export default function LibraryScreen() {
 
   const handleItemPress = useCallback((item: LibraryItem) => {
     if (!item.id) return;
-    if (type === 'lists') {
-      router.push(`/list/${item.id}?name=${encodeURIComponent(item.title || '')}`);
-    } else {
       const routeType = type === 'shows' || type === 'favShows' ? 'show' : 'movie';
       const slug = generateMediaSlug(item.id, undefined, item.title);
       router.push(`/${routeType}/${slug}?tmdbId=${item.tmdbId || ''}`);
-    }
   }, [type, router]);
 
   const renderItem = useCallback(({ item }: { item: LibraryItem }) => {
@@ -184,6 +181,7 @@ export default function LibraryScreen() {
     : t('totalCount', { count: data.length, title });
 
   const hasData = data.length > 0;
+  if (type === 'lists') return <KaymakListeRafScreen />;
   const noMatches = hasData && filteredData.length === 0;
 
   return (

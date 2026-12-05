@@ -1,3 +1,4 @@
+import { useWatchlistKotasi } from '../hooks/useWatchlistKotasi';
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Platform } from 'react-native';
 import { notify } from '../utils/confirmDialog';
@@ -7,7 +8,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-import { useKaymakYetenekleri } from '../hooks/useKaymakYetenekleri';
 import RatingModal from './modals/RatingModal';
 import OptionsModal from './modals/OptionsModal';
 import { formatRuntime } from '../utils/formatters';
@@ -80,7 +80,6 @@ export default function MediaHero({
   const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation(['media', 'common']);
   const { isGuest } = useAuth();
-  const { ozelListeler } = useKaymakYetenekleri();
   const { showProgressMap } = useLibrary();
   const { isDesktopWeb } = useDetailLayout();
   const [ratingModalVisible, setRatingModalVisible] = useState(false);
@@ -134,6 +133,9 @@ export default function MediaHero({
   // Üç bayrak zaten prop olarak geliyor — store'u burada tekrar taramaya
   // gerek yok, kuralı doğrudan uygula.
   const followStatus = deriveFollowStatus({ isWatchlisted, isWatched, isDropped: isHidden });
+  const kota = useWatchlistKotasi();
+  const eklemeKapali = !!kota?.dolu && resolveFollowAction(followStatus) === 'addToWatchlist';
+  const kotaMetni = kota?.dolu ? t('listeIzlemeKota', { toplam: kota.toplam, sinir: kota.sinir }) : undefined;
 
   // "..." menüsünde gizli duran İzleme Listesi satırı kaldırılıp buraya,
   // rozet satırına taşındı — Favori butonuyla birebir aynı desen (bkz. plan:
@@ -195,8 +197,8 @@ export default function MediaHero({
           onOpenRating={openRating}
           onToggleFavorite={handleToggleFavorite}
           onOpenList={openList}
-          ozelListeler={ozelListeler}
           onToggleFollow={handleToggleFollow}
+          takipKapali={eklemeKapali} kotaMetni={kotaMetni}
         />
       ) : (
       <>
@@ -294,13 +296,6 @@ export default function MediaHero({
               <Heart size={16} color={isFavorited ? "#ef4444" : MOBILE_PALETTE.muted} fill={isFavorited ? "#ef4444" : "transparent"} />
             </TouchableOpacity>
 
-            {/* Add to List Button — hem mobil hem web'de TEK dokunuşla liste
-                modalını açar. (Eskiden mobilde dokunmak izleme listesine ekliyor,
-                liste için basılı tutmak gerekiyordu — kafa karıştırıcıydı.
-                İzleme listesi hâlâ "..." menüsünden erişilebilir.) */}
-            {/* Kaymak hesabında gizli — özel liste altyapısı T1'in kapsamı
-                dışında (bkz. useKaymakYetenekleri). */}
-            {ozelListeler && (
               <TouchableOpacity
                 style={[styles.userRatingBadge, useMobileStyles && nativeStyles.userRatingBadge, styles.iconOnlyBadge]}
                 activeOpacity={0.7}
@@ -309,7 +304,6 @@ export default function MediaHero({
               >
                 <ListPlus size={16} color={MOBILE_PALETTE.muted} />
               </TouchableOpacity>
-            )}
           </View>
           
           {hasProgress && (
@@ -334,6 +328,7 @@ export default function MediaHero({
         <TouchableOpacity
           style={[styles.watchlistBtn, useMobileStyles && nativeStyles.watchlistBtn, followStatus.isFollowing && nativeStyles.watchlistBtnActive]}
           onPress={handleToggleFollow}
+          disabled={eklemeKapali}
           activeOpacity={0.85}
         >
           <Bookmark
@@ -347,6 +342,8 @@ export default function MediaHero({
         </TouchableOpacity>
         {useMobileStyles && type === 'movie' && movieWatchAction}
       </View>
+
+      {!!kotaMetni && <Text style={styles.watchlistBtnText}>{kotaMetni}</Text>}
 
       {/* OVERVIEW */}
       {data.overview && (
@@ -386,14 +383,7 @@ export default function MediaHero({
       {/* Modal da koşullu: rozeti gizleyip modalı bırakmak, `openList`e
           ulaşan başka bir yol çıktığında sessizce çalışmayan bir ekran
           açardı. */}
-      {ozelListeler && (
-        <AddToListModal
-          visible={listModalVisible}
-          onClose={() => setListModalVisible(false)}
-          mediaId={data?.ids?.trakt}
-          mediaType={type}
-        />
-      )}
+      <AddToListModal visible={listModalVisible} onClose={() => setListModalVisible(false)} mediaId={Number(data?.ids?.trakt)} mediaType={type} />
     </View>
   );
 }

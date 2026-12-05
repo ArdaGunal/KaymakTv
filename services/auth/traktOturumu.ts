@@ -1,7 +1,7 @@
 import * as SecureStore from '../../utils/secureStorage';
 import { kasadanErisimIste, kasaOturumuAc, kasayaTasi, KasaHatasi, type KasaOturumu } from '../api/traktKasa';
 import { belgeDegisiyor } from './oturumDenetimi';
-import { oturumDiskIsi, oturumKusagi } from './sessionEpoch';
+import { oturumDiskIsi, oturumKorumasiniAl, oturumKusagi } from './sessionEpoch';
 
 /**
  * Trakt oturumunun TEK karar yeri (`docs/design/TRAKT_KASA_PLANI.md` §4.7). Yenileme anahtarının
@@ -35,21 +35,23 @@ function yaz(o: KasaOturumu, kusak: number, tasindi = false): Promise<void> {
 const kodu = (e: unknown) => (e instanceof KasaHatasi ? e.kod : 'bilinmeyen');
 
 /** Eski cihaz: yenileme anahtarını kasaya devret. `gecersiz` = anahtar ölü, silindi (oturum kapatmak çağıranın işi). */
-export async function eskiAnahtariTasi(): Promise<TasimaSonucu | null> {
-  const kusak = oturumKusagi();
+export async function eskiAnahtariTasi(kusak = oturumKusagi()): Promise<TasimaSonucu | null> {
+  const guncel = oturumKorumasiniAl(kusak);
+  if (!guncel()) return { tur: 'gecici' };
   const [erisim, yenileme] = await Promise.all([
     SecureStore.getItemAsync('traktAccessToken'),
     SecureStore.getItemAsync('traktRefreshToken'),
   ]);
+  if (!guncel()) return { tur: 'gecici' };
   if (!yenileme) return null;
   if (!erisim) return { tur: 'bitti' };
   try {
     const o = await kasayaTasi(erisim, yenileme);
-    if (kusak !== oturumKusagi()) return { tur: 'gecici' };
+    if (!guncel()) return { tur: 'gecici' };
     await yaz(o, kusak, true);
     return { tur: 'tamam', erisim: o.erisim };
   } catch (e) {
-    if (kusak !== oturumKusagi()) return { tur: 'gecici' };
+    if (!guncel()) return { tur: 'gecici' };
     if (kodu(e) !== 'tasi_gecersiz') {
       console.warn('[traktOturumu] Taşıma ertelendi:', kodu(e));
       return { tur: 'gecici' };
@@ -77,25 +79,26 @@ async function yanSekmeOturumu(): Promise<string | null> {
  * bakıp bilemez → `zorla` ile yenilettirilir. Kesin retse kasa o an silinir, kişi kartı görür.
  * Farklı anahtar geldiyse (bu cihazınki yalnız eskimiş) zorlanmaz: yenileme boşa harcanmaz.
  */
-export async function traktOturumunuYenile(reddedilen?: string | null): Promise<YenilemeSonucu> {
-  const kusak = oturumKusagi();
+export async function traktOturumunuYenile(reddedilen?: string | null, kusak = oturumKusagi()): Promise<YenilemeSonucu> {
+  const guncel = oturumKorumasiniAl(kusak);
   let kullanilan: string | null = null;
   try {
     const onceki = reddedilen ?? (await SecureStore.getItemAsync('traktAccessToken'));
-    const tasima = await eskiAnahtariTasi();
+    const tasima = await eskiAnahtariTasi(kusak);
     if (tasima && tasima.tur !== 'gecersiz') return tasima;
     // `gecersiz`: başka sekme az önce taşımış olabilir → aşağıda onun yazdığı oturum okunur.
     const oturum = (await SecureStore.getItemAsync('kaymakOturum')) ?? (tasima ? await yanSekmeOturumu() : null);
-    if (kusak !== oturumKusagi()) return { tur: 'gecici' };
+    if (!guncel()) return { tur: 'gecici' };
     if (!oturum) return { tur: 'bitti' };
     kullanilan = oturum;
     let o = await kasadanErisimIste(oturum);
+    if (!guncel()) return { tur: 'gecici' };
     if (o.erisim === onceki) o = await kasadanErisimIste(o.kaymakOturum, true);
-    if (kusak !== oturumKusagi()) return { tur: 'gecici' };
+    if (!guncel()) return { tur: 'gecici' };
     await yaz(o, kusak);
     return { tur: 'tamam', erisim: o.erisim };
   } catch (e) {
-    if (kusak !== oturumKusagi()) return { tur: 'gecici' };
+    if (!guncel()) return { tur: 'gecici' };
     const kod = kodu(e);
     // Faz 6: reddedilen, bu cihazın az önce yenilenen ESKİ belgesi; güncel oturum sağlam, çıkış yok.
     if (kod === 'invalid_token' && (belgeDegisiyor() || (await SecureStore.getItemAsync('kaymakOturum')) !== kullanilan)) return { tur: 'gecici' };

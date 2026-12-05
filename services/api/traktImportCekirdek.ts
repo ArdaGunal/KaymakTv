@@ -13,9 +13,7 @@
  * BİREBİR aynı olmalı. Sunucu tanımadığı aileye `aile_desteklenmiyor` döner,
  * yani uyuşmazlık sessiz kalmaz; yine de listeyi elle eşitlemek gerekiyor.
  *
- * ⛔ `favori_dizi` · `favori_film` BURADA YOK — onlar uygulamanın T1 öncesinden
- * kalan GİZLİ Trakt listesinde ve sabit bir yolları yok (önce `/users/me/lists`
- * çekilip ad ile bulunmalı). Ayrı dilim.
+ * Eski gizli favori listeleri ayrı KaymakTV liste aktarımıyla alınır.
  */
 export type ImportAilesi =
   | 'gecmis'
@@ -177,84 +175,13 @@ export function aileIlerlemesi(
   return { biten: Math.max(0, Math.min(bitenAileSayisi, toplam)), toplam };
 }
 
-// ==========================================================================
-// 🔄 FARK TURU (§D15) — Trakt'ta SONRADAN yapılan ekleme
-// ==========================================================================
-// Sorun: aktarım tek seferlikti. Uygulamada yapılan işaretleme iki yere
-// birden yazılıyor (bize + Trakt'a); ama kullanıcı **Trakt'ın sitesinden**
-// dizi/film/liste/favori/puan eklerse bu bize hiç ulaşmıyordu.
-//
-// 🔑 Aşağıdaki uçlar TAM LİSTE döndürüyor ve yazmalarımız idempotent →
-// *"yeniden koş"* zaten fark senkronudur. Ölçülen hacim ~50 satır = 11 istek.
-//
-// ⛔ `gecmis` YOK: 7.349 satır, yeniden koşmak 30 sayfa eder — geçmişin farkı
-// ve Trakt'tan SİLİNENLER birlikte **K3 kapanış turunda** ele alınacak
-// (kullanıcı kararı, 2026-09-12: *"T6 geçişinin hemen öncesine Final
-// Kapanış/Fark Turu olarak bırakalım"*). Bu tur hiçbir satır SİLMEZ.
-//
-// ⛔ `puan_*` YOK (kullanıcı kararı, 2026-11-05): puan yalnız bizde durur, yalnız ilk
-// aktarımda içeri alınır. Fark turu silinen puanı Trakt'tan geri getirirdi.
-const puanAilesiDegil = (a: ImportAilesi) => !a.startsWith('puan_');
+// K-58: Ayarlar'dan elle yeniden içe alma, süpürme yapmadan liste üyeliklerini alır.
 export const FARK_AILELERI: readonly ImportAilesi[] = AKTARIM_SIRASI.filter(
-  (a) => a !== 'gecmis' && puanAilesiDegil(a),
+  (aile) => aile !== 'gecmis' && !aile.startsWith('puan_'),
 );
 
-/** Sessiz fark turu en fazla bu sıklıkta koşar. */
-export const FARK_ARALIGI_MS = 6 * 60 * 60 * 1000;
-
-/**
- * SAF — sessiz fark turu şimdi koşmalı mı?
- *
- * 🔴 KISITLAMA ŞART: kullanıcı uygulamayı günde on kez açabilir; her açılışta
- * 11 istek atmak Trakt kotasını (kimlikli GET 1000/5 dk) ve kullanıcının
- * mobil verisini gereksiz yere yer. Altı saat, "aynı gün içinde yapılan bir
- * değişiklik akşama kadar gelir" dengesi.
- *
- * @param sonKosuMs `null` = hiç koşmadı → KOŞSUN (ilk fırsat)
- */
-export function farkTuruZamani(sonKosuMs: number | null, simdi = Date.now()): boolean {
-  if (sonKosuMs === null) return true;
-  if (!Number.isFinite(sonKosuMs)) return true;
-  // Cihaz saati geriye alınmışsa (gelecek damga) bekletmeyip koş — aksi hâlde
-  // kullanıcı saatini ileri alıp geri aldığında fark turu AYLARCA kilitlenirdi.
-  if (sonKosuMs > simdi) return true;
-  return simdi - sonKosuMs >= FARK_ARALIGI_MS;
-}
-
-/**
- * SAF — son tam turun SUNUCUDAKİ damgası: fark ailelerinin en eski `guncellendiAt`'i (tur yarıda kaldıysa
- * bir kısmı eski kalır, «koştu» sayılmaz). Biri eksik ya da bozuksa `null`.
- *
- * NEDEN (HIZ-02 · M574): çıkış D8 gereği yerel damgayı siliyor; az önce aktarılmış hesap girişte ~100 isteklik
- * turu boşuna yeniden koşuyordu (2026-11-03 günlüğü, 17 sn'de 130 istek). Damga sunucuda zaten var, başka
- * cihazın turunu da görür.
- */
-export function sunucuFarkDamgasi(
-  aileler: Partial<Record<ImportAilesi, { guncellendiAt: string | null }>> | null | undefined,
-): number | null {
-  let enEski = Infinity;
-  for (const aile of FARK_AILELERI) {
-    const iso = aileler?.[aile]?.guncellendiAt;
-    const ms = iso ? Date.parse(iso) : NaN;
-    if (!Number.isFinite(ms)) return null;
-    enEski = Math.min(enEski, ms);
-  }
-  return Number.isFinite(enEski) ? enEski : null;
-}
-
-// ==========================================================================
-// 🧹 K3 KAPANIŞ TURU — fark + Trakt'tan SİLİNENLERİN temizliği
-// ==========================================================================
-// K3 (kullanıcı, 2026-09-11): *"Tam aktarım + T6 geçişinde kapanış (fark)
-// turu."* K4: *"Trakt'tan silinen bizden de silinir — yalnızca
-// `source='trakt'`; kullanıcının kendi satırlarına dokunulmaz."*
-//
-// §D15'in fark turundan FARKI: o yalnızca EKLER, bu ayrıca SİLER.
-// 🔑 `gecmis` de dahil — fark turunda dışarıdaydı çünkü 30 sayfa yeniden
-// çekmek fark senkronu değildi; kapanış turunda `start_at` ile DAR pencere
-// çekiliyor ve her sayfanın kendi zaman dilimi süpürülüyor.
-// ⛔ `puan_*` yok: bkz. FARK_AILELERI. Trakt'taki eski puan bizdeki puanı ezmez, silmez.
-export const KAPANIS_AILELERI: readonly ImportAilesi[] = AKTARIM_SIRASI.filter(puanAilesiDegil);
+// Kapanış turu yalnız izleme geçmişini uzlaştırır. KaymakTV listelerini süpürmez.
+export const KAPANIS_AILELERI: readonly ImportAilesi[] = ['gecmis'];
 
 /** Süpürme turunun tek aile için okunur özeti. */
 export interface SupurmeOzeti {

@@ -1,3 +1,4 @@
+import KaymakListeRafi from '../components/lists/KaymakListeRafi';
 import { nativeColor } from '../constants/mobilePalette';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, StatusBar, TouchableOpacity, useWindowDimensions, ActivityIndicator, ScrollView } from 'react-native';
@@ -43,7 +44,6 @@ export default function PublicProfileMobile() {
   const handleBack = useAppBack();
   const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation(['feed', 'media', 'common']);
-
   const { width } = useWindowDimensions();
   const [activeTab, setActiveTab] = useState<'activity' | 'shows' | 'movies'>('activity');
   // T4 · `043` — açıklama raporu. Yalnızca BİZİM açıklamamız, başkasının profilinde.
@@ -66,7 +66,6 @@ export default function PublicProfileMobile() {
   } = usePublicProfileIdentity(slug);
   // M522: kendi profilime (ör. /u/<benim no>) gelirsem kendi Profil sekmeme.
   useKendiProfilineYonlendir(kaymakProfil?.kendisi);
-
   const { connectionState, isLoadingConnection, isFollowPending, toggleFollow } = useFollowState(
     kaymakProfil?.profile.userId ?? null,
   );
@@ -74,7 +73,6 @@ export default function PublicProfileMobile() {
   // 🪪 Aktivite ve engelleme `users.id` ile (M339 · `BACKLOG` §F6) — Google-only
   // kullanıcıda da çalışır. ⚠️ Diziler/Filmler sekmesi hâlâ TRAKT kütüphanesi:
   // yalnızca GERÇEK `traktSlug` ile okunur, Google-only'de boş kalır
-  // (başkasının izleme geçmişini bizden okumak gizlilik kuralları ister → T6).
   const hedefUserId = kaymakProfil?.profile.userId ?? null;
   // 🔒 §C29 (M409): gizli + takipçi değilse kütüphane/aktivite için HİÇ istek
   // atılmaz (Trakt'ın açık API'si bizim gizliliği bilmiyor).
@@ -87,16 +85,13 @@ export default function PublicProfileMobile() {
   // Kendi profilimde düğme YOK — `kendisi` sunucudan geliyor (eskiden iki slug
   // karşılaştırılıyordu; Google-only'de ikisi de yoktu, düğme hiç çıkmıyordu).
   const canShowBlockButton = !!accessToken && !isGuest && !!kaymakProfil && !kaymakProfil.kendisi;
-
   const aktiviteler = useAkisSayfasi(activeTab === 'activity' && !gizliKilitli && !isBlockedEitherWay && hedefUserId
     ? { yazar: hedefUserId } : null);
   const { data: activityData, isLoading: isActivityLoading, hasError: isActivityError, refresh: refreshActivity } = aktiviteler;
-
   const NUM_COLUMNS = 3;
   const SPACING = 8;
   const cardWidth = Math.round((width - SPACING * (NUM_COLUMNS + 1)) / NUM_COLUMNS);
   const cardHeight = Math.round(cardWidth * 1.5);
-
   const renderItem = ({ item }: { item: any }) => {
     if (activeTab === 'activity') {
       return (
@@ -153,7 +148,6 @@ export default function PublicProfileMobile() {
       }}
     />
   ) : null;
-
   return (
     <LinearGradient colors={[nativeColor('surface', '#0F172A'), nativeColor('background', '#0B1120')]} style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -220,6 +214,7 @@ export default function PublicProfileMobile() {
           ListHeaderComponent={
             <View>
               {profilBasligi}
+              <KaymakListeRafi userId={hedefUserId} />
               <View style={styles.tabsContainer}>
                 <TouchableOpacity style={[styles.tab, activeTab === 'activity' && styles.activeTab]} onPress={() => setActiveTab('activity')}>
                   <Text style={[styles.tabText, activeTab === 'activity' && styles.activeTabText]}>{t('media:profileActivityTab', 'Aktiviteler')}</Text>

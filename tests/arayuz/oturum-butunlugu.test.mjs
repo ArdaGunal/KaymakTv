@@ -23,7 +23,7 @@ T.ok('Cikista SecureStore bos → tur DURUR (eskiden token\'siz Trakt istegi = 4
 cihazToken = 'trakt-yeni';
 T.ok('Hesap gecisinde baska token → tur DURUR', (await O.oturumHalaBuMu('kaymak_session_v1.A')) === false);
 const f = oku('services/library/fetchers.ts');
-T.ok('syncHiddenLists: oturum belgesiyle ya da degismis oturumla Trakt\'a GITMEZ', /if \(!accessToken \|\| isKaymakSessionToken\(accessToken\) \|\| !\(await oturumHalaBuMu\(accessToken\)\)\) return;/.test(f));
+T.ok('Gizleme emniyet turunda Trakt okumasina donmez', !/syncHiddenLists|getHiddenShows|getHiddenMovies/.test(f + oku('services/library/traktEmniyetTuru.ts')));
 T.ok('fetchFreshData: Google-only karari cagrinin token\'indan', /const kaymakKullanici = isKaymakSessionToken\(accessToken\) \|\| \(await kaymakKullanicisiMi\(\)\);/.test(f) && /if \(accessToken && !\(await oturumHalaBuMu\(accessToken\)\)\) return;/.test(f));
 
 T.H('(b) Worker invalid_token → tam cikis (yalniz KaymakTV oturum belgesi)');

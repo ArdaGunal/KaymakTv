@@ -1,3 +1,4 @@
+import KaymakListeRafi from '../../../components/lists/KaymakListeRafi';
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, useWindowDimensions } from 'react-native';
 import Avatar from '../../../components/Avatar';
@@ -228,6 +229,7 @@ export default function PublicProfileScreenWeb() {
               <PrivateProfileLock />
             ) : (
               <>
+                <KaymakListeRafi userId={hedefUserId} />
             <View style={styles.tabsContainer}>
               <TouchableOpacity style={[styles.tab, activeTab === 'activity' && styles.activeTab]} onPress={() => setActiveTab('activity')}>
                 <Text style={[styles.tabText, activeTab === 'activity' && styles.activeTabText]}>{t('media:profileActivityTab', 'Aktiviteler')}</Text>

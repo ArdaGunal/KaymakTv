@@ -19,7 +19,7 @@ interface OptionsModalProps {
   /** "İzlemeyi Bırak" eylemi (satır YALNIZ dizide çizilir) — dizi/filmi Trakt'ın gizlenen listesinde mi
    * (true → satır "İzlemeye Devam Et"e döner). Diziler için `progress_watched`,
    * filmler için `calendar` bölümü kullanılır (bkz.
-   * services/api/users.ts:hideItemTrakt); ayrı bir yerel "bırakıldı" durumu
+   * services/library/hiddenOutbox); ayrı bir yerel "bırakıldı" durumu
    * YOKTUR. */
   isHidden?: boolean;
   /** Trakt'a giden asenkron bir istektir (bkz. toggleHiddenFromProgress) —

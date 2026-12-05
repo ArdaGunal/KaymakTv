@@ -1,6 +1,8 @@
 import React, { useRef, memo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { notify } from '../utils/confirmDialog';
+import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
+import { eylemHatasiniBildir } from '../utils/eylemHatasi';
 import { Star, Plus, Check } from './icons';
 import { useRouter } from 'expo-router';
 import MediaPoster from './MediaPoster';
@@ -84,10 +86,11 @@ const ShowCard = memo(({ data, progressStatus }: { data: any; progressStatus?: S
     if (!traktId || busyRef.current) return;
 
     busyRef.current = true;
+    const guncel = oturumKorumasiniAl();
     try {
       await toggleWatchlistStatus(traktId, type, isWatchlisted, media);
     } catch (error) {
-      notify(t('common:error'), t('listAddError'));
+      if (guncel()) eylemHatasiniBildir(error);
     } finally {
       busyRef.current = false;
     }

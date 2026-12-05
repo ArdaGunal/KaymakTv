@@ -2,6 +2,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { getShowProgress } from '../traktApi';
 import { fetchShowProgress } from '../api/library';
 import { requestQueue } from '../api/requestQueue';
+import { oturumKorumasiniAl } from '../auth/sessionEpoch';
 import { logError } from '../../utils/errorLog';
 import { CACHE_KEYS, writeChunkedRecord, setShowProgressMap } from './utils';
 
@@ -34,6 +35,7 @@ export async function sezonsuzlariTamamla(
   traktTokenVar: boolean,
   tavan = 20,
 ): Promise<number> {
+  const oturum = oturumKorumasiniAl();
   // 🔴 M421 (denetim G) — ESKİDEN BURADA `if (!traktTokenVar) return 0` VARDI.
   // Onarım Trakt'tan okuduğu için Google-only kullanıcıda emniyet ağı HİÇ
   // çalışmıyordu: sezon kırılımı boş kalan dizide tikler ve "atlananlar"
@@ -58,19 +60,22 @@ export async function sezonsuzlariTamamla(
         // 🔴 `LOW` öncelik: bu bir onarım turu, kullanıcının beklediği veri
         // değil. Kritik isteklerin önüne geçmemeli.
         const p = traktTokenVar
-          ? await requestQueue.enqueue(() => getShowProgress(id), 'LOW')
+          ? await requestQueue.enqueue(() => {
+            oturum.dogrula();
+            return getShowProgress(id);
+          }, 'LOW')
           : await fetchShowProgress(id);
         if (p?.seasons?.length) gelen[id] = p;
       } catch (e) {
         // Sessiz DEĞİL ama turu da düşürmüyor — diğer diziler denenmeye
         // devam etsin (M366/M370'in dersi).
-        logError('emniyetAgi.sezonsuzlariTamamla', e as Error);
+        if (oturum()) logError('emniyetAgi.sezonsuzlariTamamla', e as Error);
       }
     }),
   );
 
   const adet = Object.keys(gelen).length;
-  if (adet === 0) return 0;
+  if (!oturum() || adet === 0) return 0;
 
   setShowProgressMap((prev: any) => {
     const guncel = { ...prev, ...gelen };

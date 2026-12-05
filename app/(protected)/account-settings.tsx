@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 
 import { useAppBack } from '../../hooks/useAppBack';
+import { useRouter } from 'expo-router';
 import { SettingsHeader } from '../../components/settings/SettingsHeader';
 import { SettingsSection, SettingsSectionDivider } from '../../components/settings/SettingsSection';
 import SettingsRow from '../../components/settings/SettingsRow';
@@ -29,6 +30,7 @@ const DESKTOP_BREAKPOINT = 768;
 export default function AccountSettingsScreen() {
   const { t } = useTranslation(['settings', 'common']);
   const navigateBack = useAppBack();
+  const router = useRouter();
   const { accessToken, isGuest } = useAuth();
   const { handleLogout, handleDeleteAccount, isLoggingOut, isDeletingAccount } = useSettings();
   const profilePrivacy = useProfilePrivacy();
@@ -101,6 +103,8 @@ export default function AccountSettingsScreen() {
             {/* Kimlik Faz 5 (M520): «Giriş yöntemleri» — eski «Trakt Hesabı» bölümünün yerine. */}
             <GirisYontemleriSection />
             <TraktImportSection />
+            {!!accessToken && <SettingsRow icon={<Lock size={20} color={nativeColor('steel', '#60a5fa')} />}
+              label={t('media:listeAktarBaslik')} onPress={() => router.push('/liste-aktar')} />}
           </>
         )}
 

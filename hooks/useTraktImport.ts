@@ -230,9 +230,7 @@ export function useTraktImport() {
   }, [kosu]);
 
   /**
-   * 🔄 FARK TURU — Trakt'ta sonradan yapılan eklemeleri getirir (§D15).
-   * `sessiz` varsayılan TRUE: açılışta kendiliğinden koşuyor, kullanıcının
-   * ekranında sebepsiz bir ilerleme çubuğu belirmemeli.
+   * Ayarlar'dan elle yeniden içe alma. Yalnız ekler, süpürme yapmaz.
    */
   const farkTuru = useCallback((sessiz = true) => kosu({ aileler: FARK_AILELERI, yenile: true, sessiz }), [kosu]);
 

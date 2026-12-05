@@ -7,7 +7,7 @@ type Dinleyici = () => void;
  *
  * (a) `oturumHalaBuMu` — arka plan turu başladığı token hâlâ cihazın oturumu mu? Çıkış ya da
  *     hesap geçişi sırasında SecureStore boşalır/değişir; eski token'la Trakt'a giden tur 401
- *     üretiyordu (`fetchers.syncHiddenLists.movies`). Okunamazsa `true` (eski davranış).
+ *     üretiyordu. Okunamazsa `true` (eski davranış).
  * (b) `hesapGecersizBildir` / `onHesapGecersiz` — Worker bir KaymakTV oturum belgesine
  *     `invalid_token` derse (hesap silindi — ör. başka cihazda «Hesap Seç»), uygulama hayalet
  *     oturumda kalmasın: AuthContext tam çıkış yapar. Aynı anda gelen 401'ler tek çıkışa iner.

@@ -6,9 +6,8 @@ import { useFeedSyncTrigger } from '../../features/feed/hooks/useFeedSyncTrigger
 import { NotificationPermissionCard } from '../../features/notifications/components/NotificationPermissionCard';
 import { useInboxSync } from '../../features/notifications/hooks/useInboxSync';
 import { useNotificationTap } from '../../features/notifications/hooks/useNotificationTap';
-// 🔄 Otomatik Trakt aktarımı (§C33): eksikse sessizce tamamlar, tamamsa 6
-// saatte bir fark turu (§D15). Trakt hesabı değilse HİÇBİR ŞEY yapmaz.
 import { useOtomatikAktarim } from '../../hooks/useOtomatikAktarim';
+import { useListeAktarimDaveti } from '../../hooks/useListeAktarimi';
 import { useKutuphaneHazir } from '../../hooks/useKutuphaneHazir';
 import SyncStatusBanner from '../../components/SyncStatusBanner';
 // M492 · ad onaylanmadıysa (yeni hesap / kural dışı eski ad) isim ekranına yönlendirir.
@@ -23,6 +22,7 @@ export default function ProtectedLayout() {
   useInboxSync(token);
   useNotificationTap(token);
   useOtomatikAktarim(kutuphaneHazir);
+  useListeAktarimDaveti(kutuphaneHazir);
   const notificationUserId = useAdOnayKapisi();
 
   if (!accessToken && !isGuest) {

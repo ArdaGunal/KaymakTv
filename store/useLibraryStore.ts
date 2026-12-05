@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { createHistorySlice, HistorySlice } from './slices/historySlice';
 import { createWatchlistSlice, WatchlistSlice } from './slices/watchlistSlice';
 import { createFavoritesSlice, FavoritesSlice } from './slices/favoritesSlice';
-import { createListsSlice, ListsSlice } from './slices/listsSlice';
 import { createCalendarSlice, CalendarSlice } from './slices/calendarSlice';
 import { createRatingsSlice, RatingsSlice } from './slices/ratingsSlice';
 import { createStatsSlice, StatsSlice } from './slices/statsSlice';
@@ -13,15 +12,14 @@ export interface LibraryState extends
   HistorySlice,
   WatchlistSlice,
   FavoritesSlice,
-  ListsSlice,
   CalendarSlice,
   RatingsSlice,
   StatsSlice,
   HiddenShowsSlice {
     isLoading: boolean;
     isMoviesLoading: boolean;
-    /** Son `fetchFreshData` denemesinde TÜM kritik istekler (izleme geçmişi,
-     *  izleme listesi, takvim) başarısız oldu mu — bkz. fetchers.ts. Yalnızca
+    /** Son `fetchFreshData` denemesinde TÜM kritik istekler (izleme geçmişi ve
+     *  takvim) başarısız oldu mu — bkz. fetchers.ts. Yalnızca
      *  ağ/sunucu hatasında true olur; kullanıcının GERÇEKTEN hiç dizisi/filmi
      *  olmaması (boş ama başarılı yanıt) bunu tetiklemez. Ekranlar bunu
      *  "boş" ile "yüklenemedi" durumunu ayırt etmek için kullanır. */
@@ -40,7 +38,6 @@ export const useLibraryStore = create<LibraryState>((...a) => ({
   ...createHistorySlice(...a),
   ...createWatchlistSlice(...a),
   ...createFavoritesSlice(...a),
-  ...createListsSlice(...a),
   ...createCalendarSlice(...a),
   ...createRatingsSlice(...a),
   ...createStatsSlice(...a),
@@ -63,7 +60,6 @@ export const useLibraryStore = create<LibraryState>((...a) => ({
     watchlistMovies: [],
     favShows: [],
     favMovies: [],
-    customLists: [],
     calendarShows: [],
     calendarMovies: [],
     calendarSeasonsMap: {},

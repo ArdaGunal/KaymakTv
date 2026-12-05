@@ -12,9 +12,6 @@ import yardimci from '../yardimci.js';
 import {
   AKTARIM_SIRASI,
   FARK_AILELERI,
-  FARK_ARALIGI_MS,
-  farkTuruZamani,
-  sunucuFarkDamgasi,
   KAPANIS_AILELERI,
   supurmeOzeti,
   ARDISIK_HATA_TAVANI,
@@ -125,7 +122,7 @@ T.ok('negatif 0a kenetlenir', aileIlerlemesi(-5).biten === 0);
 T.ok('toplam AKTARIM_SIRASI ile ayni', aileIlerlemesi(0).toplam === AKTARIM_SIRASI.length);
 
 // ─────────────────────────────────────────────────────────────────────────
-T.H('Fark turu (D15) — Trakt ta sonradan yapilan ekleme');
+T.H('Ayarlar elle yeniden iceri alir, otomatik fark turu yok');
 
 T.ok('yedi aile fark turuna acik', FARK_AILELERI.length === 7, String(FARK_AILELERI.length));
 T.ok('🔴 puan fark turunda YOK (M575: silinen puan Trakt tan geri gelmez)', !FARK_AILELERI.some((a) => a.startsWith('puan_')));
@@ -136,38 +133,13 @@ T.ok(
     && FARK_AILELERI.every((a) => AKTARIM_SIRASI.includes(a)),
 );
 
-T.ok('hic kosmadiysa KOSAR', farkTuruZamani(null) === true);
-T.ok('az once kostuysa KOSMAZ', farkTuruZamani(Date.now() - 60_000) === false);
-T.ok('alti saat gecmisse KOSAR', farkTuruZamani(Date.now() - FARK_ARALIGI_MS - 1) === true);
-T.ok('tam sinirda KOSAR', farkTuruZamani(1_000_000, 1_000_000 + FARK_ARALIGI_MS) === true);
-T.ok('sinirin bir ms altinda KOSMAZ', farkTuruZamani(1_000_000, 1_000_000 + FARK_ARALIGI_MS - 1) === false);
-T.ok(
-  '🔴 GELECEK damga (cihaz saati oynatilmis) KILITLEMEZ',
-  farkTuruZamani(Date.now() + 30 * 24 * 3600 * 1000) === true,
-);
-T.ok('bozuk damga KOSAR (sessizce kilitlenmez)', farkTuruZamani(Number.NaN) === true);
-T.ok('alti saatlik aralik', FARK_ARALIGI_MS === 6 * 60 * 60 * 1000);
-
-// M574 — sunucu damgası: çıkış yerel damgayı siliyor, az önce aktarılmış hesap turu boşuna koşmasın.
-const damgali = (iso) => Object.fromEntries(FARK_AILELERI.map((a) => [a, { guncellendiAt: iso }]));
-const eski = '2026-11-04T01:00:00.000Z';
-const yeni = '2026-11-04T01:05:00.000Z';
-T.ok('tum aileler damgali: EN ESKISI (turun yarida kalani kostu sayilmaz)',
-  sunucuFarkDamgasi({ ...damgali(yeni), [FARK_AILELERI[3]]: { guncellendiAt: eski } }) === Date.parse(eski));
-T.ok('🔴 gecmis damgasi hesaba katilmaz (fark turunda degil, hep eski)',
-  sunucuFarkDamgasi({ ...damgali(yeni), gecmis: { guncellendiAt: '2020-01-01T00:00:00.000Z' } }) === Date.parse(yeni));
-T.ok('bir aile eksikse null (tur kosar)', sunucuFarkDamgasi({ ...damgali(yeni), [FARK_AILELERI[0]]: undefined }) === null);
-T.ok('damgasi bos aile: null', sunucuFarkDamgasi({ ...damgali(yeni), [FARK_AILELERI[0]]: { guncellendiAt: null } }) === null);
-T.ok('bozuk damga: null, sessizce kilitlemez', sunucuFarkDamgasi(damgali('bozuk')) === null);
-T.ok('ozet yoksa null', sunucuFarkDamgasi(undefined) === null && sunucuFarkDamgasi(null) === null);
 const kanca = fs.readFileSync(new URL('../../hooks/useOtomatikAktarim.ts', import.meta.url), 'utf8');
-T.ok('kanca sunucu damgasini motorun son ozetinden okur (ikinci istek yok)', kanca.includes('sunucuFarkDamgasi(m.sonOzet()?.aileler)') && !kanca.includes('traktImportOzeti'));
+T.ok('Otomatik kanca yalniz ilk aktarim motorunu baslatir', kanca.includes('m.baslat()') && !/farkTuru|yenile\s*:/.test(kanca));
 
 // ─────────────────────────────────────────────────────────────────────────
 T.H('K3 kapanis turu — fark + Traktan silinenlerin supurulmesi');
 
-T.ok('🔑 kapanis turu puan DISINDAKI sekiz aileyi gezer (M575)', KAPANIS_AILELERI.length === 8
-  && !KAPANIS_AILELERI.some((a) => a.startsWith('puan_')));
+T.ok('Kapanis yalniz gecmisi supurur (K-58)', KAPANIS_AILELERI.join(',') === 'gecmis');
 T.ok('aile ilerlemesi turun kendi toplamini gosterir', aileIlerlemesi(2, 8).toplam === 8 && aileIlerlemesi(9, 8).biten === 8);
 T.ok(
   '🔴 gecmis DAHIL — fark turunda disaridaydi, kapanista start_at ile dar pencere',

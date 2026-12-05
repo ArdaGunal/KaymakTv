@@ -32,7 +32,8 @@ interface MediaHeroWebViewProps {
   onOpenList: () => void;
   /** Kaymak hesabında özel liste altyapısı yok — hap gizlenir.
    *  🔴 Karar burada DEĞİL `MediaHero`'da alınır; bu bileşen saf görünüm. */
-  ozelListeler: boolean;
+  takipKapali: boolean;
+  kotaMetni?: string;
   onToggleFollow: () => void;
 }
 
@@ -64,8 +65,7 @@ export default function MediaHeroWebView({
   onOpenRating,
   onToggleFavorite,
   onOpenList,
-  ozelListeler,
-  onToggleFollow,
+  onToggleFollow, takipKapali, kotaMetni,
 }: MediaHeroWebViewProps) {
   const { t, i18n } = useTranslation(['media', 'common']);
   const hasUserRating = userRating !== undefined && userRating !== null;
@@ -111,12 +111,14 @@ export default function MediaHeroWebView({
             <Text style={s.genres} numberOfLines={1}>{data.genres.join(', ')}</Text>
           )}
 
+          {!!kotaMetni && <Text style={s.pillText}>{kotaMetni}</Text>}
           <View style={s.actionRow}>
             {/* Takip Et: satırın BİRİNCİ ve tek dolgulu öğesi — masaüstünde
                 birincil eylemin hangisi olduğu bir bakışta anlaşılsın. */}
             <TouchableOpacity
               style={[s.followButton, followStatus.isFollowing && s.followButtonActive]}
               onPress={onToggleFollow}
+              disabled={takipKapali}
               activeOpacity={0.85}
             >
               <Bookmark
@@ -157,7 +159,6 @@ export default function MediaHeroWebView({
               <Heart size={17} color={isFavorited ? '#ef4444' : '#94a3b8'} fill={isFavorited ? '#ef4444' : 'transparent'} />
             </TouchableOpacity>
 
-            {ozelListeler && (
               <TouchableOpacity
                 style={[s.pill, s.pillIconOnly]}
                 onPress={onOpenList}
@@ -165,7 +166,6 @@ export default function MediaHeroWebView({
               >
                 <ListPlus size={17} color="#94a3b8" />
               </TouchableOpacity>
-            )}
 
           </View>
 

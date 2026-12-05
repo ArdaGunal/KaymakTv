@@ -26,6 +26,11 @@ export interface IlerlemeGirdisi {
   completed?: number | null;
 }
 
+export function diziIlerlemesiTamamlandiMi(ilerleme: IlerlemeGirdisi | null | undefined) {
+  const aired = ilerleme?.aired ?? 0;
+  return aired > 0 && (ilerleme?.completed ?? 0) >= aired;
+}
+
 export interface CubukVerisi {
   /** 0–100. **0 ise çubuk ÇİZİLMEZ** — çağıran taraf `yuzde > 0` kontrol eder. */
   yuzde: number;
@@ -51,7 +56,7 @@ export function cubukVerisi(
   const aired = ilerleme?.aired ?? 0;
   const completed = ilerleme?.completed ?? 0;
   const varMi = aired > 0 && completed > 0;
-  const bitti = varMi && completed >= aired;
+  const bitti = diziIlerlemesiTamamlandiMi(ilerleme);
   return {
     yuzde: varMi ? (completed / aired) * 100 : 0,
     renk: getProgressBarColor(birakildi, bitti, varsayilanRenk, durum),

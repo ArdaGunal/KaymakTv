@@ -28,27 +28,10 @@ import { useAuth } from '../context/AuthContext';
  * (`context/AuthContext.tsx`, `signInWithGoogle`). İkisi TASARIM GEREĞİ
  * birlikte set edilir.
  *
- * 🔴 Bu ikisi bir gün ayrışırsa hangisinin kazanacağı önemlidir: SERVİS
- * katmanı (yazma) `kaymakKullanicisiMi()`'yi, UI (görünürlük) burayı
- * kullanır. Yani en kötü durumda kullanıcı görünen ama çalışmayan bir buton
- * görür — `collections.ts`'teki `listeKapisi` savunma hattı tam bunun için
- * var ve ham 401 yerine anlaşılır bir hata fırlatır.
  */
 export type KaymakYetenekleri = {
   /** Faz T yolundaki (Google-only) bir hesap mı? */
   kaymakHesabi: boolean;
-  /**
-   * Özel listeler (oluştur / listeye ekle / listeyi sil).
-   *
-   * ❌ KAPALI — Worker'da liste ailesi, veritabanında `user_lists` tablosu
-   * YOK. T1'in kapsamına sıkıştırmamak için bilinçli ertelendi (kullanıcı
-   * kararı, 2026-09-07); iş `docs/BACKLOG.md` §T2'de.
-   *
-   * ⚠️ FAVORİLER BUNA DAHİL DEĞİL. Trakt'ta favori gizli bir özel listedir,
-   * bizde ayrı bir tablo (`user_favorites`) — o ÇALIŞIYOR. İkisini
-   * karıştırmak, çalışan bir özelliği yanlışlıkla gizlemek olurdu.
-   */
-  ozelListeler: boolean;
   /**
    * Kütüphane ekranları (Diziler / Filmler sekmeleri).
    *
@@ -73,7 +56,6 @@ export const useKaymakYetenekleri = (): KaymakYetenekleri => {
     const kaymakHesabi = authProvider === 'google';
     return {
       kaymakHesabi,
-      ozelListeler: !kaymakHesabi,
       kutuphane: true,
     };
   }, [authProvider]);

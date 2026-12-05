@@ -124,16 +124,12 @@ T.ok('Stop sonrasi eski hesap yamasinin izleri yok', !state.hiddenMovieIds.lengt
 
 T.H('Gercek transport: once Worker, Trakt yalniz Trakt oturumunda, anlik goruntu bizden (M575)');
 const calls = [];
-const izler = [];
 let response = { data: { success: true, gizliDiziler: [], gizliFilmler: [1044265] }, headers: {} };
-let proxyHata = null;
 const axios = { post: async (...args) => {
   calls.push(['POST', ...args]);
-  if (proxyHata && args[0] === '/api/trakt-proxy') throw proxyHata;
   return response;
 }, get: async (...args) => { calls.push(['GET', ...args]); return response; } };
-const transport = tsLoader(root, { axios: { default: axios },
-  '../../utils/errorLog': { logError: (yer) => izler.push(yer) } })('services/library/hiddenOutbox/transport.ts');
+const transport = tsLoader(root, { axios: { default: axios } })('services/library/hiddenOutbox/transport.ts');
 await transport.sendHidden({ ...draft(), id: 'x', owner: 'A', trakt: false }, A);
 await transport.readHiddenSnapshot(A, [{ trakt: false }]);
 T.ok('Google token yalniz Worker a, watched/history yok', calls.every((c) => c[1].startsWith('https://worker.invalid/library/'))
@@ -141,15 +137,9 @@ T.ok('Google token yalniz Worker a, watched/history yok', calls.every((c) => c[1
 calls.length = 0;
 const trakt = { ...A, trakt: true };
 await transport.sendHidden({ ...draft(false, 'show', 33733), id: 'x', owner: 'A', trakt: true }, trakt);
-T.ok('Trakt oturumu: ONCE Worker sil, SONRA Trakt remove', calls.length === 2
+T.ok('Trakt oturumu da yalniz Worker a sil yazar', calls.length === 1
   && calls[0][1] === 'https://worker.invalid/library/hidden' && calls[0][2].op === 'sil'
-  && calls[1][1] === '/api/trakt-proxy' && calls[1][3].params.endpoint === '/users/hidden/progress_watched/remove'
-  && calls[1][3].headers.Authorization === 'Bearer A-secret');
-calls.length = 0;
-proxyHata = new Error('trakt kapali');
-await transport.sendHidden({ ...draft(), id: 'y', owner: 'A', trakt: true }, trakt);
-T.ok('Trakt duserse is basarili, iz kalir', calls.length === 2 && izler.includes('kutuphane.ciftYaz.trakt'));
-proxyHata = null;
+  && calls[0][2].traktAccessToken === trakt.token);
 calls.length = 0;
 response = { data: { success: false }, headers: {} };
 await assert.rejects(transport.sendHidden({ ...draft(), id: 'z', owner: 'A', trakt: true }, trakt));
@@ -159,7 +149,10 @@ calls.length = 0;
 const goruntu = await transport.readHiddenSnapshot(trakt, [{ trakt: true }]);
 T.ok('Trakt oturumunda da anlik goruntu BIZDEN', calls.length === 1 && calls[0][1].endsWith('/library/sync')
   && goruntu.show[0] === 7 && goruntu.movie[0] === 8);
-await assert.rejects(transport.sendHidden({ ...draft(), trakt: true }, A));
+calls.length = 0;
+await transport.sendHidden({ ...draft(), id: 'eski', owner: 'A', trakt: true }, { owner: 'A', token: 'kaymak_session_v1.A' });
+T.ok('Bag kopunca ayni sahibin eski niyeti yeni Worker tokeniyla surer', calls.length === 1
+  && calls[0][2].traktAccessToken === 'kaymak_session_v1.A');
 
 T.H('Gercek runtime: 429 beklemesi, eski token iptali ve disk hatasi bandi');
 let now = 100000, identity = 'A', online = false, count = 0;

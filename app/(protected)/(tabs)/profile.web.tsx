@@ -9,8 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../../context/AuthContext';
 import { useLibrarySelector } from '../../../context/LibraryContext';
 import { useResponsive } from '../../../hooks/useResponsive';
-import { useProfileLists } from '../../../hooks/useProfileLists';
-import { useKaymakYetenekleri } from '../../../hooks/useKaymakYetenekleri';
+import { useKaymakListeleri } from '../../../hooks/useKaymakListeleri';
 import { useMyTraktProfile } from '../../../hooks/useMyTraktProfile';
 import DesktopProfileHeader, { DesktopProfileHeaderSkeleton } from '../../../components/profile/DesktopProfileHeader';
 import ProfileMobile from '../../../screens/ProfileMobile';
@@ -52,17 +51,16 @@ export default function ProfileScreenWeb() {
   const insets = useSafeAreaInsets();
 
   // Katı seçici: yalnızca profil dilimleri.
-  const { watchedShows, watchedMovies, customLists, favShows, favMovies, isLibraryLoading } = useLibrarySelector(s => ({
+  const { watchedShows, watchedMovies, favShows, favMovies } = useLibrarySelector(s => ({
     watchedShows: s.watchedShows,
     watchedMovies: s.watchedMovies,
-    customLists: s.customLists,
     favShows: s.favShows,
     favMovies: s.favMovies,
-    isLibraryLoading: s.isLoading,
   }));
 
-  const { lists, isLoading: isListsLoading } = useProfileLists(customLists, isLibraryLoading);
-  const { ozelListeler } = useKaymakYetenekleri();
+  const listeRafi = useKaymakListeleri(undefined, isDesktop);
+  const lists = listeRafi.veri?.listeler ?? [];
+  const isListsLoading = listeRafi.yukleniyor;
   const { profile, followersCount, followingCount, isLoading: isProfileLoading, kaymakNo, tazeleGerekirse } = useMyTraktProfile();
   const [activeTab, setActiveTab] = useState<ProfileTabKey>('summary');
   const aktiviteler = useUserActivity(isDesktop && activeTab === 'activity');
@@ -177,15 +175,11 @@ export default function ProfileScreenWeb() {
         ) : (
           <>
             <View style={styles.carouselsContainer}>
-              {/* Listelerim — ⚠️ "her zaman" Kaymak hesabını KAPSAMAZ; orada özel
-                  liste altyapısı yok ve boş durum kartı kullanıcıyı çalışmayan bir
-                  akışa davet ederdi (bkz. useKaymakYetenekleri). ProfileMobile ile
-                  AYNI karar — iki yüzeyden birini atlamak, aynı hesabın telefonda
-                  görmediği bölümü web'de görmesi demek olurdu. */}
-              {ozelListeler && (
+              {/* Listelerim */}
+              {accessToken && (
               lists.length > 0 ? (
                 <WebCarousel
-                  title={t('myLists', 'Listelerim')}
+                  title={listeRafi.veri?.limitler ? t('listeKota', { toplam: listeRafi.veri.sayi, sinir: listeRafi.veri.limitler.en_cok_liste }) : t('myLists')}
                   data={lists}
                   renderItem={renderListItem}
                   onViewAll={() => openViewAll('lists')}
@@ -193,7 +187,9 @@ export default function ProfileScreenWeb() {
               ) : (
                 <View style={styles.listsSection}>
                   <Text style={styles.carouselTitle}>{t('myLists', 'Listelerim')}</Text>
-                  {isListsLoading ? (
+                  {listeRafi.hata ? (
+                  <TouchableOpacity onPress={listeRafi.yenile}><Text>{t('common:retry')}</Text></TouchableOpacity>
+                ) : isListsLoading ? (
                     <ListCardSkeleton cardWidth={DESKTOP_CARD_WIDTH} cardHeight={DESKTOP_CARD_HEIGHT} gap={DESKTOP_CARD_GAP} />
                   ) : (
                     <View style={styles.listsEmptyWrap}>

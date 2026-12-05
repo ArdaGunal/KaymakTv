@@ -3,22 +3,12 @@ import { fetchTakvim } from '../api/library';
 import {
   getWatchedShows,
   getWatchedMovies,
-  getCustomLists,
-  getWatchlistShows,
-  getWatchlistMovies,
-  getLikedShows,
-  getLikedMovies,
 } from '../traktApi';
 import {
   CACHE_KEYS,
   setWatchedShows,
   setWatchedMovies,
-  setCustomLists,
-  setFavShows,
-  setFavMovies,
-  setWatchlistShows,
   setCalendarShows,
-  setWatchlistMovies,
   setCalendarMovies,
   setIsLoading,
   setIsMoviesLoading,
@@ -28,10 +18,8 @@ import {
 import { oturumKorumasiniAl } from '../auth/sessionEpoch';
 import { CACHE_TTL } from '../../utils/cacheTTL';
 import { logError } from '../../utils/errorLog';
-import { requestQueue } from '../api/requestQueue';
+import { requestQueue, type RequestPriority } from '../api/requestQueue';
 
-import { syncHiddenLists } from './fetchers';
-import { traktIlerlemeTazele } from './traktIlerlemeTazele';
 import { safeMultiGet, safeStorageMultiSet } from './utils';
 
 let isFetchingFreshData = false;
@@ -46,8 +34,13 @@ export const releaseFetchLock = () => {
   }
 };
 
-export async function traktEmniyetTuru(accessToken: string | null, force: boolean, lastFetchTimeRef: { current: number }) {
+export async function traktEmniyetTuru(force: boolean, lastFetchTimeRef: { current: number }) {
   const guncel = oturumKorumasiniAl();
+  const iste = <T>(oku: () => Promise<T>, oncelik: RequestPriority) =>
+    requestQueue.enqueue(() => {
+      guncel.dogrula();
+      return oku();
+    }, oncelik);
   // 🛡️ BURADAN AŞAĞISI ARTIK EMNİYET TURU (T6.3, 2026-09-14)
   // ══════════════════════════════════════════════════════════════════════
   // Üç katmanlı Trakt turu NORMAL AKIŞTA ÇALIŞMIYOR. Buraya yalnızca
@@ -58,12 +51,6 @@ export async function traktEmniyetTuru(accessToken: string | null, force: boolea
   //
   // ⚠️ Aşağıdaki yorumlarda geçen "her açılışta / her dönüşte" ifadeleri
   // ARTIK GEÇERLİ DEĞİL — o cümleler bu blok ana yolken yazılmıştı.
-
-  // "Bırak" listeleri TTL ve eşzamanlılık kilidinden ÖNCE, ateşle-ve-unut
-  // olarak tazelenir: iki hafif istek karşılığında cihazlar arası "Bırak"
-  // durumu güncellenir. (Ana yolda bu veri `kaymakSync` üzerinden
-  // `user_hidden`dan geliyor; burada yalnızca emniyet turu için.)
-  syncHiddenLists(accessToken).catch((e) => logError('fetchers.syncHiddenLists', e));
 
   const now = Date.now();
   if (!force && (now - lastFetchTimeRef.current < CACHE_TTL.SYNC_INTERVAL)) {
@@ -98,8 +85,7 @@ export async function traktEmniyetTuru(accessToken: string | null, force: boolea
     // 6 connection limitini aşmamak için zaten 3 istekle sınırlıydı, artık
     // aynı sınır (varsayılan eşzamanlılık: 3) merkezi kuyruk tarafından da
     // garanti ediliyor ve düşük öncelikli arka plan istekleriyle yarışmıyor.
-    const pShowsData = requestQueue.enqueue(() => getWatchedShows(), 'CRITICAL').catch((e) => { console.error('getWatchedShows failed', e.message); return null; });
-    const pWlistShows = requestQueue.enqueue(() => getWatchlistShows(), 'CRITICAL').catch((e) => { console.error('getWatchlistShows failed', e.message); return null; });
+    const pShowsData = iste(getWatchedShows, 'CRITICAL').catch((e) => { console.error('getWatchedShows failed', e.message); return null; });
     // 📅 T6.2b — TAKVİM ARTIK BİZDEN. Tek istek HEM diziyi HEM filmi
     // getiriyor; tier 2'deki ikinci Trakt takvim çağrısı bu yüzden kalktı.
     // `requestQueue`ya girmiyor: o kuyruk Trakt'ın oran sınırını korumak
@@ -108,7 +94,7 @@ export async function traktEmniyetTuru(accessToken: string | null, force: boolea
 
     // ARKA PLAN (İKİNCİL) İSTEKLER - Aşağıda ayrı ele alınacak
 
-    const [showsData, wlistShows, takvim] = await Promise.all([pShowsData, pWlistShows, pTakvim]);
+    const [showsData, takvim] = await Promise.all([pShowsData, pTakvim]);
 
     // 🔴 `null` = ALAMADIM (önbellek korunur) · boş dizi = gerçekten yok.
     // Ayrım `fetchTakvim`de kuruluyor; burada sadece açılıyor.
@@ -116,14 +102,14 @@ export async function traktEmniyetTuru(accessToken: string | null, force: boolea
     const calMovies = takvim ? takvim.filmler : null;
 
     if (!guncel()) return;
-    // Üçü de null ise (her biri kendi .catch'iyle null'a düştüyse) kritik
+    // İkisi de null ise (her biri kendi .catch'iyle null'a düştüyse) kritik
     // Tier-1 isteklerinin TAMAMI başarısız demektir — ağ/sunucu sorunu. Kısmi
     // başarı (en az biri döndüyse) hata bayrağını temizler: elimizdeki veri
     // güvenilir sayılır, eski (stale ama geçerli) önbellek de aynı şekilde
     // güvenilir kabul edilir (bkz. aşağıdaki `if (x !== null) setX(x)` —
     // başarısız olan dilimler önbellekteki son bilinen değerini KORUR, asla
     // boşla ezilmez).
-    setHasSyncError(showsData === null && wlistShows === null && calShows === null);
+    setHasSyncError(showsData === null && calShows === null);
 
     if (!guncel()) return;
     const deltaCache = await safeMultiGet([
@@ -198,55 +184,24 @@ export async function traktEmniyetTuru(accessToken: string | null, force: boolea
       }
     });
 
-    wlistShows?.forEach((item: any) => {
+    const watchlistShows = useLibraryStore.getState().watchlistShows;
+    watchlistShows.forEach((item: any) => {
       const traktId = item.show.ids.trakt;
       if (!oldProgressMap.has(traktId)) {
         showIds.add(traktId);
       }
     });
 
-    console.log(`Delta Sync: Toplam ${(showsData?.length || 0) + (wlistShows?.length || 0)} diziden sadece ${showIds.size} tanesinin ilerlemesi yeniden çekilecek.`);
+    console.log(`Delta Sync: Toplam ${(showsData?.length || 0) + watchlistShows.length} diziden sadece ${showIds.size} tanesinin ilerlemesi yeniden çekilecek.`);
 
     if (showsData !== null) setWatchedShows(showsData);
-    if (wlistShows !== null) setWatchlistShows(wlistShows);
     if (calShows !== null) setCalendarShows(calShows);
 
     // UI KİLİDİNİ AÇ! Ana sayfa için gerekenler geldi.
     setIsLoading(false);
 
-    // TIER 2: FİLMLER SEKME İHTİYAÇLARI (Acil)
-    //
-    // ⛔ `getUserStats()` KALDIRILDI (T6.2, 2026-09-14). Trakt'ın
-    // `/users/me/stats`ı profil istatistiğini besliyordu; artık o hesap
-    // BİZDE yapılıyor (`utils/yerelIstatistik.ts` → `gosterilecekIstatistik`,
-    // T6.2'de öncelik yerele çevrildi). Girdileri (`watchedShows`,
-    // `watchedMovies`, `showProgressMap`) T6.1'den beri zaten bizden geliyor
-    // ve eksiksiz; Trakt'a sormaya devam etmek kendi verimiz dururken dış
-    // servise sormak olurdu.
-    //
-    // 🔑 Önbellekteki `userStats` SİLİNMİYOR: `gosterilecekIstatistik` onu
-    // yerel hesap BOŞKEN yedek olarak kullanıyor (ilk senkron bitmeden profil
-    // açılırsa "0 saat" göstermekten iyi). Yalnızca TAZELENMİYOR.
-    // ⛔ `getMyCalendarMovies()` de KALKTI (T6.2b): film takvimi artık
-    // tier 1'deki TEK `fetchTakvim` çağrısından geliyor. İki Trakt takvim
-    // isteği → sıfır.
-    Promise.all([
-      requestQueue.enqueue(() => getWatchlistMovies(), 'NORMAL').catch((e) => { console.error('getWatchlistMovies failed', e.message); return null; }),
-    ]).then(([wlistMovies]) => {
-        if (!guncel()) return;
-      if (wlistMovies !== null) setWatchlistMovies(wlistMovies);
-      if (calMovies !== null) setCalendarMovies(calMovies);
-
-      setIsMoviesLoading(false); // Filmler kalkanı kalktı!
-
-      const multiSetDataMovies: [string, string][] = [];
-      const prevWatchlistMovies = wlistMovies !== null ? wlistMovies : useLibraryStore.getState().watchlistMovies;
-      const prevCalendarMovies = calMovies !== null ? calMovies : useLibraryStore.getState().calendarMovies;
-
-      multiSetDataMovies.push([CACHE_KEYS.watchlistMovies, JSON.stringify(prevWatchlistMovies)]);
-      multiSetDataMovies.push([CACHE_KEYS.calendarMovies, JSON.stringify(prevCalendarMovies)]);
-      void safeStorageMultiSet(multiSetDataMovies);
-    });
+    if (calMovies !== null) setCalendarMovies(calMovies);
+    setIsMoviesLoading(false);
 
     // TIER 3: ARKA PLAN İSTEKLERİ (Ağır Yük - Geçmiş, Puanlar vb.)
     // ESKİ DAVRANIŞ: bu 7 istek `Promise.all` ile HİÇBİR eşzamanlılık sınırı
@@ -257,21 +212,9 @@ export async function traktEmniyetTuru(accessToken: string | null, force: boolea
     // istekleriyle aynı kuyrukta yarıştıklarında öncelik her zaman onlarda kalır.
     setTimeout(() => {
       if (!guncel()) return;
-      Promise.all([
-        requestQueue.enqueue(() => getWatchedMovies(), 'LOW').catch((e) => { console.error('getWatchedMovies failed', e.message); return null; }),
-        requestQueue.enqueue(() => getCustomLists(), 'LOW').catch((e) => { console.error('getCustomLists failed', e.message); return null; }),
-        requestQueue.enqueue(() => getLikedShows(), 'LOW').catch((e) => { console.error('getLikedShows failed', e.message); return null; }),
-        requestQueue.enqueue(() => getLikedMovies(), 'LOW').catch((e) => { console.error('getLikedMovies failed', e.message); return null; }),
-        // NOT: `getHiddenShows`/`getHiddenMovies` BİLİNÇLİ OLARAK bu turdan
-        // ÇIKARILDI — artık `syncHiddenLists` ile, bu ağır `Promise.all`'un
-        // ve `LOW` önceliğin arkasında beklemeden, çok daha erken çekiliyorlar
-        // (sebebi için o fonksiyonun başındaki nota bakınız).
-      ]).then(([moviesData, listsData, fShowsData, fMoviesData]) => {
+      iste(getWatchedMovies, 'LOW').catch((e) => { console.error('getWatchedMovies failed', e.message); return null; }).then((moviesData) => {
         if (!guncel()) return;
         if (moviesData !== null) setWatchedMovies(moviesData);
-        if (listsData !== null) setCustomLists(listsData);
-        if (fShowsData !== null) setFavShows(fShowsData);
-        if (fMoviesData !== null) setFavMovies(fMoviesData);
 
         const multiSetDataInitial: [string, string][] = [];
         const setIfValidInitial = (key: string, data: any, prevData: any) => {
@@ -281,20 +224,12 @@ export async function traktEmniyetTuru(accessToken: string | null, force: boolea
 
         setIfValidInitial(CACHE_KEYS.watchedShows, showsData, useLibraryStore.getState().watchedShows);
         setIfValidInitial(CACHE_KEYS.watchedMovies, moviesData, useLibraryStore.getState().watchedMovies);
-        setIfValidInitial(CACHE_KEYS.customLists, listsData, useLibraryStore.getState().customLists);
-        setIfValidInitial(CACHE_KEYS.favShows, fShowsData, useLibraryStore.getState().favShows);
-        setIfValidInitial(CACHE_KEYS.favMovies, fMoviesData, useLibraryStore.getState().favMovies);
-        setIfValidInitial(CACHE_KEYS.watchlistShows, wlistShows, useLibraryStore.getState().watchlistShows);
-        setIfValidInitial(CACHE_KEYS.calendarShows, calShows, useLibraryStore.getState().calendarShows);        // hiddenShowIds/hiddenMovieIds burada YAZILMAZ — kendi kalıcılığını
-        // `syncHiddenLists` yapıyor. Buradan da yazmak, o hızlı yolun az önce
-        // kaydettiği TAZE listeyi, bu geç biten turun elindeki daha ESKİ
-        // store anlık görüntüsüyle geri ezme riski taşırdı.
-
+        setIfValidInitial(CACHE_KEYS.calendarShows, calShows, useLibraryStore.getState().calendarShows);
+        setIfValidInitial(CACHE_KEYS.calendarMovies, calMovies, useLibraryStore.getState().calendarMovies);
         void safeStorageMultiSet(multiSetDataInitial);
       });
     }, 500);
 
-    // `backgroundWork`in referansı tutuluyor: bu IIFE bitene kadar (ilerleme +
   } catch (error) {
     if (!guncel()) return;
     console.log('Trakt veri çekme hatası:', error);

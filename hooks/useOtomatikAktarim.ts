@@ -1,13 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useAuth } from '../context/AuthContext';
-import { farkTuruZamani, sunucuFarkDamgasi } from '../services/api/traktImportCekirdek';
 import { aktarimMotoru, aktarimYereliniTemizle } from '../services/import/aktarimBaglanti';
 import { useAktarimStore } from '../store/aktarimStore';
 import { logError } from '../utils/errorLog';
-import { useTraktImport } from './useTraktImport';
 
 /**
  * 🔄 OTOMATİK TRAKT AKTARIMI (§C33) — `useOtomatikFarkTuru`'nun yerini aldı.
@@ -26,23 +23,13 @@ import { useTraktImport } from './useTraktImport';
  * ==========================================================================
  * 1. Trakt oturumu hazır → motor `/import/durum`'a sorar (tamamlanmışta TEK istek).
  * 2. Eksik varsa motor sürer (bant + canlı tazeleme `aktarimMotoru.ts`'te).
- * 3. İlk aktarım tamamsa: eski 6 saatlik SESSİZ fark turu (§D15) — Trakt'ın
- *    sitesinden sonradan eklenenleri getirir. Aktarım bu oturumda YENİ
- *    bittiyse fark turu koşmaz (az önce tam liste çekildi), damgası atılır.
+ * 3. Tamamlanan listeler periyodik olarak yeniden aktarılmaz (K-58).
  * 4. `ertelendi` (kalıcı hata / oturumda 6 geçici düşüş): uygulama ön plana
  *    her döndüğünde yeniden denenir — kullanıcı hiçbir şeye basmaz.
  */
-const SON_FARK_ANAHTARI = 'kaymak_trakt_fark_son_v1';
-
 export function useOtomatikAktarim(hazir: boolean) {
   const { authProvider, isGuest, accessToken, isLoading } = useAuth();
   const uygun = authProvider === 'trakt' && !isGuest && !!accessToken && !isLoading;
-
-  const { farkTuru } = useTraktImport();
-  // Ref: `farkTuru`nun kimliği değiştikçe efekt yeniden koşup motoru bir kez
-  // daha sorgulamasın.
-  const farkRef = useRef(farkTuru);
-  farkRef.current = farkTuru;
 
   const oncekiUygunRef = useRef(false);
 
@@ -63,31 +50,7 @@ export function useOtomatikAktarim(hazir: boolean) {
     oncekiUygunRef.current = true;
     if (!hazir) return;
 
-    let iptal = false;
-    (async () => {
-      const faz = await m.baslat();
-      if (iptal) return;
-      if (faz === 'bitti') {
-        await AsyncStorage.setItem(SON_FARK_ANAHTARI, String(Date.now()));
-        return;
-      }
-      if (faz !== 'tamam') return;
-
-      const ham = await AsyncStorage.getItem(SON_FARK_ANAHTARI);
-      const yerel = ham === null ? null : Number(ham);
-      // Çıkış yerel damgayı siler; sunucu damgası az önce aktarılmış hesapta turu boşuna koşturmaz (M574).
-      const sunucu = sunucuFarkDamgasi(m.sonOzet()?.aileler);
-      const son = sunucu !== null && (yerel === null || sunucu > yerel) ? sunucu : yerel;
-      if (!farkTuruZamani(son) || iptal) return;
-      await farkRef.current();
-      // Damga tur BİTİNCE: yarıda kalan tur "koştu" sayılsaydı eksik veri
-      // altı saat daha beklerdi.
-      await AsyncStorage.setItem(SON_FARK_ANAHTARI, String(Date.now()));
-    })().catch((e) => logError('useOtomatikAktarim', e));
-
-    return () => {
-      iptal = true;
-    };
+    void m.baslat().catch((e) => logError('useOtomatikAktarim', e));
   }, [uygun, hazir]);
 
   // Ertelenmiş aktarım: kullanıcı uygulamaya her döndüğünde sessizce yeniden dene.

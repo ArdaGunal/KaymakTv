@@ -57,7 +57,7 @@ export function startHiddenOutbox(token: string): Promise<void> {
     const owner = await getMySupabaseUserId();
     if (expected !== version) return;
     if (!owner) throw new Error('Gizleme için hesap kimliği çözülemedi.');
-    await engine.start({ owner, token, trakt: !isKaymakSessionToken(token) });
+    await engine.start({ owner, token });
     if (expected !== version) return;
     useHiddenOutboxStore.setState({ ready: true });
     resumeHiddenOutbox();
@@ -96,7 +96,8 @@ export function resumeHiddenOutbox(hemen = false) {
     const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - Date.now();
     retryAt = Date.now() + (status === 429 ? Math.max(30000, Number.isFinite(delay) ? delay : 60000) : 5000);
     logWarning('hiddenOutbox.retry', new Error(status ? `Gizleme gönderimi bekliyor (${status}).` : 'Gizleme gönderimi bekliyor.'));
-    if (status === 401 && engine.current()?.trakt) void refreshAccessToken().catch(() => {});
+    const session = engine.current();
+    if (status === 401 && session && !isKaymakSessionToken(session.token)) void refreshAccessToken().catch(() => {});
   });
 }
 

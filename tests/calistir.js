@@ -96,6 +96,8 @@ const TAKIMLAR = [
   { ad: 'watched-visibility', grup: 'arayuz', dosya: 'arayuz/watched-visibility.test.mjs', aciklama: 'M441: gecici kart kaybi, kanonik next, 429 boyunca gorunurluk' },
   { ad: 'hidden-outbox', grup: 'arayuz', dosya: 'arayuz/hidden-outbox.test.mjs', aciklama: 'M447: Birak/Geri Al disk ACK, kill/replay, ters niyet, hesap izolasyonu' },
   { ad: 'yazim-kapisi', grup: 'arayuz', dosya: 'arayuz/yazim-kapisi.test.mjs', aciklama: 'M575: Trakt yazimi yalniz cift yazim kapisindan, puan yalniz bizde' },
+  { ad: 'liste-b1', grup: 'arayuz', dosya: 'arayuz/liste-b1.test.mjs', aciklama: 'KaymakTV listeleri, A9 uyelik, oturum ve aktarim' },
+  { ad: 'liste-b0', grup: 'arayuz', dosya: 'arayuz/liste-b0.test.mjs', aciklama: 'K-58: Trakt kusak yalitimi ve Worker koleksiyonlari' },
   { ad: 'surum-kapisi', grup: 'arayuz', dosya: 'arayuz/surum-kapisi.test.mjs', aciklama: 'M458: surum kapisi agi beklemez, onbellekten anlik karar' },
   { ad: 'kural-onayi', grup: 'arayuz', dosya: 'arayuz/kural-onayi.test.mjs', aciklama: 'YAYIN Adim 4a/4b: uc yasal belge iki dilde, icerik yazan her servis kural onayi kapisindan gecer' },
   { ad: 'tek-ucus', grup: 'arayuz', dosya: 'arayuz/tek-ucus.test.mjs', aciklama: 'M461: profil/graf eszamanli kopya istekleri birlesir' },

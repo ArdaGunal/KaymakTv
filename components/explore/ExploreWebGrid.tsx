@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { notify } from '../../utils/confirmDialog';
+import { oturumKorumasiniAl } from '../../services/auth/sessionEpoch';
+import { eylemHatasiniBildir } from '../../utils/eylemHatasi';
 import MediaPoster from '../MediaPoster';
 import { Star, Plus, Check } from '../icons';
 import { useRouter } from 'expo-router';
@@ -23,14 +25,11 @@ import { getMediaFollowStatus } from '../../utils/followStatus';
 import { useAuth } from '../../context/AuthContext';
 import { gorunenBaslik } from '../../utils/gorunenBaslik';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
-
 // ─── Poster Grid Card ───────────────────────────────────────────────────────
-
 interface GridCardProps {
   data: any;
   cardWidth: number;
 }
-
 const GridCard = memo(({ data, cardWidth }: GridCardProps) => {
   const router = useRouter();
   // Katı seçici: ilgisiz store dilimleri (progress, ratings vb.) değiştiğinde
@@ -104,10 +103,11 @@ const GridCard = memo(({ data, cardWidth }: GridCardProps) => {
     }
     if (!traktId || isWatched || busyRef.current) return;
     busyRef.current = true;
+    const guncel = oturumKorumasiniAl();
     try {
       await toggleWatchlistStatus(traktId, type, isWatchlisted, media);
     } catch (error) {
-      notify(t('common:error'), t('listAddError'));
+      if (guncel()) eylemHatasiniBildir(error);
     } finally {
       busyRef.current = false;
     }
@@ -166,9 +166,7 @@ const GridCard = memo(({ data, cardWidth }: GridCardProps) => {
     </Pressable>
   );
 });
-
 // ─── Web Grid ────────────────────────────────────────────────────────────────
-
 interface ExploreWebGridProps {
   data: any[];
   loading: boolean;

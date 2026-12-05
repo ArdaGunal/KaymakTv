@@ -40,14 +40,12 @@ T.H('Trakt yazma fonksiyonlari listesi eksik degil');
 // Trakt kutuphane yazimi yapan disa aktarimlar. Ozel listeler kapsam disi: onlar Trakt'tan
 // okunur, yazim da Trakt'a gider (BACKLOG D18). Isaretleme ayri kalici kuyrukta iki yere yazar.
 const KAPIDAN_GECMELI = [
-  'addToWatchlistTrakt', 'removeFromWatchlistTrakt', 'toggleLikedMedia',
   'removeFromHistoryTrakt', 'removeEpisodeFromHistoryTrakt', 'removeSeasonFromHistoryTrakt',
 ];
 const KUYRUK_UCLARI = ['addEpisodeToHistory', 'addSeasonToHistory', 'addEpisodesBulkToHistory', 'addMovieToHistory'];
-const EMNIYET_UCLARI = ['hideItemTrakt', 'unhideItemTrakt'];
 const OZEL_LISTE_UCLARI = ['createCustomList', 'deleteCustomList', 'addMediaToCustomList', 'removeMediaFromCustomList',
-  'getOrCreateLikedList'];
-const bilinen = new Set([...KAPIDAN_GECMELI, ...KUYRUK_UCLARI, ...EMNIYET_UCLARI, ...OZEL_LISTE_UCLARI]);
+];
+const bilinen = new Set([...KAPIDAN_GECMELI, ...KUYRUK_UCLARI, ...OZEL_LISTE_UCLARI]);
 
 const yeni = [];
 for (const dosya of fs.readdirSync(path.join(KOK, 'services', 'api', 'users'))) {
@@ -61,6 +59,9 @@ T.ok('Yeni Trakt yazma fonksiyonu yok (eklendiyse once kapiyi dusun)', yeni.leng
 
 // ──────────────────────────────────────────────────────────────────────────
 T.H('Trakt yazimi yalniz kapinin icinden');
+const eskiKoleksiyon = /\/sync\/watchlist|getOrCreateLikedList|toggleLikedMedia/;
+const eskiYol = KAYNAK.filter((d) => /^(services|hooks|components)[\\/]/.test(d) && eskiKoleksiyon.test(oku(d)));
+T.ok('Koleksiyonlarin eski Trakt yollari yok', eskiYol.length === 0, eskiYol.join(', '));
 
 /** `konum`daki cagri, kapi cagrisinin parantezi ICINDE mi? */
 const kapiIcinde = (src, konum) => {
@@ -89,7 +90,7 @@ for (const dosya of KAYNAK) {
 T.ok('Kapi disinda Trakt yazimi yok', kacak.length === 0, kacak.join('; '));
 
 const birakma = koduAyikla(oku('services', 'library', 'hiddenOutbox', 'transport.ts'));
-T.ok('Birak da kapidan gecer', /await ciftYaz\(/.test(birakma) && birakma.indexOf('workerPost(\'/library/hidden\'') < birakma.indexOf('axios.post(proxy'));
+T.ok('Birak sadece Worker a gider', birakma.includes("workerPost('/library/hidden'") && !/ciftYaz|axios\.post\(proxy/.test(birakma));
 
 // Denetimin kendisi calisiyor mu? Kapi disi ornek yakalanmali.
 const orneKacak = 'async function f(){ await removeFromHistoryTrakt(1, "movie"); }';

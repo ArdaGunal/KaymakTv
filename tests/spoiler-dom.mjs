@@ -2,7 +2,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const React = require('react');
-const nativeWeb = require('react-native-web');
 
 class Dugum {
   constructor(document, ad, tur, data = '') {
@@ -23,6 +22,9 @@ class Dugum {
 
   get firstChild() { return this.childNodes[0] ?? null; }
   get lastChild() { return this.childNodes.at(-1) ?? null; }
+  get parentElement() { return this.parentNode; }
+  getRootNode() { return this.ownerDocument; }
+  getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, width: 720, height: 720, right: 720, bottom: 720 }; }
   get defaultValue() { return this._defaultValue ?? ''; }
   set defaultValue(deger) { this._defaultValue = deger; }
   get value() { return this._value ?? this.defaultValue; }
@@ -101,34 +103,49 @@ class Dugum {
   }
 }
 
-export function domKur(t) {
+export function domKur(t, { tarayici = false } = {}) {
+  const sunucuWeb = tarayici ? null : require('react-native-web');
   const document = {
     nodeType: 9,
     oninput: null,
     createElement: (ad) => new Dugum(document, ad.toUpperCase(), 1),
     createElementNS: (ns, ad) => Object.assign(new Dugum(document, ad, 1), { namespaceURI: ns }),
     createTextNode: (metin) => new Dugum(document, '#text', 3, metin),
+    getElementById: () => null,
+    contains: node => document.documentElement.contains(node),
     addEventListener() {},
     removeEventListener() {},
   };
   document.documentElement = document.createElement('html');
+  document.head = document.createElement('head');
+  document.documentElement.appendChild(document.head);
   document.body = document.createElement('body');
   document.documentElement.appendChild(document.body);
   document.activeElement = document.body;
-  const pencere = { document, HTMLElement: Dugum, HTMLIFrameElement: class {} };
+  const pencere = { document, location: new URL("https://local.invalid/"), HTMLElement: Dugum, HTMLIFrameElement: class {},
+    addEventListener() {}, removeEventListener() {}, getComputedStyle: () => ({ direction: 'ltr' }) };
   document.defaultView = pencere;
-  const onceki = { window: globalThis.window, document: globalThis.document, act: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  const onceki = { window: globalThis.window, document: globalThis.document, act: globalThis.IS_REACT_ACT_ENVIRONMENT,
+    Node: globalThis.Node, ShadowRoot: globalThis.ShadowRoot };
   globalThis.window = pencere;
   globalThis.document = document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  if (tarayici) {
+    globalThis.Node = Dugum;
+    globalThis.ShadowRoot = class {};
+  }
+  const nativeWeb = sunucuWeb ?? require('react-native-web');
   const { createRoot } = require('react-dom/client');
-  const domKoku = createRoot(document.body);
+  const host = tarayici ? document.body.appendChild(document.createElement("div")) : document.body;
+  const domKoku = createRoot(host);
   t.after(async () => {
     try { await React.act(() => domKoku.unmount()); }
     finally {
       globalThis.window = onceki.window;
       globalThis.document = onceki.document;
       globalThis.IS_REACT_ACT_ENVIRONMENT = onceki.act;
+      globalThis.Node = onceki.Node;
+      globalThis.ShadowRoot = onceki.ShadowRoot;
     }
   });
   const dugumler = (ust = document.body) => [ust, ...ust.childNodes.flatMap((d) => dugumler(d))];

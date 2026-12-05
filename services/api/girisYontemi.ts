@@ -13,7 +13,7 @@ export type HesapOzeti = {
   displayName: string | null;
   avatarUrl: string | null;
   yontemler: ('trakt' | 'google')[];
-  sayilar: { izleme: number | null; yorum: number | null; takipci: number | null };
+  sayilar: { izleme: number | null; yorum: number | null; takipci: number | null; liste?: number | null };
 };
 
 /** Sonraki oturum: yeni Trakt token'ına geç · değişme · çıkış + Trakt girişi. */

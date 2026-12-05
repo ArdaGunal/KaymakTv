@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { akisGorunurlugunuYenile } from '../../features/feed/services/feedApi';
 import { oturumKusagi } from '../auth/sessionEpoch';
+import { listeHatasiniEsle } from './kaymakListeler';
 // 🔴 `expo-secure-store` DEĞİL, PLATFORM FARKINDA SARMALAYICI (2026-09-10).
 // Web'de yerel bir anahtarlık yok; ham SecureStore orada FIRLATIYOR. Bu dosya
 // havuzdaki 13 token okuyucudan (`social.ts`, `traktClient.ts`, `feedPublish.ts`
@@ -14,6 +15,8 @@ import { geciciseBirKezDaha } from '../../utils/geciciseTekrarla';
 import { isKaymakSessionToken } from './traktClient';
 import type { DiziYayinBilgisi } from '../../utils/diziYayinDurumu';
 import type { KutuphaneIlerlemesi, KutuphaneYaniti } from './libraryTypes';
+import type { TraktKonumu } from './traktKonumu';
+export { traktKonumu, type TraktKonumu } from './traktKonumu';
 export type { KutuphaneIlerlemesi, KutuphaneYaniti } from './libraryTypes';
 
 // HIZ-02 (M574): Worker'ın en kötü süresinden büyük (kimlik okuması 8 sn + RPC 12 sn). 15 sn'de vazgeçen istemci,
@@ -39,9 +42,7 @@ const KUTUPHANE_SINIRI_MS = 22_000;
  *      · izleme + ilerleme (katalogdan hesaplanıyor; 039'un `first_aired`'ı
  *        olmadan `aired` yanlış olurdu)
  *      · **puanlar · izleme listesi · favoriler · gizlenenler** (2026-09-08)
- *   ❌ ÖZEL LİSTELER — Worker'da liste ailesi, DB'de `user_lists` YOK.
- *      Kapsam sürünmesini önlemek için ertelendi (`BACKLOG` §D8);
- *      UI'da gizli (`useKaymakYetenekleri`), serviste `listeKapisi` fırlatır
+ *   ✅ Özel listeler ayrı /list/* sözleşmesini kullanır.
  *   ❌ `state` (bırakıldı) — istemcide ne yazılıyor ne okunuyor; "Bırak"
  *      eylemi `hidden`'a bağlı (`useTrackingStore`'un kendi notu)
  *
@@ -75,16 +76,6 @@ export type LibraryAilesi =
   | 'favorite'
   | 'hidden'
   | 'state';
-
-/** Trakt konumu — Worker bunu `kaymak_id`'ye çevirir. */
-export type TraktKonumu =
-  | { movieId: number }
-  | { showId: number }
-  | { showId: number; season: number }
-  | { showId: number; season: number; episode: number }
-  | { showId: number; season: number; episodes: number[] }
-  /** `"*"` = sezonun TÜM bölümleri — listeyi katalog biliyor. */
-  | { showId: number; season: number; episodes: "*" };
 
 export type LibraryYanit = {
   success: boolean;
@@ -152,6 +143,9 @@ const istek = async (
     // (googleAuth.ts ile aynı desen).
     const govdeHata = error?.response?.data;
     if (govdeHata) {
+      if (aile === 'watchlist' && govdeHata.code === 'izleme_limit') {
+        throw listeHatasiniEsle(govdeHata, error.response.status);
+      }
       // ⚠️ `katalogda_yok` (409) ÇAĞIRANA AYNEN GEÇİYOR, yutulmuyor.
       // Bu kullanıcı hatası değil KAPSAM boşluğu (plan §6.5): arşivimizde
       // olmayan bir yapım. T5'in eksikler kuyruğu buraya bağlanacak.

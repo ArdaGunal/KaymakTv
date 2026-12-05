@@ -8,7 +8,6 @@ import { Heart, Settings, List as ListIcon, Tv, Film, Plus } from '../components
 import HorizontalShowList from '../components/HorizontalShowList';
 import { useAuth } from '../context/AuthContext';
 import { useLibrarySelector, useLibraryActions } from '../context/LibraryContext';
-import { useKaymakYetenekleri } from '../hooks/useKaymakYetenekleri';
 import { useRouter } from 'expo-router';
 import SkeletonLoader from '../components/SkeletonLoader';
 import ListCard from '../components/profile/ListCard';
@@ -28,7 +27,7 @@ import {
   SECTION_PADDING_H,
   SECTION_SPACING,
 } from '../components/profile/profileMetrics';
-import { useProfileLists } from '../hooks/useProfileLists';
+import { useKaymakListeleri } from '../hooks/useKaymakListeleri';
 import { useMyTraktProfile } from '../hooks/useMyTraktProfile';
 import { useTranslation } from 'react-i18next';
 import LoginPaywall from '../components/LoginPaywall';
@@ -61,23 +60,23 @@ const SectionSkeleton = () => (
 
 export default function ProfileScreen() {
   const { accessToken, isGuest } = useAuth();
-  const { ozelListeler } = useKaymakYetenekleri();
   const router = useRouter();
   const { t, i18n } = useTranslation('media');
   const insets = useSafeAreaInsets();
 
   // Katı seçici: yalnızca profilin ihtiyacı olan dilimler.
-  const { watchedShows, watchedMovies, customLists, favShows, favMovies, isLibraryLoading, isMoviesLoading } = useLibrarySelector(s => ({
+  const { watchedShows, watchedMovies, favShows, favMovies, isLibraryLoading, isMoviesLoading } = useLibrarySelector(s => ({
     watchedShows: s.watchedShows,
     watchedMovies: s.watchedMovies,
-    customLists: s.customLists,
     favShows: s.favShows,
     favMovies: s.favMovies,
     isLibraryLoading: s.isLoading,
     isMoviesLoading: s.isMoviesLoading,
   }));
 
-  const { lists, isLoading: isListsLoading } = useProfileLists(customLists, isLibraryLoading);
+  const listeRafi = useKaymakListeleri();
+  const lists = listeRafi.veri?.listeler ?? [];
+  const isListsLoading = listeRafi.yukleniyor;
   const { profile, followersCount, followingCount, isLoading: isProfileLoading, kaymakNo, refetch: refetchProfile, tazeleGerekirse } = useMyTraktProfile();
   const [activeTab, setActiveTab] = useState<ProfileTabKey>('summary');
   const aktiviteler = useUserActivity(activeTab === 'activity');
@@ -178,18 +177,14 @@ export default function ProfileScreen() {
           <>
             <ProfileStats />
 
-            {/* Listelerim — her zaman görünür bölüm: doluysa kartlar, boşsa davetkâr
-                bilgilendirici kart, veri gelmemişse iskelet.
-                ⚠️ "Her zaman" artık Kaymak hesabını KAPSAMIYOR: orada özel liste
-                altyapısı yok, boş durum kartı da kullanıcıyı çalışmayan bir
-                akışa davet ederdi (bkz. useKaymakYetenekleri). */}
-            {ozelListeler && (
+            {/* Listelerim */}
+            {accessToken && (
             <View style={styles.listsSection}>
               <SectionHeader
-                title={t('myLists', 'Listelerim')}
+                title={listeRafi.veri?.limitler ? t('listeKota', { toplam: listeRafi.veri.sayi, sinir: listeRafi.veri.limitler.en_cok_liste }) : t('myLists')}
                 icon={<ListIcon size={14} color={nativeColor('steel', "#60a5fa")} />}
                 iconTint={nativeColor('steel', "#60a5fa")}
-                count={lists.length}
+                count={listeRafi.veri?.sayi ?? 0}
                 seeAllLabel={seeAllLabel}
                 onSeeAll={lists.length > 0 ? () => router.push('/(protected)/library/lists') : undefined}
               />
@@ -204,7 +199,9 @@ export default function ProfileScreen() {
                     <ListCard key={String(item.id)} data={item} />
                   ))}
                 </ScrollView>
-              ) : isListsLoading ? (
+              ) : listeRafi.hata ? (
+                  <TouchableOpacity onPress={listeRafi.yenile}><Text>{t('common:retry')}</Text></TouchableOpacity>
+                ) : isListsLoading ? (
                 <ListCardSkeleton />
               ) : (
                 <View style={styles.sectionInset}>

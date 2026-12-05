@@ -57,7 +57,11 @@ export default function HesapSecEkrani() {
               <AlertTriangle size={28} color="#f87171" />
               <Text style={styles.uyariBaslik}>{t('settings:hesapSecUyariBaslik')}</Text>
               <Text style={styles.uyariMetin}>
-                {t('settings:hesapSecUyariMetin', { ad: silinecek.username, no: silinecek.kaymakNo ?? '—' })}
+                {t('settings:hesapSecUyariMetin', {
+                  ad: silinecek.username, no: silinecek.kaymakNo ?? '—',
+                  listeler: silinecek.sayilar.liste == null ? t('settings:hesapSecGenelListeler')
+                    : t('settings:hesapSecSayiliListeler', { count: silinecek.sayilar.liste }),
+                })}
               </Text>
             </View>
             <KaydirarakOnay

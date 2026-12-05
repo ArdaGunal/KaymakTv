@@ -21,7 +21,7 @@ import {
   setHiddenMovieIds,
 } from './utils';
 import { reconcileHiddenIds } from './hiddenSyncGuard';
-import { oturumKusagi } from '../auth/sessionEpoch';
+import { oturumKorumasiniAl } from '../auth/sessionEpoch';
 
 /**
  * ==========================================================================
@@ -68,10 +68,10 @@ import { yanitiSekillendir } from './kaymakSekil';
  */
 export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
   // 🔒 M538 — istek yoldayken çıkış/hesap silme olduysa yanıt (başarı da hata da) yazılmaz (D8).
-  const kusak = oturumKusagi();
+  const guncel = oturumKorumasiniAl();
   try {
     const yanit = await syncLibrary(true);
-    if (kusak !== oturumKusagi()) return false;
+    if (!guncel()) return false;
     if (!yanit.success) {
       // Sunucu "başarısız" dedi ama HTTP hata vermedi — yine de hata.
       setHasSyncError(true);
@@ -79,15 +79,10 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
     }
 
     const { watchedShows, showProgressMap, watchedMovies } = yanitiSekillendir(yanit);
+    // Başarılı ve boş bir görüntü de üç liste ailesinin güncel durumudur.
+    koleksiyonlariYaz(yanit);
 
-    // ⚠️ TAMAMEN BOŞ YANIT ÖNBELLEĞİ EZMEZ. `fetchers.ts`'in
-    // `if (x !== null) setX(x)` kuralıyla aynı gerekçe: geçici bir sunucu
-    // arızası kullanıcının kütüphanesini SİLİNMİŞ göstermemeli.
-    //
-    // 🔴 "BOŞ" ÖLÇÜTÜ TÜM AİLELERİ KAPSAMALI. Önce yalnızca izlemelere
-    // bakıyordu ve bu bir HATAYDI: hiç bölüm izlememiş ama izleme listesi
-    // dolu bir kullanıcıda erken çıkılıyor, dört koleksiyon ailesi
-    // mağazaya HİÇ yazılmıyordu. Yeni kullanıcının tipik hâli tam olarak bu.
+    // Tümü boşsa izleme ve puan önbelleklerinin mevcut davranışı korunur.
     const bosYanit =
       watchedShows.length === 0 &&
       watchedMovies.length === 0 &&
@@ -125,13 +120,18 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
       persistShowProgressMap(showProgressMap);
     }
 
-    koleksiyonlariYaz(yanit);
+    setUserRatingsShows(yanit.puanDiziler);
+    safeStorageSet(CACHE_KEYS.userRatingsShows, JSON.stringify(yanit.puanDiziler));
+    setUserRatingsMovies(yanit.puanFilmler);
+    safeStorageSet(CACHE_KEYS.userRatingsMovies, JSON.stringify(yanit.puanFilmler));
+    setUserRatingsEpisodes(yanit.puanBolumler);
+    safeStorageSet(CACHE_KEYS.userRatingsEpisodes, JSON.stringify(yanit.puanBolumler));
 
     setHasSyncError(false);
     return true;
   } catch (error) {
     // Silinen hesabın token'ıyla dönen 401/502 — çıkış temizliğinden sonra günlüğe düşmesin.
-    if (kusak !== oturumKusagi()) return false;
+    if (!guncel()) return false;
     console.error('[KAYMAK SYNC] Kütüphane çekilemedi:', error);
     logError('library.kaymakKutuphaneSenkronu', error);
     // Önbellek KORUNUYOR — kullanıcı çevrimdışıyken son bilinen kütüphanesini
@@ -139,14 +139,15 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
     setHasSyncError(true);
     return false;
   } finally {
-    setIsLoading(false);
-    setIsMoviesLoading(false);
+    if (guncel()) {
+      setIsLoading(false);
+      setIsMoviesLoading(false);
+    }
   }
 };
 
 /**
- * Dört koleksiyon ailesini mağazaya yazar: puanlar · izleme listesi ·
- * favoriler · gizlenenler.
+ * İzleme listesi, favoriler ve gizlenenleri mağazaya yazar.
  *
  * 🔴 GİZLENENLER SANILANDAN KRİTİK: `hiddenShowIds` yalnızca kütüphaneyi
  * değil, `mapCalendar.ts` üzerinden BİLDİRİMLERİ de süzüyor. Burada bir
@@ -157,13 +158,6 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
  * ("Bırak" eylemi `hidden`'a bağlı, bkz. `useTrackingStore` notu).
  */
 const koleksiyonlariYaz = (yanit: KutuphaneYaniti) => {
-  setUserRatingsShows(yanit.puanDiziler);
-  safeStorageSet(CACHE_KEYS.userRatingsShows, JSON.stringify(yanit.puanDiziler));
-  setUserRatingsMovies(yanit.puanFilmler);
-  safeStorageSet(CACHE_KEYS.userRatingsMovies, JSON.stringify(yanit.puanFilmler));
-  setUserRatingsEpisodes(yanit.puanBolumler);
-  safeStorageSet(CACHE_KEYS.userRatingsEpisodes, JSON.stringify(yanit.puanBolumler));
-
   setWatchlistShows(yanit.izlemeListesiDiziler);
   safeStorageSet(CACHE_KEYS.watchlistShows, JSON.stringify(yanit.izlemeListesiDiziler));
   setWatchlistMovies(yanit.izlemeListesiFilmler);

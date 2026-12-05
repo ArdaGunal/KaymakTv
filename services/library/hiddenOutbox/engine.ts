@@ -4,7 +4,7 @@ type Ports = {
   read: (key: string) => Promise<string | null>;
   write: (key: string, value: string) => Promise<void>;
   send: (job: HiddenJob, session: HiddenSession) => Promise<void>;
-  snapshot: (session: HiddenSession, jobs: HiddenJob[]) => Promise<HiddenSnapshot>;
+  snapshot: (session: HiddenSession) => Promise<HiddenSnapshot>;
   apply: (snapshot: HiddenSnapshot) => void;
   changed: (jobs: HiddenJob[], error: boolean) => void;
 };
@@ -58,7 +58,7 @@ export function createHiddenOutbox(ports: Ports) {
     if (!session || !loaded) throw new Error('Gizleme kuyruğu için oturum hazır değil.');
     const s = session, gen = generation;
     const job: HiddenJob = { mediaType: draft.mediaType, mediaId: draft.mediaId, hidden: draft.hidden,
-      id: `${Date.now()}-${++counter}-${Math.random().toString(36).slice(2)}`, owner: s.owner, trakt: s.trakt };
+      id: `${Date.now()}-${++counter}-${Math.random().toString(36).slice(2)}`, owner: s.owner };
     if (!validHiddenJob(job, s.owner)) throw new Error('Geçersiz gizleme işlemi.');
     await lock(async () => {
       if (!valid(s, gen)) throw new Error('Gizleme oturumu değişti.');
@@ -83,7 +83,7 @@ export function createHiddenOutbox(ports: Ports) {
             await ports.send(job, s);
           }
           if (!valid(s, gen)) return;
-          const snapshot = await ports.snapshot(s, batch);
+          const snapshot = await ports.snapshot(s);
           if (!valid(s, gen)) return;
           // HTTP 200 tek başına yetmez: son niyetin TAM sunucu listesinde karşılığı gerekir.
           const last = new Map(batch.map((j) => [`${j.mediaType}/${j.mediaId}`, j]));

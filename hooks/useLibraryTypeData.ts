@@ -1,13 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  getWatchedShows,
-  getWatchedMovies,
-  getCustomLists,
-  getLikedShows,
-  getLikedMovies,
-} from '../services/traktApi';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { getWatchedShows, getWatchedMovies } from '../services/traktApi';
 import { useLibrarySelector } from '../context/LibraryContext';
-import { filterUserLists } from '../utils/listHelpers';
+import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../services/auth/sessionEpoch';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
 import { useTranslation } from 'react-i18next';
 
@@ -63,17 +57,6 @@ function mapMediaItems(items: any[], itemType: 'show' | 'movie', dil: string): L
 const sortByWatchedAt = (items: any[]) =>
   [...items].sort((a: any, b: any) => new Date(b.last_watched_at).getTime() - new Date(a.last_watched_at).getTime());
 
-function mapListItems(items: any[]): LibraryItem[] {
-  return withUniqueKeys(
-    items.map((item: any) => ({
-      id: item.ids?.trakt,
-      title: item.name,
-      tmdbId: undefined,
-    })),
-    'list'
-  );
-}
-
 const TITLE_KEYS: Record<LibraryType, string> = {
   shows: 'shows',
   movies: 'movies',
@@ -89,21 +72,12 @@ export function getLibraryTitleKey(type: string | string[] | undefined): string 
   return 'library';
 }
 
-// Fallback: store boşsa (soğuk başlangıçta doğrudan bu ekrana gelinmişse) ağdan çek.
-const FALLBACK_FETCHERS: Record<LibraryType, () => Promise<any[]>> = {
-  shows: getWatchedShows,
-  movies: getWatchedMovies,
-  favShows: getLikedShows,
-  favMovies: getLikedMovies,
-  lists: getCustomLists,
-};
-
 /**
  * Kütüphane detay ekranlarının (mobil + web) ortak veri hook'u.
  *
  * Performans sözleşmesi: veri ÖNCE Zustand store'undan senkron okunur — ekran
  * anında açılır (eskiden her açılışta 600-700 öğe Trakt'tan yeniden indiriliyordu).
- * Ağ isteği yalnızca ilgili store dilimi tamamen boşken (fallback) atılır;
+ * Yalnız izleme geçmişinde, ilgili dilim boşsa Trakt geri dönüşü çalışır;
  * store dolduğunda seçici abonelik sayesinde liste kendiliğinden güncellenir.
  */
 export function useLibraryTypeData(type: string | string[] | undefined, accessToken: string | null | undefined) {
@@ -113,11 +87,11 @@ export function useLibraryTypeData(type: string | string[] | undefined, accessTo
     watchedMovies: s.watchedMovies,
     favShows: s.favShows,
     favMovies: s.favMovies,
-    customLists: s.customLists,
     isLoading: s.isLoading,
   }));
 
-  const [fallbackData, setFallbackData] = useState<LibraryItem[] | null>(null);
+  const kusak = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const [fallbackData, setFallbackData] = useState<{ type: string; kusak: number; items: LibraryItem[] } | null>(null);
   const [fallbackLoading, setFallbackLoading] = useState(false);
 
   const storeData = useMemo<LibraryItem[]>(() => {
@@ -126,36 +100,33 @@ export function useLibraryTypeData(type: string | string[] | undefined, accessTo
       case 'movies': return mapMediaItems(sortByWatchedAt(slices.watchedMovies || []), 'movie', dil);
       case 'favShows': return mapMediaItems(slices.favShows || [], 'show', dil);
       case 'favMovies': return mapMediaItems(slices.favMovies || [], 'movie', dil);
-      case 'lists': return mapListItems(slices.customLists || []);
       default: return [];
     }
-  }, [type, slices.watchedShows, slices.watchedMovies, slices.favShows, slices.favMovies, slices.customLists, dil]);
+  }, [type, slices.watchedShows, slices.watchedMovies, slices.favShows, slices.favMovies, dil]);
 
   useEffect(() => {
     // Store bu dilim için doluysa fallback'e hiç gerek yok.
-    if (!accessToken || storeData.length > 0 || slices.isLoading) return;
-    if (typeof type !== 'string' || !(type in FALLBACK_FETCHERS)) return;
+    if (!accessToken || storeData.length > 0 || slices.isLoading || (type !== 'shows' && type !== 'movies')) {
+      setFallbackLoading(false);
+      return;
+    }
+    const guncel = oturumKorumasiniAl(kusak);
 
     let cancelled = false;
     setFallbackLoading(true);
-    FALLBACK_FETCHERS[type as LibraryType]()
-      .then((res) => {
-        if (cancelled) return;
-        // Fallback ağdan geldiği için favori (liked) listesini burada da ayıkla.
-        if (type === 'lists') setFallbackData(mapListItems(filterUserLists(res)));
-        else if (type === 'shows' || type === 'movies') {
-          setFallbackData(mapMediaItems(sortByWatchedAt(res), type === 'shows' ? 'show' : 'movie', dil));
-        } else {
-          setFallbackData(mapMediaItems(res, type === 'favShows' ? 'show' : 'movie', dil));
-        }
-      })
+    const oku = type === 'shows' ? getWatchedShows : getWatchedMovies;
+    oku().then((res) => {
+      if (cancelled || !guncel()) return;
+      setFallbackData({ type, kusak, items: mapMediaItems(sortByWatchedAt(res), type === 'shows' ? 'show' : 'movie', dil) });
+    })
       .catch((error) => console.log('Kütüphane fallback veri hatası:', error))
-      .finally(() => { if (!cancelled) setFallbackLoading(false); });
+      .finally(() => { if (!cancelled && guncel()) setFallbackLoading(false); });
 
     return () => { cancelled = true; };
-  }, [type, accessToken, storeData.length, slices.isLoading, dil]);
+  }, [type, accessToken, storeData.length, slices.isLoading, dil, kusak]);
 
-  const data = storeData.length > 0 ? storeData : (fallbackData ?? []);
+  const yedek = fallbackData?.type === type && fallbackData?.kusak === kusak ? fallbackData.items : [];
+  const data = storeData.length > 0 ? storeData : yedek;
   const loading = data.length === 0 && (slices.isLoading || fallbackLoading);
 
   return { data, loading };

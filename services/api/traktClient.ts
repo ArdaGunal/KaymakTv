@@ -1,5 +1,5 @@
 import { oturumGecisiniBaslat, oturumAnahtarlariniKapat } from '../auth/oturumAnahtarlari';
-import { onOturumKusagiDegisti, oturumDiskIsi, oturumKorumasiniAl } from '../auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumDiskIsi, oturumKorumasiniAl, oturumKusagi } from '../auth/sessionEpoch';
 import axios from 'axios';
 import * as SecureStore from '../../utils/secureStorage';
 import { eskiAnahtariTasi, traktOturumunuYenile } from '../auth/traktOturumu';
@@ -102,13 +102,14 @@ const erisimiUygula = (erisim: string) => {
   notifyTokenRefreshed(erisim);
 };
 
-let yenilemeUcusu: Promise<string> | null = null;
+let yenilemeUcusu: { kusak: number; sonuc: Promise<string> } | null = null;
 let gecisUcusu: Promise<void> | null = null;
 
-const yenileVeUygula = async (reddedilen?: string | null): Promise<string> => {
-  const guncel = oturumKorumasiniAl();
+const yenileVeUygula = async (kusak: number, reddedilen?: string | null): Promise<string> => {
+  const guncel = oturumKorumasiniAl(kusak);
   // Y23: Google-only kullanıcının Trakt oturumu yok; yalnızca bu TEK istek başarısız sayılır.
   const authProvider = await SecureStore.getItemAsync('traktAuthProvider');
+  guncel.dogrula();
   if (authProvider === 'google') {
     console.log('[traktClient] Google-only oturum: Trakt isteği atlandı, çıkış tetiklenmedi.');
     throw new Error('Google-only oturumda Trakt yenilemesi yok.');
@@ -116,8 +117,9 @@ const yenileVeUygula = async (reddedilen?: string | null): Promise<string> => {
   const onceki = reddedilen ?? (await SecureStore.getItemAsync('traktAccessToken'));
   // Denetim B3: açılış taşıması sürerken aynı yenileme anahtarıyla ikinci istek gitmez (biri reddedilip kişiyi çıkışa atardı).
   if (gecisUcusu) await gecisUcusu;
-  const sonuc = await traktOturumunuYenile(onceki);
-  if (!guncel()) throw new Error('Oturum değişti.');
+  guncel.dogrula();
+  const sonuc = await traktOturumunuYenile(onceki, kusak);
+  guncel.dogrula();
   if (sonuc.tur === 'tamam') {
     erisimiUygula(sonuc.erisim);
     return sonuc.erisim;
@@ -143,14 +145,18 @@ const yenileVeUygula = async (reddedilen?: string | null): Promise<string> => {
  * Sekmeler ve cihazlar arası tek Trakt isteğini Worker'daki kilit sağlar (plan §4.5).
  * `reddedilen`: isteğin gerçekten gönderdiği anahtar; yoksa o an diskte olan sayılır.
  */
-export const refreshAccessToken = (reddedilen?: string | null): Promise<string> => {
-  if (!yenilemeUcusu) {
-    const ucus = yenileVeUygula(reddedilen).finally(() => {
-      if (yenilemeUcusu === ucus) yenilemeUcusu = null;
+export const refreshAccessToken = async (reddedilen?: string | null, kusak = oturumKusagi()): Promise<string> => {
+  const guncel = oturumKorumasiniAl(kusak);
+  guncel.dogrula();
+  if (yenilemeUcusu?.kusak !== kusak) {
+    const sonuc = yenileVeUygula(kusak, reddedilen).finally(() => {
+      if (yenilemeUcusu?.sonuc === sonuc) yenilemeUcusu = null;
     });
-    yenilemeUcusu = ucus;
+    yenilemeUcusu = { kusak, sonuc };
   }
-  return yenilemeUcusu;
+  const erisim = await yenilemeUcusu.sonuc;
+  guncel.dogrula();
+  return erisim;
 };
 
 /** Açılışta bir kez: eski cihazdaki yenileme anahtarı kasaya taşınır. Başarısızlık oturumu KAPATMAZ. */
@@ -171,8 +177,12 @@ export const eskiCihazGecisi = (): Promise<void> => {
 };
 
 export const getTraktClient = async () => {
+  // Bu istemci ve ondan çıkan bütün ilk / tekrar istekleri aynı kuşağa ait.
+  const kusak = oturumKusagi();
+  const guncel = oturumKorumasiniAl(kusak);
   const clientId = process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID;
   const accessToken = await SecureStore.getItemAsync('traktAccessToken');
+  guncel.dogrula();
 
   if (cachedInstance && cachedAccessToken === accessToken) {
     return cachedInstance;
@@ -200,18 +210,7 @@ export const getTraktClient = async () => {
     headers['Authorization'] = `Bearer ${accessToken}`;
   }
 
-  // KRİTİK: `timeout` eskiden HİÇ yoktu — projedeki DİĞER tüm HTTP istemcileri
-  // (feedPrivacy.ts, feedSync.ts, accountDeletion.ts, services/api/feedback.ts)
-  // 10-15sn timeout kullanırken, uygulamanın TÜM Trakt trafiğini taşıyan bu
-  // istemci korumasızdı. Sonuç: ağ askıda kalırsa (uykuya geçiş, zayıf sinyal)
-  // istek SÜRESİZ bekler — `requestQueue`'nun eşzamanlılık sınırı (3) dolarsa
-  // kuyruktaki HER ŞEY görünürde "donar" (asıl istekler 5 dakikalık deadline'a
-  // kadar hiç ilerlemez). Devre kesici de bu senaryoda hiç devreye giremez,
-  // çünkü `onFailure()` yalnızca istek GERÇEKTEN başarısız/timeout olduğunda
-  // çağrılır — performans raporunda görülen ~130sn'lik uç değerler (bkz.
-  // docs/HISTORY.md Madde 106) bu boşluğun izidir. 20sn: normal bir Trakt
-  // isteğinin (p99 ~5sn) kat kat üstünde, ama kullanıcıyı süresiz beklemekten
-  // kurtaracak kadar kısa.
+  // Askıda kalan bir istek Trakt istek kuyruğunu kilitlemesin.
   const instance = axios.create({
     baseURL: TRAKT_API_URL,
     headers,
@@ -225,6 +224,7 @@ export const getTraktClient = async () => {
   // config'e işler ki response interceptor'da hangi breaker'ın güncelleneceği
   // (başarı/başarısızlık) bilinsin.
   instance.interceptors.request.use((config) => {
+    guncel.dogrula();
     const key = normalizeEndpointKey(config.url || '');
     if (!getCircuitBreaker(key).canRequest()) {
       return Promise.reject(
@@ -244,6 +244,7 @@ export const getTraktClient = async () => {
 
   instance.interceptors.response.use(
     (response) => {
+      guncel.dogrula();
       const key = (response.config as any)?._circuitBreakerKey;
       if (key) getCircuitBreaker(key).onSuccess();
       const startTime = (response.config as any)?._metricsStartTime;
@@ -260,6 +261,7 @@ export const getTraktClient = async () => {
       return response;
     },
     async (error) => {
+      guncel.dogrula();
       // Devre kesici tarafından ağa hiç gönderilmeden reddedilen istekler:
       // burada tekrar bir başarısızlık olarak SAYILMAZ (zaten sayılmıştı),
       // sadece zincire olduğu gibi iletilir.
@@ -280,22 +282,8 @@ export const getTraktClient = async () => {
         recordPerfMark(breakerKey, 'network', durationMs, error.response.status);
       }
 
-      // 401 hatası ve henüz tekrar denenmemişse
       if (error.response?.status === 401 && !originalRequest._retry) {
-        // KRİTİK: 401 de dahil sunucudan HERHANGİ bir yanıt gelmesi, devre
-        // kesici açısından "endpoint erişilebilir" demektir (satır ~245
-        // civarındaki 429/5xx DIŞI durumlar için uygulanan kuralla BİREBİR
-        // aynı mantık) — 401 kimlik doğrulama sorunudur, endpoint sağlığıyla
-        // ilgisizdir. Bu çağrı, aşağıdaki 401 bloğunun BÜTÜN çıkış noktalarını
-        // kapsayacak şekilde bilinçli olarak bloğun EN BAŞINA konuldu. AKSİ HALDE: devre `HALF_OPEN` durumunda
-        // (30sn'lik `OPEN` süresi dolup "tek deneme" moduna geçmişken) iken
-        // o tek yoklama isteği tam bu anda 401 alırsa (token süresi dolmuşsa
-        // — ki refresh akışıyla aynı anda oldukça olası bir senaryo),
-        // `canRequest()`'in işlediği `halfOpenProbeInFlight` bayrağı hiçbir
-        // zaman temizlenmez (yalnızca `onSuccess()`/`onFailure()` temizler)
-        // — breaker sonsuza dek `HALF_OPEN`'da (yeni istekleri reddeder
-        // halde) TAKILI KALIR ve o endpoint, token yenilense bile, uygulama
-        // yeniden başlatılana kadar KALICI OLARAK engellenirdi.
+        // Kimlik reddi bir erişilebilirlik hatası değildir (half-open yoklamasını bitir).
         if (breakerKey) getCircuitBreaker(breakerKey).onSuccess();
 
         originalRequest._retry = true;
@@ -329,13 +317,16 @@ export const getTraktClient = async () => {
 
         // Y23: Google-only kullanıcının Trakt oturumu yok — oturum kapatılmaz, bu istek başarısız sayılır.
         const authProvider = await SecureStore.getItemAsync('traktAuthProvider');
+        guncel.dogrula();
         if (authProvider === 'google') {
           console.log('[traktClient] Google-only oturum: Trakt isteği atlandı, çıkış tetiklenmedi.');
           return Promise.reject(error);
         }
 
         try {
-          const yeniErisim = await refreshAccessToken(String(originalRequest.headers?.['Authorization'] ?? '').replace(/^Bearer /, '') || null);
+          const reddedilen = String(originalRequest.headers?.['Authorization'] ?? '').replace(/^Bearer /, '') || null;
+          const yeniErisim = await refreshAccessToken(reddedilen, kusak);
+          guncel.dogrula();
           originalRequest.headers['Authorization'] = `Bearer ${yeniErisim}`;
           return instance(originalRequest);
         } catch (yenilemeHatasi) {

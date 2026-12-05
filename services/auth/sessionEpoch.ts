@@ -19,11 +19,12 @@ export function onOturumKusagiDegisti(dinleyici: Dinleyici): () => void {
 }
 
 
-export function oturumKorumasiniAl(): (() => boolean) & { dogrula: () => void } {
-  const baslangic = kusak;
+export function oturumKorumasiniAl(baslangic = kusak): (() => boolean) & { dogrula: () => void } {
   const guncel = () => baslangic === kusak;
   return Object.assign(guncel, {
-    dogrula: () => { if (!guncel()) throw new Error("Oturum değişti."); },
+    dogrula: () => {
+      if (!guncel()) throw Object.assign(new Error("Oturum değişti."), { code: "ERR_CANCELED" });
+    },
   });
 }
 

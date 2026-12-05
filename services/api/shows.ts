@@ -14,8 +14,7 @@ import { CACHE_TTL } from '../../utils/cacheTTL';
 const trendingShowsCache = new Map<number, { data: any; fetchedAt: number }>();
 
 // `getTraktClient()` doğrudan `https://api.trakt.tv`'ye gider — tarayıcıdan
-// çağrıldığında Trakt CORS preflight'ını reddediyor (`/users/hidden/*`
-// ailesiyle AYNI sorun, bkz. services/api/users/watchlist.ts). Bu uç
+// çağrıldığında Trakt CORS preflight'ını reddediyor. Bu uç
 // kimlik gerektirmeyen public veri döndürdüğünden `/api/trakt-proxy` +
 // CORS-güvenli köprü deseni burada da uygulandı (server/security.js'teki
 // beyaz listeye eklendi); hem native hem web aynı yolu kullanır.
