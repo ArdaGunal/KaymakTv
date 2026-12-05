@@ -1,5 +1,6 @@
 import SpoilerDugmesi, { SpoilerUyarisi } from '../../../components/SpoilerDugmesi';
 import { useSpoilerEditor } from '../../../hooks/useSpoilerEditor';
+import { useKlavyeKacinma } from '../../../hooks/useKlavyeKacinma';
 import { nativeColor, nativeTint } from '../../../constants/mobilePalette';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,6 @@ import {
   Switch,
   ActivityIndicator,
   Platform,
-  KeyboardAvoidingView,
   ScrollView,
 } from 'react-native';
 import { confirmAsync } from '../../../utils/confirmDialog';
@@ -43,6 +43,7 @@ interface ComposePostModalProps {
 export default function ComposePostModal({ visible, onClose }: ComposePostModalProps) {
   const { t } = useTranslation('feed');
   const insets = useSafeAreaInsets();
+  const klavye = useKlavyeKacinma(insets.top + 16);
   const [body, setBody] = useState('');
   const [spoiler, setSpoiler] = useState(false);
   const [media, setMedia] = useState<PickedMedia | null>(null);
@@ -112,13 +113,12 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={requestClose} statusBarTranslucent={Platform.OS === 'android'}>
       <TouchableWithoutFeedback onPress={requestClose}>
-        {/* Ortalanmış pencere (alt sayfa değil). Klavye: Android kenardan kenara (edge-to-edge) çalıştığından pencere
-            klavyede KÜÇÜLMEZ; `padding` davranışı klavyenin kapladığı yüksekliği kendi çerçevesine göre hesaplar
-            (pencere küçülse de küçülmese de doğru), kart kalan alanın ortasına, yani klavyenin üstüne oturur. */}
-        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
+        {/* Ortalanmış pencere (alt sayfa değil). Klavye kartı örtmüyorsa kart yerinde kalır; örtüyorsa yalnız
+            gerektiği kadar yukarı kayar (useKlavyeKacinma). Android kenardan kenara: pencere klavyede küçülmez. */}
+        <View style={styles.overlay}>
           <View style={[styles.ortalayici, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 12) + 12 }]}>
           <TouchableWithoutFeedback>
-            <View style={styles.sheet}>
+            <View style={[styles.sheet, klavye.stil]} onLayout={klavye.onLayout}>
               <View style={styles.header}>
                 <Text style={styles.title}>{t('composeTitle', 'Fikir Paylaş')}</Text>
                 <TouchableOpacity onPress={requestClose} hitSlop={8}>
@@ -211,7 +211,7 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
             </View>
           </TouchableWithoutFeedback>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </TouchableWithoutFeedback>
 
       <MediaPickerModal visible={pickerVisible} onSelect={setMedia} onClose={() => setPickerVisible(false)} />

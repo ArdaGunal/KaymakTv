@@ -17,6 +17,8 @@ import SearchBar from '../../../components/SearchBar';
 import SearchTabs, { SearchTabType } from '../../../components/SearchTabs';
 import { searchTrakt } from '../../../services/api/search';
 import MediaPickerRow, { PickedMedia } from './MediaPickerRow';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKlavyeUstuSayfa } from '../../../hooks/useKlavyeKacinma';
 
 interface MediaPickerModalProps {
   visible: boolean;
@@ -72,6 +74,11 @@ export default function MediaPickerModal({ visible, onSelect, onClose }: MediaPi
       });
   }, [query, activeTab]);
 
+  // Android kenardan kenara: pencere klavyede küçülmez; sayfa klavyenin üstüne taşınmazsa arama kutusu ve sonuçlar
+  // klavyenin altında kalıyordu (cihazda görüldü, 2026-12-06).
+  const insets = useSafeAreaInsets();
+  const klavye = useKlavyeUstuSayfa(insets.top + 24);
+
   const handleSelect = (media: PickedMedia) => {
     onSelect(media);
     onClose();
@@ -80,9 +87,9 @@ export default function MediaPickerModal({ visible, onSelect, onClose }: MediaPi
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent={Platform.OS === 'android'}>
       <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.overlay}>
+        <View style={[styles.overlay, klavye.kapStili]} onLayout={klavye.onLayout}>
           <TouchableWithoutFeedback>
-            <View style={styles.sheet}>
+            <View style={[styles.sheet, klavye.sayfaStili]}>
               <View style={styles.header}>
                 <Text style={styles.title}>{t('mediaPickerTitle', 'Bir Yapım Seç')}</Text>
                 <TouchableOpacity onPress={onClose} hitSlop={8}>
