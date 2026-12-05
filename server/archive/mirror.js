@@ -12,8 +12,7 @@
 // 🔴 NEDEN WORKER ÜZERİNDEN
 // ──────────────────────────────────────────────────────────────────────────
 // `036`'nın RLS'i yazmaya kapalı; yalnızca `service_role` yazabilir. O
-// anahtarı Pi'ye koymak TÜM veritabanını (users, feed_activities,
-// push_tokens…) Pi'nin güvenliğine bağlardı. Bunun yerine Worker'ın
+// anahtarı Pi'ye koymak kullanıcı ve cihaz kayıtlarını da Pi'nin güvenliğine bağlardı. Bunun yerine Worker'ın
 // `/catalog/sync` ucu kullanılıyor: sır sızarsa saldırgan YALNIZCA katalog
 // yazabilir. (Kullanıcı kararı, 2026-09-06.)
 //
@@ -31,6 +30,7 @@
 // bölüm için `show_seasons` → `episodes[].runtime`. Doluluk ölçüldü
 // (M311): dizi %98,9 · film %99,8 · bölüm %100.
 
+const { gnlBakimda } = require('../geceIsleri');
 const { isArchiveEnabled, getDb, islemDisiYaz } = require('./db');
 const { logSync } = require('./store');
 const { partiKokleri, ucusuKaydet, ucusuBitir } = require('./aynaBelirsiz');
@@ -187,6 +187,7 @@ async function akisiGonder(cfg, faz, satirlar, sayac) {
  * `backfillSchedule.js` ile aynı sözleşme).
  */
 function runMirror(config) {
+  if (gnlBakimda()) return Promise.resolve({ ok: true, atlandi: 'bakim' });
   return require('./aynaKilidi').aynaSirala(() => aynaTuru(config));
 }
 

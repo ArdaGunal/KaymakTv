@@ -15,10 +15,15 @@
 // Kapsam: yalnız bu beş ZAMANLAYICI. `initLazyFetchPaths`/`initArchive` (açılış görünürlüğü) ve
 // Supabase ısındırması (salt okuma) bu anahtarın DIŞINDA kalır. Anlık aktarımın kendi anahtarı
 // var (`ANLIK_AKTARIM`, `archive/anlikAktarim.js`).
+// Kesiş bakımı bu işlerin tamamını süreç açılışında durdurur.
 
-/** Gece işleri açık mı? Yalnız `GECE_ISLERI === '0'` kapatır. */
+function gnlBakimda(ortam = process.env) {
+  return ortam.GNL_BAKIM === '1';
+}
+
+/** Prova anahtarı veya kesiş bakımı gece işlerini durdurur. */
 function geceIsleriAcikMi(ortam = process.env) {
-  return String(ortam.GECE_ISLERI ?? '').trim() !== '0';
+  return !gnlBakimda(ortam) && String(ortam.GECE_ISLERI ?? '').trim() !== '0';
 }
 
 /**
@@ -30,7 +35,8 @@ function geceIsleriAcikMi(ortam = process.env) {
  */
 function geceIsleriniBaslat({ ortam = process.env, baslaticilar }) {
   if (!geceIsleriAcikMi(ortam)) {
-    console.warn(`[Gece isleri] KAPALI (GECE_ISLERI=0) — ${baslaticilar.length} zamanlayici kurulmadi: ${baslaticilar.map(([ad]) => ad).join(', ')}`);
+    const neden = gnlBakimda(ortam) ? 'GNL_BAKIM=1' : 'GECE_ISLERI=0';
+    console.warn(`[Gece isleri] KAPALI (${neden}) — ${baslaticilar.length} zamanlayici kurulmadi: ${baslaticilar.map(([ad]) => ad).join(', ')}`);
     return { acik: false, kurulan: [] };
   }
   const kurulan = [];
@@ -41,4 +47,4 @@ function geceIsleriniBaslat({ ortam = process.env, baslaticilar }) {
   return { acik: true, kurulan };
 }
 
-module.exports = { geceIsleriAcikMi, geceIsleriniBaslat };
+module.exports = { gnlBakimda, geceIsleriAcikMi, geceIsleriniBaslat };

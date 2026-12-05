@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ==========================================================================
-// A3 ADIM 2 — SUPABASE KÜTÜPHANESİNDEN ARŞİV EKSİKLERİNİ TAMAMLAMA
+// A3 ADIM 2 — WORKER TALEP KAYNAĞINDAN ARŞİV EKSİKLERİNİ TAMAMLAMA
 // ==========================================================================
 // NEDEN VAR: A3/1 (`arsiv-aktar.js`) `cache/`'te ZATEN olanı kurtarıyordu.
 // Bu betik HİÇ İSTENMEMİŞ olanı getirir — kullanıcılarımızın takip ettiği
@@ -31,7 +31,13 @@
 // — `store.js`) ve yalnızca 31 tane. Filmler (234 hedef) küçük yazımlardır.
 // Yani ilk partiyi dizilerden seçmek diski daha iyi sınar.
 
-try { require('dotenv').config(); } catch (_) { /* dotenv yoksa eski davranis */ }
+try { require('dotenv').config({ quiet: true }); } catch (_) { /* dotenv yoksa eski davranis */ }
+
+const { gnlBakimda } = require('../server/geceIsleri');
+if (gnlBakimda()) {
+  console.log('[Arsiv tamamla] GNL bakimda — tur beklemede.');
+  return;
+}
 
 const path = require('path');
 
@@ -43,7 +49,7 @@ const { createTraktCatalogFetcher } = require(path.join(LF, 'providers', 'trakt'
 const { DEFAULT_CONFIG: DEVRE_CONFIG } = require(path.join(LF, 'circuitBreaker'));
 const db = require(path.join(AR, 'db'));
 const { summary } = require(path.join(AR, 'store'));
-const { fetchTakipEdilenler, hedefListesi, hedefAnahtari } = require(path.join(AR, 'backfillSource'));
+const { fetchArsivTalebi, hedefListesi, hedefAnahtari } = require(path.join(AR, 'backfillSource'));
 const { eksikleriBul, ARDISIK_HATA_TAVANI, ISTEKLER_ARASI_MS } = require(path.join(AR, 'backfill'));
 const { tamamla } = require(path.join(AR, 'backfillTamamla'));
 
@@ -94,23 +100,20 @@ const tarih = (ms) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T',
   say(`\narsiv : ${arDurum.dbPath}`);
   say(`dil   : ${DIL}`);
   say(UYGULA ? '\n🔴 UYGULAMA MODU — arsive GERCEKTEN yazilacak, Trakt\'a istek gidecek.\n'
-             : '\n🔵 KURU CALISMA — sifir ag istegi, hicbir sey yazilmayacak. Uygulamak icin: --uygula\n');
+             : '\n🔵 KURU CALISMA — yalniz Worker talebi okunacak, arsive yazilmayacak. Uygulamak icin: --uygula\n');
 
   // ---- 1) Kaynak: kullanicilarimiz neyi takip ediyor? --------------------
-  const kaynak = await fetchTakipEdilenler({
-    url: process.env.EXPO_PUBLIC_SUPABASE_URL,
-    anonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-  });
+  const kaynak = await fetchArsivTalebi();
 
   if (!kaynak.ok) {
-    console.error(`\n❌ Supabase okunamadi: ${kaynak.reason}\n`);
+    console.error(`\n❌ Worker talebi okunamadi: ${kaynak.reason}\n`);
     db.closeArchive();
     process.exit(1);
   }
 
   const diziler = kaynak.items.filter((i) => i.type === 'show').length;
   const filmler = kaynak.items.length - diziler;
-  say(`Supabase   : ${kaynak.satir} aktivite -> ${kaynak.items.length} tekil yapim (${diziler} dizi / ${filmler} film)`);
+  say(`Worker     : ${kaynak.items.length} tekil yapim (${diziler} dizi / ${filmler} film), cozulemeyen: ${kaynak.cozulemeyen}`);
 
   // ---- 2) Hedefler ve eksik tespiti (sifir ag istegi) --------------------
   const hedefler = hedefListesi(kaynak.items, DIL);

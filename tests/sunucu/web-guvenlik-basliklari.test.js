@@ -94,7 +94,7 @@ async function run() {
     env: {
       ...process.env,
       TEST_SERVER_ENTRY: path.join(PROJE_KOKU, 'server.js'),
-      HOST: '127.0.0.1', PORT: '0', GECE_ISLERI: '0',
+      HOST: '127.0.0.1', PORT: '0', GECE_ISLERI: '1', GNL_BAKIM: '1', PI_SYNC_SECRET: 's'.repeat(32),
       LAZYFETCH_ROOT: path.join(T.kok, 'cache'), ARCHIVE_ROOT: path.join(T.kok, 'archive'),
       TRAKT_CLIENT_SECRET: 'test-only', EXPO_PUBLIC_TRAKT_CLIENT_ID: 'test-only', TMDB_API_KEY: 'test-only',
       EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_KAYMAK_WORKER_URL: '',
@@ -115,6 +115,14 @@ async function run() {
       T.ok(urlPath + ' no-store', response.headers.get('cache-control') === 'no-cache, no-store, must-revalidate');
       checkWebHeaders(urlPath, response);
     }
+
+    const saglik = await get('/api/health');
+    T.ok('Bakimda saglik acik', saglik.status === 200 && (await saglik.json()).gnlBakim === true);
+    const katalog = await get('/api/katalog-cek', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-kaymak-sync-secret': 's'.repeat(32) },
+      body: JSON.stringify({ tur: 'show', traktId: 1388 }),
+    });
+    T.ok('Bakimda Worker katalog istegi sessizce bekler', katalog.status === 200 && (await katalog.json()).durum === 'bakim');
 
     const head = await get('/download', { method: 'HEAD' });
     T.ok('HEAD /download 200 ve bos govde', head.status === 200 && await head.text() === '');

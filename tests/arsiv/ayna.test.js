@@ -64,13 +64,22 @@ function sahteAg() {
   await yazici.archiveCatalogResponse({ provider: 'trakt', family: 'show_seasons', path: '/shows/1388/seasons', query: { extended: 'full,episodes' }, data: SEZONLAR });
   await yazici.archiveCatalogResponse({ provider: 'trakt', family: 'movie_detail', path: '/movies/16662', query: { extended: 'full', translations: 'tr' }, data: FILM });
 
-  const { runMirror } = require(path.join(AR, 'mirror'));
+  const { runMirror, imlecOku, imlecYaz } = require(path.join(AR, 'mirror'));
 
   // ======================================================================
   T.H('Ayna: faz sirasi ve satir bicimi');
   // ======================================================================
   const partiler = sahteAg();
-  const r = await runMirror({ tamAyna: true });
+  await imlecYaz(db.getDb(), 1);
+  process.env.GNL_BAKIM = '1';
+  const bekleyen = await runMirror();
+  T.ok('Bakimda ayna bekler, Worker cagrisi ve imlec degisimi yok',
+    bekleyen.atlandi === 'bakim' && partiler.length === 0 && imlecOku(db.getDb()) === 1);
+  db.closeArchive();
+  delete process.env.GNL_BAKIM;
+  db.initArchive();
+  const r = await runMirror();
+  T.ok('Bakimdan sonra ilk ayna imleci ilerletir', imlecOku(db.getDb()) > 1);
   T.ok('Tur basarili', r.ok === true, JSON.stringify(r));
 
   const fazlar = partiler.map((p) => p.faz + ':' + p.satirlar.map((s) => s.type || s.source).join(','));

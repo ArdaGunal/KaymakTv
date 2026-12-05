@@ -241,8 +241,7 @@ function arsivdeVarMi(h) {
  * 🔬 ÖLÇÜLDÜ, kullanıcı Silo üzerinden yakaladı:
  *   · arşivde 210 DEVAM EDEN dizi var, **171**inin `show_seasons` yükü
  *     10 günden eski,
- *   · ama gece kaynağı (`fetchTakipEdilenler`) `feed_activities`'den
- *     türüyor ve yalnızca **38** dizi içeriyor.
+ *   · ama o tarihteki gece talep kaynağı yalnızca **38** dizi içeriyordu.
  * ➡️ Yani tazelik kuralı doğru çalışıyordu ama GÖREMEDİĞİ 171 dizide
  * yaklaşan bölüm tarihleri kalıcı olarak bayatlıyordu. Silo'nun düzelmesinin
  * tek sebebi elle zorlanmasıydı.

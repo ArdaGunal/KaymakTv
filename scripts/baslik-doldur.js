@@ -19,9 +19,7 @@ if (!process.env.RES_OPTIONS) process.env.RES_OPTIONS = 'single-request-reopen';
 
 const fs = require('fs');
 const path = require('path');
-const { DatabaseSync } = require('node:sqlite');
-const { kokSatirlari } = require('../server/archive/aynaSatirlari');
-const { akisiGonder } = require('../server/archive/mirror');
+const { gnlBakimda } = require('../server/geceIsleri');
 
 const argDegeri = (ad) => {
   const i = process.argv.indexOf(ad);
@@ -33,8 +31,8 @@ function envOku() {
   const dosya = path.join(__dirname, '..', '.env');
   if (!fs.existsSync(dosya)) return;
   for (const satir of fs.readFileSync(dosya, 'utf8').split(/\r?\n/)) {
-    const m = /^(EXPO_PUBLIC_KAYMAK_WORKER_URL|PI_SYNC_SECRET)=(.*)$/.exec(satir);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
+    const m = /^(EXPO_PUBLIC_KAYMAK_WORKER_URL|PI_SYNC_SECRET|GNL_BAKIM)=(.*)$/.exec(satir);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
   }
 }
 
@@ -57,6 +55,14 @@ function ozet(satirlar) {
 }
 
 async function ana() {
+  envOku();
+  if (gnlBakimda()) {
+    console.log('[Baslik doldur] GNL bakimda — tur beklemede.');
+    return;
+  }
+  const { DatabaseSync } = require('node:sqlite');
+  const { kokSatirlari } = require('../server/archive/aynaSatirlari');
+  const { akisiGonder } = require('../server/archive/mirror');
   const yol = argDegeri('--db') || (process.env.LAZYFETCH_ROOT && path.join(process.env.LAZYFETCH_ROOT, 'archive', 'katalog.db'));
   if (!yol || !fs.existsSync(yol)) throw new Error(`Arsiv bulunamadi: ${yol} (--db ya da LAZYFETCH_ROOT)`);
 
@@ -71,7 +77,6 @@ async function ana() {
     console.log('KURU: hicbir sey gonderilmedi. Gondermek icin --uygula.');
     return;
   }
-  envOku();
   const cfg = {
     workerUrl: (process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '').replace(/\/$/, ''),
     secret: process.env.PI_SYNC_SECRET || '',

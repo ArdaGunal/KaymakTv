@@ -34,6 +34,7 @@
 // burada YOK; tek dış bağımlılık kendi Worker'ımız.
 
 const { isArchiveEnabled, getDb } = require('./db');
+const { gnlBakimda } = require('../geceIsleri');
 const { runMirror } = require('./mirror');
 
 const PENCERE_BASI = 7;
@@ -82,6 +83,7 @@ function bugunAynalandiMi(simdi = new Date()) {
  * İkinci parametre yalnız testler için (çalıştırıcı, saat, süreler).
  */
 function startMirrorSchedule(config = {}, { kosucu = runMirror, saat = () => new Date(), yenidenMs = YENIDEN_DENEME_MS, acilisMs = 120 * 1000 } = {}) {
+  if (gnlBakimda()) return null;
   if (!isArchiveEnabled()) {
     console.log('[Ayna] Kurulmadi — arsiv devre disi.');
     return null;

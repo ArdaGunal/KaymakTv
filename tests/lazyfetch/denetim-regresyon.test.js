@@ -51,7 +51,11 @@ const sonCagri = () => cagrilar[cagrilar.length - 1];
   T.ok('server.js: https.Agent bosta soket zaman asimi', /new https\.Agent\(\{[^}]*timeout: 60_000/.test(sunucuKaynagi));
   const aynaKaynagi = fs.readFileSync(path.join(AR, 'mirror.js'), 'utf8');
   const backfillKaynagi = fs.readFileSync(path.join(AR, 'backfillSource.js'), 'utf8');
-  T.ok('Ayna ve backfill fetch cagrilari sinirli', /AbortSignal\.timeout\(60_000\)/.test(aynaKaynagi) && (backfillKaynagi.match(/AbortSignal\.timeout\(30_000\)/g) || []).length === 2);
+  T.ok('Ayna ve ortak backfill HTTP cagrilari sure sinirli',
+    /AbortSignal\.timeout\(60_000\)/.test(aynaKaynagi)
+      && (backfillKaynagi.match(/await fetchImpl\(/g) || []).length === 1
+      && /const ISTEK_SURE_TAVANI_MS = 30_000/.test(backfillKaynagi)
+      && /await fetchImpl\([\s\S]*?signal: AbortSignal\.timeout\(sureMs\)/.test(backfillKaynagi));
 
   // ======================================================================
   T.H('R9 · K-2 — asili HALF_OPEN sondasi ıskalari SURESIZ kilitlemez');

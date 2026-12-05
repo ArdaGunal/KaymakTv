@@ -32,7 +32,7 @@ const { anlikAktarim } = require('./archive/anlikAktarim');
 const { bugunkuAyna } = require('./archive/mirrorSchedule');
 const { ayniAygitIzinli } = require('./archive/backup');
 const { yedekOzeti } = require('./yedek/ozet');
-const { geceIsleriAcikMi } = require('./geceIsleri');
+const { geceIsleriAcikMi, gnlBakimda } = require('./geceIsleri');
 
 const { radarSagligi } = require('./radar');
 const { motorKapilari } = require('./bildirim/ayar');
@@ -111,6 +111,7 @@ async function saglikRaporu() {
     calismaSuresiSn: Math.round(process.uptime()),
     // Taşıma D1: beş gece zamanlayıcısı kurulu mu (`GECE_ISLERI=0` → false; prova sunucusu).
     geceIsleri: geceIsleriAcikMi(),
+    gnlBakim: gnlBakimda(),
     radar: radarSagligi(),
     motor: { sirOrtamDegiskeni: 'MOTOR_SIR', MOTOR_PLANLA: motor.planla, MOTOR_GONDER: motor.gonder },
     lazyfetch: {

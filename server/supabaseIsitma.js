@@ -13,6 +13,7 @@
 // 🔴 Anahtar ve sır LOG'A YAZILMAZ; yalnız yol adı, durum, süre.
 
 const https = require('https');
+const { gnlBakimda } = require('./geceIsleri');
 
 const ARALIK_MS = 4 * 60 * 1000;
 const ZAMAN_SINIRI_MS = 30_000;
@@ -83,6 +84,7 @@ function ozetMetni(sayac) {
 }
 
 function startSupabaseIsitma(ortam = process.env) {
+  if (gnlBakimda(ortam)) return null;
   const hedefler = hedefleriKur(ortam);
   if (hedefler.length === 0) {
     console.warn('[isitma] Supabase/Worker ayarı yok, ısındırma kapalı.');

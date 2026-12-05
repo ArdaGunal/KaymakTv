@@ -1,130 +1,78 @@
-// ==========================================================================
-// KATALOG ARŞİVİ — Backfill Kaynağı (A3 Adım 2, dosya 1/2)
-// ==========================================================================
-// TEK İŞİ: "kullanıcılarımız hangi yapımları takip ediyor?" sorusunun
-// cevabını Supabase'den okuyup ARŞİVİN ANLADIĞI hedef listesine çevirmek.
-//
-// 🔴 BU DOSYA ARŞİVİ TANIMAZ. Ne `db.js`'i ne `writer.js`'i require eder —
-// yalnızca saf bir hedef dizisi döner. Eksik tespiti ve yazma
-// `backfill.js`'in işi. (AI_RULES §1: UI/mantık ayrımının sunucu tarafı
-// karşılığı — kaynak katmanı ile karar katmanı ayrı.)
-//
-// ==========================================================================
-// 📏 ÖLÇÜLDÜ (2026-09-03, canlı Supabase)
-// ==========================================================================
-//   847 görünür aktivite · 6 kullanıcı
-//   31 tekil DİZİ · 234 tekil FİLM · `show_id` NULL olan satır YOK
-//
-// Bu ölçüm planın çerçevesini değiştirdi: `03_FAZLAR.md` A3'ü "gece boyu
-// hız sınırlı" bir iş olarak tarif ediyordu; gerçek evren 265 yapım, yani
-// tr dilinde 296 uç isteği. Trakt kovası 2/sn — saatler değil, DAKİKALAR.
-//
-// ==========================================================================
-// 🔴 `03_FAZLAR.md` YANLIŞ KOLONU SÖYLÜYOR — DÜZELTME BURADA
-// ==========================================================================
-// Plan "`feed_activities.tmdb_id`" diyor. Kullanılan kolon `show_id`'dir ve
-// o zaten TRAKT ID'sidir (`supabase/schema/001_feed_schema.sql:67`,
-// yorumu birebir: "Trakt show ID"). Bu bir ayrıntı değil, YÖN sorusudur:
-// `identity.js` başlığı "TMDB yanıtları trakt ID taşımaz, bu yüzden A3
-// backfill'in TRAKT tarafından başlaması gerekir" diyor. `show_id` tam
-// olarak istediğimiz uçtur; `tmdb_id` üzerinden gitseydik önce Trakt'a
-// arama isteği atıp kimliği çözmemiz gerekirdi — ekstra tur, ekstra kota.
-//
-// ⚠️ `show_id` FİLMLERDE DE KULLANILIYOR (adı yanıltıcı ama şema böyle):
-// `media_type` 'movie' olduğunda `show_id` Trakt'ın FİLM kimliğidir.
-// Ayrım `media_type` kolonundan yapılır, kimlikten DEĞİL — Trakt'ta dizi
-// 1388 ile film 1388 farklı yapımlardır (`identity.js`'in `tmdb:show` /
-// `tmdb:movie` ayrımıyla aynı tuzak).
-//
-// ==========================================================================
-// 🔴 GÖRÜNÜRLÜK KÖRLÜĞÜ — BİLİNEN VE KABUL EDİLEN SINIR
-// ==========================================================================
-// `supabase/schema/027_moderation_visibility_rls.sql` SELECT politikasını
-// `USING (is_visible)` yaptı. Anon anahtarla okuyoruz, yani moderasyonla
-// gizlenmiş satırlar bu listede GÖRÜNMEZ. Sonuç: gizlenmiş bir aktivitenin
-// yapımı arşive girmeyebilir. Kabul ediliyor çünkü alternatif `service_role`
-// anahtarını Pi'ye koymaktı — arşiv gibi ikincil bir sistem için tam yetkili
-// bir sır taşımak, kazanılan birkaç satıra değmez. (Anahtar zaten Worker'da.)
-//
-// ⚠️ Bu bir "eksik veri" değil, "eksik TALEP" — gizlenmiş bir yapımı bir
-// kullanıcı yeniden açtığında canlı kanca (A2) onu zaten arşive yazar.
+// Gece arşivinin talep kaynağı Worker iç ucudur. GNL yalnız yapım kimliği ve tür alır.
+const { setTimeout: bekleMs } = require('node:timers/promises');
 
 const VARSAYILAN_SAYFA = 1000;
+const SAYFA_TAVANI = 1000;
+const SAYFA_BEKLEME_TAVANI = 3;
+const TUR_BEKLEME_TAVANI = 20;
+const TALEP_SURE_TAVANI_MS = 20 * 60 * 1000;
+const ISTEK_SURE_TAVANI_MS = 30_000;
+const TRAKT_KIMLIGI = /^[1-9][0-9]{0,17}$/;
 
-/**
- * `feed_activities`'ten tekil (kimlik, tip) çiftlerini çeker.
- *
- * 🔴 SAYFALAMA ZORUNLU. PostgREST varsayılan tavanı 1000 satır ve
- * `Content-Range` başlığı olmadan bu sessizce KIRPILIR — "847 satır var,
- * hepsini aldık" sanıp aslında ilk 1000'i alıyor olurduk. Bugün 847 satır
- * var; tavanı bugünkü sayıya göre "yeterli" saymak, listenin büyüdüğü ilk
- * gün sessizce eksik backfill demekti (Madde 273'ün deseni: bugünkü sabite
- * göre karar verme).
- *
- * @param {Object} opts
- * @param {string} opts.url        Supabase proje URL'i
- * @param {string} opts.anonKey    Anon anahtar (RLS altında okur)
- * @param {Function} [opts.fetchImpl]  Test için enjekte edilebilir `fetch`
- * @param {number} [opts.sayfaBoyu]
- * @returns {Promise<{ok: boolean, items?: Array, satir?: number, reason?: string}>}
- *   items: `[{ traktId: '1388', type: 'show'|'movie' }]`
- */
-async function fetchTakipEdilenler({ url, anonKey, fetchImpl = fetch, sayfaBoyu = VARSAYILAN_SAYFA } = {}) {
-  if (!url || !anonKey) return { ok: false, reason: 'supabase_yapilandirmasi_eksik' };
+function retryAfterMs(baslik) {
+  const saniye = baslik?.trim();
+  // Worker saniye gönderir. Eksik veya geçersiz başlık varsayılanı beş saniye.
+  return (/^\d+$/.test(saniye ?? '') ? Math.min(60, Math.max(1, Number(saniye))) : 5) * 1000;
+}
 
-  const taban = String(url).replace(/\/+$/, '');
-  const gorulen = new Map(); // "show:1388" -> {traktId, type}
-  let ofset = 0;
-  let satir = 0;
-
-  // Güvenlik freni: sayfalama bir gün ilerlemezse (sunucu `Range`'i yok
-  // sayarsa) sonsuz döngüye girmeyelim.
-  for (let tur = 0; tur < 100; tur++) {
-    const istek = `${taban}/rest/v1/feed_activities?select=show_id,media_type&order=id.asc`;
-    let yanit;
-    try {
-      yanit = await fetchImpl(istek, {
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-          // PostgREST sayfalaması `Range` başlığıyla; `limit/offset` query'si
-          // de olurdu ama `Range` `Content-Range` ile birlikte "kaç satır
-          // KALDI"yı da söylüyor — kırpılmayı görebilmemizin tek yolu.
-          Range: `${ofset}-${ofset + sayfaBoyu - 1}`,
-        },
-        signal: AbortSignal.timeout(30_000), // Paket B (M548)
-      });
-    } catch (error) {
-      return { ok: false, reason: `ag: ${error.message}` };
-    }
-
-    if (!yanit.ok && yanit.status !== 206) {
-      return { ok: false, reason: `http ${yanit.status}` };
-    }
-
-    let veri;
-    try {
-      veri = await yanit.json();
-    } catch (error) {
-      return { ok: false, reason: `json: ${error.message}` };
-    }
-    if (!Array.isArray(veri)) return { ok: false, reason: 'beklenmeyen_yanit_bicimi' };
-
-    for (const r of veri) {
-      satir++;
-      // `posted` tipi aktivitelerde `show_id` NULL olabilir (017'de NOT NULL
-      // kaldırıldı) — bunlar bir yapıma bağlı değil, atlanır.
-      if (r.show_id === null || r.show_id === undefined) continue;
-      const tip = r.media_type === 'movie' ? 'movie' : 'show';
-      const traktId = String(r.show_id);
-      gorulen.set(`${tip}:${traktId}`, { traktId, type: tip });
-    }
-
-    if (veri.length < sayfaBoyu) break;
-    ofset += sayfaBoyu;
+async function fetchArsivTalebi({
+  fetchImpl = fetch, limit = VARSAYILAN_SAYFA, sonAn = Infinity, simdi = Date.now, bekle = bekleMs,
+} = {}) {
+  const cfg = workerAyari();
+  if (!cfg.ok) return cfg;
+  if (!Number.isInteger(limit) || limit < 1 || limit > VARSAYILAN_SAYFA) {
+    return { ok: false, reason: 'gecersiz_limit' };
   }
 
-  return { ok: true, items: [...gorulen.values()], satir };
+  const son = Math.min(sonAn, simdi() + TALEP_SURE_TAVANI_MS);
+  const ogeler = new Map();
+  const imlecler = new Set();
+  let imlec;
+  let cozulemeyen = 0;
+  let turBeklemeleri = 0;
+
+  for (let sayfa = 0; sayfa < SAYFA_TAVANI; sayfa++) {
+    let r;
+    for (let sayfaBeklemeleri = 0; ; sayfaBeklemeleri++) {
+      const kalan = son - simdi();
+      if (kalan <= 0) return { ok: false, reason: 'talep_sure_tavani' };
+      r = await workerCagir(cfg, '/ic/arsiv/talep', { imlec, limit }, fetchImpl,
+        Math.min(ISTEK_SURE_TAVANI_MS, kalan));
+      if (simdi() >= son) return { ok: false, reason: 'talep_sure_tavani' };
+      const yenidenDene = r.reason === 'http_429' || (r.reason === 'http_503' && r.retryAfter !== undefined);
+      if (!yenidenDene || sayfaBeklemeleri >= SAYFA_BEKLEME_TAVANI || turBeklemeleri >= TUR_BEKLEME_TAVANI) break;
+
+      const ms = retryAfterMs(r.retryAfter);
+      if (ms >= son - simdi()) return { ok: false, reason: 'talep_sure_tavani' };
+      turBeklemeleri++;
+      await bekle(ms);
+    }
+    if (!r.ok) return { ok: false, reason: r.reason };
+    const { ogeler: satirlar, sonraki_imlec: sonraki, cozulemeyen: eksik } = r.govde;
+    if (!Array.isArray(satirlar) || satirlar.length > limit || !Number.isSafeInteger(eksik)
+        || eksik < 0 || !Number.isSafeInteger(cozulemeyen + eksik)) {
+      return { ok: false, reason: 'bicim' };
+    }
+    if (sonraki !== null && (typeof sonraki !== 'string' || !sonraki.trim())) {
+      return { ok: false, reason: 'bicim' };
+    }
+    if (imlecler.has(sonraki)) return { ok: false, reason: 'imlec_dongusu' };
+
+    for (const satir of satirlar) {
+      const { trakt_id: traktId, tur: type } = satir ?? {};
+      if ((type !== 'show' && type !== 'movie') || typeof traktId !== 'string' || !TRAKT_KIMLIGI.test(traktId)) {
+        return { ok: false, reason: 'bicim' };
+      }
+      ogeler.set(type + ':' + traktId, { traktId, type });
+    }
+    cozulemeyen += eksik;
+    if (sonraki === null) return { ok: true, items: [...ogeler.values()], cozulemeyen };
+    imlecler.add(sonraki);
+    imlec = sonraki;
+  }
+
+  console.warn('[Arsiv talebi] Sayfa tavani asildi (' + SAYFA_TAVANI + ' sayfa); kismi talep kullanilmadi.');
+  return { ok: false, reason: 'sayfa_tavani' };
 }
 
 // ==========================================================================
@@ -227,7 +175,7 @@ function hedefListesi(items, dil) {
 // ==========================================================================
 // 📥 İKİNCİ KAYNAK — TRAKT AKTARIMININ ARTIKLARI (Faz T · T5.3)
 // ==========================================================================
-// Yukarıdaki `fetchTakipEdilenler` BUGÜNKÜ talebi okur (`feed_activities`).
+// Yukarıdaki `fetchArsivTalebi` güncel Akış talebini okur.
 // Buradaki iki çağrı ise GEÇMİŞİN artığını okur: ilk aktarımda arşivde
 // olmayan yapımlar yüzünden `user_import_pending`'de bekleyen **875 satır**
 // (M348).
@@ -254,17 +202,19 @@ function workerAyari() {
 }
 
 /** Ortak POST — JSON gönderir, JSON okur, hata yutmaz ama throw da etmez. */
-async function workerCagir(cfg, yol, govde, fetchImpl) {
+async function workerCagir(cfg, yol, govde, fetchImpl, sureMs = ISTEK_SURE_TAVANI_MS) {
   try {
     const res = await fetchImpl(`${cfg.workerUrl}${yol}`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', 'x-kaymak-sync-secret': cfg.secret },
       body: JSON.stringify(govde),
-      signal: AbortSignal.timeout(30_000), // Paket B (M548)
+      signal: AbortSignal.timeout(sureMs), // Paket B (M548)
     });
     if (!res.ok) {
       const t = await res.text().catch(() => '');
-      return { ok: false, reason: `http_${res.status}`, detay: String(t).slice(0, 300) };
+      const retryAfter = res.headers?.get('retry-after') ?? undefined;
+      return { ok: false, reason: `http_${res.status}`, detay: String(t).slice(0, 300), ...(retryAfter === undefined ? {} : { retryAfter }) };
     }
     const j = await res.json().catch(() => null);
     if (!j || typeof j !== 'object') return { ok: false, reason: 'bicim' };
@@ -295,7 +245,7 @@ async function tasiBekleyenleri({ limit = 500, fetchImpl = fetch } = {}) {
 /**
  * Gece indirilecek yapım listesini Worker'dan çeker.
  *
- * Çıktı `fetchTakipEdilenler` ile AYNI ŞEKİLDE (`{traktId, type}`) — böylece
+ * Çıktı `fetchArsivTalebi` ile AYNI ŞEKİLDE (`{traktId, type}`) — böylece
  * `hedefListesi` iki kaynağı da aynı biçimde işliyor, ikinci bir dönüşüm
  * yolu doğmuyor. Fark tek alan: `tazele` (→ hedefte `zorla`).
  *
@@ -328,11 +278,10 @@ async function fetchImportHedefleri({ limit = 200, fetchImpl = fetch } = {}) {
 }
 
 module.exports = {
-  fetchTakipEdilenler,
+  fetchArsivTalebi,
   fetchImportHedefleri,
   tasiBekleyenleri,
   hedefleriUret,
   hedefListesi,
   hedefAnahtari,
-  VARSAYILAN_SAYFA,
 };

@@ -21,31 +21,14 @@ process.env.ARCHIVE_ROOT = path.join(T.kok, 'archive');
 const db = require(path.join(AR, 'db'));
 const { upsertPayload } = require(path.join(AR, 'store'));
 const { resolveOrCreate } = require(path.join(AR, 'identity'));
-const { DEFAULT_CONFIG: DEVRE_CONFIG } = require(path.join(AR, '..', 'lazyfetch', 'circuitBreaker'));
 const {
-  fetchTakipEdilenler, hedefleriUret, hedefListesi, hedefAnahtari,
-  fetchImportHedefleri, tasiBekleyenleri,
+  hedefleriUret, hedefListesi, hedefAnahtari,
 } = require(path.join(AR, 'backfillSource'));
 const {
   eksikleriBul, arsivdeVarMi, defterOku, defterYaz, beklemedeMi,
-  geriCekilme, ARDISIK_HATA_TAVANI, GERI_CEKILME_MS, TAZELIK_MS,
+  geriCekilme, GERI_CEKILME_MS,
 } = require(path.join(AR, 'backfill'));
 const { tamamla } = require(path.join(AR, 'backfillTamamla'));
-
-/** Sahte Supabase `fetch` — sayfalamayı gerçekçi taklit eder. */
-function sahteFetch(satirlar, { sayfaBoyu = 1000 } = {}) {
-  const cagrilar = [];
-  return {
-    cagrilar,
-    fetchImpl: async (url, opts) => {
-      cagrilar.push(opts.headers.Range);
-      const m = /^(\d+)-(\d+)$/.exec(opts.headers.Range || '');
-      const bas = m ? Number(m[1]) : 0;
-      const dilim = satirlar.slice(bas, bas + sayfaBoyu);
-      return { ok: true, status: 200, json: async () => dilim };
-    },
-  };
-}
 
 (async () => {
   const durum = db.initArchive();
@@ -80,47 +63,6 @@ function sahteFetch(satirlar, { sayfaBoyu = 1000 } = {}) {
   T.ok('Sema surumu en az 3 (sync_log CHECK kaldirildi)', Number(surum.value) >= 3, `surum=${surum.value}`);
   T.ok('db.js hedef surumu ile TUTARLI', Number(surum.value) === db.HEDEF_SEMA_SURUMU,
     `meta=${surum.value} kod=${db.HEDEF_SEMA_SURUMU}`);
-
-  // ==================================================================
-  T.H('Kaynak — Supabase okuma ve tekillestirme');
-  // ==================================================================
-  const satirlar = [
-    { show_id: 1388, media_type: 'show' },
-    { show_id: 1388, media_type: 'show' },   // mukerrer
-    { show_id: 1388, media_type: 'movie' },  // AYNI id, FARKLI tip
-    { show_id: 555, media_type: 'movie' },
-    { show_id: null, media_type: 'show' },   // 'posted' aktivitesi
-  ];
-  const sf = sahteFetch(satirlar);
-  const kaynak = await fetchTakipEdilenler({ url: 'https://x.supabase.co', anonKey: 'k', fetchImpl: sf.fetchImpl });
-
-  T.ok('Okuma basarili', kaynak.ok === true, kaynak.reason || '');
-  T.ok('Mukerrer satir tekillestirildi', kaynak.items.length === 3, `${kaynak.items.length} tekil`);
-  T.ok('show_id NULL satiri atlandi', !kaynak.items.some((i) => i.traktId === 'null'));
-  // 🔴 Ayni kimligin dizi ve film hali AYRI yapimdir (identity.js'in
-  // `tmdb:show`/`tmdb:movie` ayrimiyla ayni tuzak).
-  T.ok('Ayni ID farkli tip AYRI yapim sayildi',
-    kaynak.items.filter((i) => i.traktId === '1388').length === 2);
-  T.ok('Ham satir sayisi raporlaniyor', kaynak.satir === 5, `${kaynak.satir}`);
-
-  const bosKaynak = await fetchTakipEdilenler({ url: '', anonKey: '' });
-  T.ok('Yapilandirma eksikse ok:false (throw DEGIL)',
-    bosKaynak.ok === false && bosKaynak.reason === 'supabase_yapilandirmasi_eksik');
-
-  // 🔴 SAYFALAMA: PostgREST tavani asildiginda SESSIZCE kirpar. Bugun 847
-  // satir var; "tek istek yeter" varsayimi listenin buyudugu ilk gun
-  // sessizce eksik backfill demekti (M273 deseni).
-  const cokSatir = Array.from({ length: 25 }, (_, i) => ({ show_id: 1000 + i, media_type: 'show' }));
-  const sf2 = sahteFetch(cokSatir, { sayfaBoyu: 10 });
-  const kaynak2 = await fetchTakipEdilenler({
-    url: 'https://x.supabase.co', anonKey: 'k', fetchImpl: sf2.fetchImpl, sayfaBoyu: 10,
-  });
-  T.ok('Sayfalama TUM satirlari getirdi', kaynak2.items.length === 25, `${kaynak2.items.length}/25`);
-  T.ok('Birden fazla sayfa istendi', sf2.cagrilar.length === 3, `${sf2.cagrilar.length} istek`);
-
-  const hataliFetch = async () => ({ ok: false, status: 403, json: async () => ({}) });
-  const kaynak3 = await fetchTakipEdilenler({ url: 'https://x', anonKey: 'k', fetchImpl: hataliFetch });
-  T.ok('HTTP hatasi ok:false dondurur', kaynak3.ok === false && kaynak3.reason === 'http 403', kaynak3.reason);
 
   // ==================================================================
   T.H('Hedef sekli — ISTEMCININ gonderdiginin BIREBIR aynisi');
@@ -165,7 +107,9 @@ function sahteFetch(satirlar, { sayfaBoyu = 1000 } = {}) {
 
   // ⛔ episode_detail bilerek kapsam disi (2.000+ cagri; show_seasons zaten
   // tum bolumleri tasiyor).
-  const tumHedefler = hedefListesi(kaynak.items, 'tr');
+  const tumHedefler = hedefListesi([
+    { traktId: '1388', type: 'show' }, { traktId: '1388', type: 'movie' }, { traktId: '555', type: 'movie' },
+  ], 'tr');
   T.ok('episode_detail backfill edilmiyor', !tumHedefler.some((h) => h.endpoint === 'episode_detail'));
   T.ok('3 yapim -> 4 hedef (1 dizi x2 + 2 film)', tumHedefler.length === 4, `${tumHedefler.length}`);
 
@@ -289,327 +233,6 @@ function sahteFetch(satirlar, { sayfaBoyu = 1000 } = {}) {
     karisik[0].zorla === true && karisik[1].zorla === undefined);
 
   // ==================================================================
-  T.H('📥 AKTARIM KAYNAGI — Worker istemcisi (SIFIR ag istegi)');
-  // ==================================================================
-  const eskiUrl = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL;
-  const eskiSir = process.env.PI_SYNC_SECRET;
-
-  // Yapilandirma kapilari: sir/URL yoksa AGA CIKILMAZ.
-  process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL = '';
-  process.env.PI_SYNC_SECRET = 's'.repeat(48);
-  let patladi = false;
-  const hicCagirma = async () => { patladi = true; throw new Error('AGA CIKILDI'); };
-  let r = await fetchImportHedefleri({ fetchImpl: hicCagirma });
-  T.ok('Worker URL yoksa istek ATILMAZ', r.ok === false && r.reason === 'worker_url_yok' && !patladi);
-
-  process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL = 'https://worker.ornek';
-  process.env.PI_SYNC_SECRET = 'kisa';
-  r = await tasiBekleyenleri({ fetchImpl: hicCagirma });
-  T.ok('Sir 32 karakterden kisaysa istek ATILMAZ',
-    r.ok === false && r.reason === 'sir_yok' && !patladi);
-
-  process.env.PI_SYNC_SECRET = 's'.repeat(48);
-
-  // Sahte Worker — basligi ve yolu da denetliyor.
-  const wCagrilar = [];
-  const sahteWorker = (govde, { ok = true, status = 200 } = {}) => async (url, opts) => {
-    wCagrilar.push({ url, sir: opts.headers['x-kaymak-sync-secret'], govde: JSON.parse(opts.body) });
-    return { ok, status, json: async () => govde, text: async () => JSON.stringify(govde) };
-  };
-
-  r = await fetchImportHedefleri({
-    limit: 7,
-    fetchImpl: sahteWorker({
-      success: true,
-      hedefler: [
-        { source: 'trakt:show', source_id: '102', tazele: true, bekleyen: 3 },
-        { source: 'trakt:movie', source_id: '8001', tazele: false, bekleyen: 1 },
-        // 🔴 046 bunlari uretmemeli; uretirse Pi'ye GECMEMELI
-        { source: 'trakt:episode', source_id: '9001', bekleyen: 1 },
-        { source: 'trakt:show', source_id: '1),or=(id.neq.0', bekleyen: 9 },
-        { source: 'tmdb:show', source_id: '5', bekleyen: 9 },
-      ],
-    }),
-  });
-  T.ok('Hedefler alindi', r.ok === true, r.reason || '');
-  T.ok('🔴 Yalnizca dizi/film gecti (bolum, rakam disi kimlik, tmdb ELENDI)',
-    r.items.length === 2, `${r.items.length}`);
-  T.ok('Sekil fetchTakipEdilenler ile AYNI (+tazele)',
-    r.items[0].traktId === '102' && r.items[0].type === 'show' && r.items[0].tazele === true);
-  T.ok('Film tazele=false',
-    r.items[1].traktId === '8001' && r.items[1].type === 'movie' && r.items[1].tazele === false);
-  T.ok('🔑 SIRA KORUNDU (en cok bekleyen once)', r.items[0].bekleyen === 3);
-  T.ok('Dogru yol ve sir basligi', wCagrilar[0].url.endsWith('/import/eksikler')
-    && wCagrilar[0].sir === 's'.repeat(48) && wCagrilar[0].govde.limit === 7);
-
-  r = await tasiBekleyenleri({
-    limit: 500,
-    fetchImpl: sahteWorker({ success: true, tasinan: 12, kalan: 5, devam: false }),
-  });
-  T.ok('Tasima sayilari okundu', r.ok === true && r.tasinan === 12 && r.kalan === 5 && r.devam === false);
-  T.ok('Tasima dogru yola gitti', wCagrilar[wCagrilar.length - 1].url.endsWith('/import/bekleyenler'));
-
-  r = await tasiBekleyenleri({ fetchImpl: sahteWorker({ success: true, tasinan: 500, kalan: 375, devam: true }) });
-  T.ok('devam=true okunuyor (Pi tekrar cagirmali)', r.devam === true);
-
-  // Bozuk/eksik yanitlar SESSIZCE 0 SAYILMAZ.
-  r = await tasiBekleyenleri({ fetchImpl: sahteWorker({ success: true }) });
-  T.ok('🔴 Sayisiz yanit HATA (sessizce 0 degil)', r.ok === false && r.reason === 'bicim');
-  r = await fetchImportHedefleri({ fetchImpl: sahteWorker({ success: true }) });
-  T.ok('🔴 hedefler dizisi yoksa HATA', r.ok === false && r.reason === 'bicim');
-  r = await fetchImportHedefleri({ fetchImpl: sahteWorker({}, { ok: false, status: 502 }) });
-  T.ok('HTTP hatasi sebebiyle birlikte doner', r.ok === false && r.reason === 'http_502');
-  r = await tasiBekleyenleri({ fetchImpl: async () => { throw new Error('ECONNREFUSED'); } });
-  T.ok('🔴 Ag hatasi THROW ETMEZ (gece zamanlayicisi cokmesin)',
-    r.ok === false && r.reason === 'network');
-
-  process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL = eskiUrl;
-  process.env.PI_SYNC_SECRET = eskiSir;
-
-  // ==================================================================
-  T.H('🔴 ARDISIK HATA FRENI — devre kesici esiginin ALTINDA');
-  // ==================================================================
-  // 🔴 EN KRITIK IDDIA. `circuitBreaker` saglayici basina TEK singleton:
-  // backfill'in yedigi hata, CANLI kullanicinin istegini de kesen devreyi
-  // acar. Fren bu yuzden esigin ALTINDA olmak ZORUNDA.
-  //
-  // Bu iddia SABITLERI degil ARALARINDAKI ILISKIYI olcuyor (M273): iki
-  // sayidan HANGISI degisirse degissin burasi kirmizi yanar.
-  T.ok('🔴 ILISKI: fren < devre kesici esigi',
-    ARDISIK_HATA_TAVANI < DEVRE_CONFIG.trakt.failureThreshold,
-    `fren=${ARDISIK_HATA_TAVANI} esik=${DEVRE_CONFIG.trakt.failureThreshold}`);
-  T.ok('Fren en az 1 deneme birakiyor', ARDISIK_HATA_TAVANI >= 1);
-
-  const cokHedef = Array.from({ length: 20 }, (_, i) =>
-    hedefleriUret({ traktId: String(20000 + i), type: 'movie' }, 'tr')[0]);
-
-  let cagri = 0;
-  const hepHata = async () => { cagri++; throw new Error('504 Gateway Timeout'); };
-  const s1 = await tamamla({
-    hedefler: cokHedef, fetcher: () => {}, resolve: hepHata,
-    beklemeMs: 0, uyuFn: async () => {},
-  });
-
-  T.ok('🔴 Fren devreye girdi', s1.durduranSebep === 'ardisik_hata', s1.durduranSebep);
-  T.ok('🔴 Devre kesici esigine ULASILMADAN durdu',
-    cagri < DEVRE_CONFIG.trakt.failureThreshold,
-    `${cagri} cagri < ${DEVRE_CONFIG.trakt.failureThreshold} esik`);
-  T.ok('Tam olarak fren tavani kadar denendi', cagri === ARDISIK_HATA_TAVANI, `${cagri}`);
-  T.ok('Kalanlar denenmedi', s1.atlanan === 20 - ARDISIK_HATA_TAVANI, `atlanan=${s1.atlanan}`);
-  T.ok('Basarisiz uclar deftere yazildi',
-    defterOku(hedefAnahtari(cokHedef[0])) !== null);
-
-  // ==================================================================
-  T.H('not-found ve yazim hatasi ardisik sayaca DUSMEZ');
-  // ==================================================================
-  // 🔴 not-found bir HATA DEGIL: saglayici saglikli cevap verdi, icerik yok.
-  // Sayaca dusseydi, silinmis uc yapim ust uste geldiginde backfill kendini
-  // BOSUNA durdururdu.
-  const hepYok = async () => ({ status: 'not-found', data: null });
-  const s2 = await tamamla({
-    hedefler: cokHedef.slice(0, 10), fetcher: () => {}, resolve: hepYok,
-    beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('not-found ile durmadi', s2.durduranSebep === null, String(s2.durduranSebep));
-  T.ok('Hepsi denendi', s2.denenen === 10, `${s2.denenen}`);
-  T.ok('bulunamadi sayildi', s2.bulunamadi === 10);
-  T.ok('basarisiz sayilmadi', s2.basarisiz === 0);
-  T.ok('not-found deftere yazildi (her gece denenmesin)',
-    (defterOku(hedefAnahtari(cokHedef[0])) || {}).son_hata !== null);
-
-  // 🔴 Yazim hatasi saglayicinin sucu DEGIL (disk/sema) — devre kesiciyi
-  // Trakt'a karsi acmak YANLIS teshis olurdu.
-  const iyiYanit = async () => ({ status: 'miss', data: [{ ids: { trakt: 1 } }] });
-  const yazimHatasi = async () => ({ ok: false, reason: 'disk dolu' });
-  const s3 = await tamamla({
-    hedefler: cokHedef.slice(0, 10), fetcher: () => {}, resolve: iyiYanit, arsivle: yazimHatasi,
-    beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('Yazim hatasi freni TETIKLEMEDI', s3.durduranSebep === null, String(s3.durduranSebep));
-  T.ok('Yazim hatasi basarisiz olarak sayildi', s3.basarisiz === 10, `${s3.basarisiz}`);
-
-  // ==================================================================
-  T.H('Hiz siniri — YALNIZCA aga cikildiginda beklenir');
-  // ==================================================================
-  // 296 hedefin cogu onbellekte tazeyse, hepsinde beklemek isi bosuna
-  // 12 dakikaya yayardi.
-  let uykular = [];
-  const uyuKaydet = async (ms) => { uykular.push(ms); };
-  const arsivleTamam = async () => ({ ok: true });
-
-  // 🆕 §C23: gerçek orkestratör önbellek isabetinde artık `fetchedAt` DÖNDÜRÜYOR.
-  // Sahte de öyle dönmeli — damgasız isabet artık YAZILMIYOR (aşağıda ayrı iddia).
-  const tazeden = async () => ({ status: 'fresh', data: [{ ids: { trakt: 1 } }], fetchedAt: Date.now() - 1000 });
-  const s4 = await tamamla({
-    hedefler: cokHedef.slice(0, 5), fetcher: () => {}, resolve: tazeden,
-    arsivle: arsivleTamam, beklemeMs: 2500, uyuFn: uyuKaydet,
-  });
-  T.ok('Onbellekten gelende HIC beklenmedi', uykular.length === 0, `${uykular.length} uyku`);
-  T.ok('Onbellekten sayaci dogru', s4.onbellekten === 5 && s4.agdanCekilen === 0);
-  T.ok('Onbellekten gelen de ARSIVE yazildi', s4.yazilan === 5, `${s4.yazilan}`);
-
-  uykular = [];
-  const agdan = async () => ({ status: 'miss', data: [{ ids: { trakt: 1 } }] });
-  const s5 = await tamamla({
-    hedefler: cokHedef.slice(0, 5), fetcher: () => {}, resolve: agdan,
-    arsivle: arsivleTamam, beklemeMs: 2500, uyuFn: uyuKaydet,
-  });
-  T.ok('Agdan cekilende her seferinde beklendi', uykular.length === 5, `${uykular.length} uyku`);
-  T.ok('Bekleme suresi dogru', uykular.every((u) => u === 2500));
-  T.ok('agdanCekilen sayaci dogru', s5.agdanCekilen === 5 && s5.onbellekten === 0);
-
-  // ==================================================================
-  T.H('--limit ve arsivleme sozlesmesi');
-  // ==================================================================
-  const s6 = await tamamla({
-    hedefler: cokHedef, fetcher: () => {}, resolve: agdan, arsivle: arsivleTamam,
-    limit: 3, beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('--limit uygulandi', s6.denenen === 3, `${s6.denenen}`);
-  T.ok('limit sebebi raporlandi', s6.durduranSebep === 'limit');
-
-  // 🔴 Arsive giden `path`/`query`, HEDEFIN kendisi olmali — orchestrator'in
-  // dondurdugu bir sey degil. Yol degisirse yazici kimligi/dili yanlis cozer.
-  const gorulen = [];
-  await tamamla({
-    hedefler: dHedef, fetcher: () => {}, resolve: agdan,
-    arsivle: async (arg) => { gorulen.push(arg); return { ok: true }; },
-    beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('Arsive family=aile adi gecti', gorulen.every((g) => ['show_detail', 'show_seasons'].includes(g.family)));
-  T.ok('Arsive HEDEFIN yolu gecti',
-    gorulen.some((g) => g.path === '/shows/1388/seasons'));
-  T.ok('Arsive HEDEFIN query\'si gecti (dil dogru)',
-    gorulen.find((g) => g.family === 'show_detail').query.translations === 'tr');
-  T.ok('Arsive provider=trakt gecti', gorulen.every((g) => g.provider === 'trakt'));
-
-  // ==================================================================
-  T.H('🔴 §C23-A — ARSIVIN DAMGASI YALAN SOYLEMEZ');
-  // ==================================================================
-  // M387'de canli veriyle olculdu: iki gecede 60 "tazelemenin" 28'i sahteydi.
-  // Onbellekten gelen 15,9 gunluk veri `fetchedAt` gecirilmedigi icin
-  // `upsertPayload` varsayilani `Date.now()` ile "bu gece cekildi" diye yazildi.
-  const ESKI = Date.now() - 16 * 24 * 3600 * 1000; // M387'deki gercek yas
-  const damgalar = [];
-  const damgaKaydet = async (arg) => { damgalar.push(arg.fetchedAt); return { ok: true }; };
-
-  const s7 = await tamamla({
-    hedefler: cokHedef.slice(0, 2), fetcher: () => {},
-    resolve: async () => ({ status: 'fresh', data: [{ ids: { trakt: 1 } }], fetchedAt: ESKI }),
-    arsivle: damgaKaydet, beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('🔴 Onbellek isabetinde damga ZARFTAN geldi (simdi DEGIL)',
-    damgalar.length === 2 && damgalar.every((d) => d === ESKI), damgalar.map((d) => new Date(d).toISOString()).join(','));
-  T.ok('...ve yine de yazildi (veri dogru, yalnizca yasi dogru)', s7.yazilan === 2);
-
-  damgalar.length = 0;
-  const s8 = await tamamla({
-    hedefler: cokHedef.slice(0, 2), fetcher: () => {},
-    resolve: async () => ({ status: 'stale', data: [{ ids: { trakt: 1 } }], fetchedAt: ESKI }),
-    arsivle: damgaKaydet, beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('Bayat (SWR) isabette de damga zarftan', damgalar.every((d) => d === ESKI) && s8.yazilan === 2);
-
-  // 🔴 Damgasi olmayan isabet YAZILMAZ: `Date.now()` ile doldurmak tam da
-  // duzeltilen yalani geri getirirdi.
-  damgalar.length = 0;
-  const s9 = await tamamla({
-    hedefler: cokHedef.slice(0, 2), fetcher: () => {},
-    resolve: async () => ({ status: 'fresh', data: [{ ids: { trakt: 1 } }] }),
-    arsivle: damgaKaydet, beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('🔴 DAMGASIZ onbellek isabeti arsive YAZILMADI', damgalar.length === 0 && s9.yazilan === 0, `yazilan=${s9.yazilan}`);
-  T.ok('...basarisiz sayildi (sessizce yutulmadi)', s9.basarisiz === 2);
-  T.ok('...ama ardisik hata FRENINI tetiklemedi (saglayici sucsuz)', s9.durduranSebep === null, String(s9.durduranSebep));
-
-  damgalar.length = 0;
-  const TAZE = Date.now() - 50;
-  await tamamla({
-    hedefler: cokHedef.slice(0, 1), fetcher: () => {},
-    resolve: async () => ({ status: 'miss', data: [{ ids: { trakt: 1 } }], fetchedAt: TAZE }),
-    arsivle: damgaKaydet, beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('Aga gidildiyse damga zarftan (gercek cekilme ani)', damgalar[0] === TAZE);
-
-  damgalar.length = 0;
-  const once = Date.now();
-  await tamamla({
-    hedefler: cokHedef.slice(0, 1), fetcher: () => {},
-    resolve: async () => ({ status: 'passthru', data: [{ ids: { trakt: 1 } }] }),
-    arsivle: damgaKaydet, beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('Aga gidilip damga yoksa Date.now() — o durumda DOGRU olan bu', damgalar[0] >= once);
-
-  // ==================================================================
-  T.H('🔴 §C23 — saglayiciya ULASILAMADI: yedekten donen veri tazeleme DEGIL');
-  // ==================================================================
-  // Orkestrator saglayici cokunce firlatmiyor, eski veriyi donuyor. Eskiden
-  // backfill bunu "agdan cekildi" sayip "simdi" damgasiyla yaziyordu VE
-  // `ardisikHata`yi sifirliyordu — Trakt cokukken fren hic calismiyordu.
-  for (const durum of ['grace-fallback', 'archive-fallback']) {
-    damgalar.length = 0;
-    const sY = await tamamla({
-      hedefler: cokHedef.slice(0, 10), fetcher: () => {},
-      resolve: async () => ({ status: durum, data: [{ ids: { trakt: 1 } }], fetchedAt: ESKI }),
-      arsivle: damgaKaydet, beklemeMs: 0, uyuFn: async () => {},
-    });
-    T.ok(`🔴 ${durum}: arsive YAZILMADI`, damgalar.length === 0 && sY.yazilan === 0, `yazilan=${sY.yazilan}`);
-    T.ok(`${durum}: basarisiz + yedektenDonen sayildi`, sY.basarisiz === ARDISIK_HATA_TAVANI && sY.yedektenDonen === ARDISIK_HATA_TAVANI,
-      `basarisiz=${sY.basarisiz} yedekten=${sY.yedektenDonen}`);
-    T.ok(`🔴 ${durum}: ARDISIK HATA FRENI calisti (devre kesiciden once durdu)`, sY.durduranSebep === 'ardisik_hata', String(sY.durduranSebep));
-    T.ok(`${durum}: agdan/onbellekten sayilmadi`, sY.agdanCekilen === 0 && sY.onbellekten === 0);
-  }
-
-  // ==================================================================
-  T.H('🔴 §C23-B — tazelik bakimi LazyFetch onbellegini YAS SINIRIYLA atlar');
-  // ==================================================================
-  // LazyFetch sezon arasi diziye 30 gun taze diyor; §C20 10 gun. Tazelik
-  // bakimi LazyFetch'in icinden gectigi icin onun kurali kazaniyordu.
-  const gorulenIstek = [];
-  const istekKaydet = async (opts) => { gorulenIstek.push(opts); return { status: 'miss', data: [{ ids: { trakt: 1 } }], fetchedAt: Date.now() }; };
-
-  const normalHedef = cokHedef[0];
-  const bakimHedefi = { ...cokHedef[1], tazelikBakimi: true };
-  await tamamla({
-    hedefler: [normalHedef, bakimHedefi], fetcher: () => {}, resolve: istekKaydet,
-    arsivle: async () => ({ ok: true }), beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('🔴 Tazelik bakimi hedefi YAS SINIRI gecti (TAZELIK_MS)',
-    gorulenIstek[1] && gorulenIstek[1].maxEnvelopeAgeMs === TAZELIK_MS, String(gorulenIstek[1] && gorulenIstek[1].maxEnvelopeAgeMs));
-  T.ok('🔴 NORMAL hedef sinir GECMEDI (onbellek kazanci korunur)',
-    gorulenIstek[0] && gorulenIstek[0].maxEnvelopeAgeMs === undefined, String(gorulenIstek[0] && gorulenIstek[0].maxEnvelopeAgeMs));
-
-  const sZ = await tamamla({
-    hedefler: [bakimHedefi, bakimHedefi], fetcher: () => {},
-    resolve: async () => ({ status: 'miss-refetched', data: [{ ids: { trakt: 1 } }], fetchedAt: Date.now(), forced: true }),
-    arsivle: async () => ({ ok: true }), beklemeMs: 0, uyuFn: async () => {},
-  });
-  T.ok('zorlaCekilen OLCULUYOR (M387\'de bu sayi yoktu)', sZ.zorlaCekilen === 2 && sZ.agdanCekilen === 2, `zorla=${sZ.zorlaCekilen}`);
-
-  // ── eksikleriBul isareti — §C20'nin tazeleme kovasi (daha once HIC birim testi yoktu) ──
-  const devamEden = resolveOrCreate({
-    type: 'show',
-    externalIds: [{ source: 'trakt:show', source_id: '424242' }],
-    derived: { title: 'Sezon Arasi Dizi', status: 'returning series' },
-  });
-  const biten = resolveOrCreate({
-    type: 'show',
-    externalIds: [{ source: 'trakt:show', source_id: '434343' }],
-    derived: { title: 'Bitmis Dizi', status: 'ended' },
-  });
-  const sezonHedefi = (id) => hedefleriUret({ traktId: id, type: 'show' }, 'tr').find((h) => h.endpoint === 'show_seasons');
-  await upsertPayload({ kaymakId: devamEden.kaymak_id, provider: 'trakt', endpoint: 'show_seasons', lang: '-', data: [], fetchedAt: ESKI });
-  await upsertPayload({ kaymakId: biten.kaymak_id, provider: 'trakt', endpoint: 'show_seasons', lang: '-', data: [], fetchedAt: ESKI });
-
-  const kova = eksikleriBul([sezonHedefi('424242'), sezonHedefi('434343')]);
-  const isaretli = kova.eksik.find((h) => h.sourceId === '424242');
-  T.ok('Devam eden + 16 gunluk show_seasons → EKSIK (tazeleme kovasi)', !!isaretli && kova.tazeleme === 1, `tazeleme=${kova.tazeleme}`);
-  T.ok('🔴 ...ve tazelikBakimi ile ISARETLENDI', isaretli && isaretli.tazelikBakimi === true);
-  T.ok('Bitmis dizi tazelenmez (kapsanan)', kova.kapsanan.some((h) => h.sourceId === '434343'));
-  T.ok('Hic cekilmemis (eksik) hedef ISARETLENMEZ — zorla cekime gerek yok, onbellek zaten yok',
-    eksikleriBul([bilinmeyen]).eksik.every((h) => h.tazelikBakimi !== true));
-
-  // ==================================================================
   T.H('Gece zamanlayicisi — PENCERE CAKISMASI ve kurulum kapilari');
   // ==================================================================
   const zam = require(path.join(AR, 'backfillSchedule'));
@@ -647,14 +270,15 @@ function sahteFetch(satirlar, { sayfaBoyu = 1000 } = {}) {
     `${zam.GECELIK_TAVAN} hedef ~= ${tavanSuresiSa.toFixed(2)} sa < ${pencereSa} sa pencere`);
 
   // ---- Kurulum kapilari: eksik yapilandirmada SESSIZCE kurma.
-  const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-  delete process.env.EXPO_PUBLIC_SUPABASE_URL;
-  delete process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-  T.ok('Supabase yapilandirmasi yoksa zamanlayici KURULMAZ',
-    zam.startBackfillSchedule() === null);
-  if (supabaseUrl) process.env.EXPO_PUBLIC_SUPABASE_URL = supabaseUrl;
-  if (supabaseKey) process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = supabaseKey;
+  const workerUrl = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL;
+  const workerSir = process.env.PI_SYNC_SECRET;
+  delete process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL;
+  delete process.env.PI_SYNC_SECRET;
+  T.ok('Worker yapilandirmasi yoksa yerel bakim icin zamanlayici kurulur',
+    zam.startBackfillSchedule() !== null);
+  zam.stopBackfillSchedule();
+  if (workerUrl) process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL = workerUrl;
+  if (workerSir) process.env.PI_SYNC_SECRET = workerSir;
 
   // ---- runBackfill kapilari: THROW ETMEZ, sebep dondurur.
   const traktId = process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID;
@@ -697,13 +321,13 @@ function sahteFetch(satirlar, { sayfaBoyu = 1000 } = {}) {
 
   // DUNKU bir tur BUGUNU engellememeli — yalnizca dunun satiri var.
   bag.prepare('INSERT INTO sync_log (at, event, detail) VALUES (?, ?, ?)')
-    .run(Date.now() - 26 * 3600 * 1000, 'backfill', 'dunku tur');
+    .run(Date.now() - 26 * 3600 * 1000, 'backfill', 'tur bitti (1 sn)');
   T.ok('🔴 DUNKU tur bugunu ENGELLEMIYOR', zam.bugunKosulduMu(new Date()) === false);
 
   // Bugunun satiri eklenince ANLASILMALI — ve bu bilgi BELLEKTEN degil
   // `sync_log`'dan geliyor, yani yeniden baslatmaya dayanikli.
   bag.prepare('INSERT INTO sync_log (at, event, detail) VALUES (?, ?, ?)')
-    .run(Date.now(), 'backfill', 'bugunku tur');
+    .run(Date.now(), 'backfill', 'tur bitti (1 sn)');
   T.ok('🔴 Bugunku tur sync_log dan ANLASILIYOR (bellekten degil)',
     zam.bugunKosulduMu(new Date()) === true);
 

@@ -6,6 +6,8 @@
 // koruma ile yalniz 1 (gercek) kaldi. Bu test o dort ornek durumu sabitler.
 
 const path = require('path');
+const fs = require('node:fs');
+const Module = require('node:module');
 const { baslat, AR } = require('../yardimci');
 
 const T = baslat('ARSIV TUTARLILIK KILIDI (Parca A + C + E)', { kokOneki: 'ar-tutarlilik-' });
@@ -160,7 +162,7 @@ async function diziYaz({ traktId, ad, ozetAired, ozetAt, sezonlar, sezonlarAt, d
   T.ok('tamamla -> maxEnvelopeAgeMs = 6 sa', gorulenArg.length === 1 && gorulenArg[0].maxEnvelopeAgeMs === tut.BEKLEME_MS, JSON.stringify(gorulenArg.map((a) => a.maxEnvelopeAgeMs)));
 
   // ================================================================
-  T.H('GECE TURU (Parca E): 522 iptal ettirmez, sira celiski -> akis -> en eski');
+  T.H('GECE TURU: kaynak hatasinda yerel bakim, sira celiski -> akis -> en eski');
   // ================================================================
   T.ok('Bayat arsiv tavani 60', zam.BAYAT_TAVAN === 60);
 
@@ -178,16 +180,29 @@ async function diziYaz({ traktId, ad, ozetAired, ozetAt, sezonlar, sezonlarAt, d
   let aktarimCagrildi = false;
   const sahteAktarim = async () => { aktarimCagrildi = true; return { calisti: false }; };
 
-  const r522 = await zam.runBackfill({
-    kaynakOku: async () => ({ ok: false, reason: 'http 522' }), fetcher: {}, tamamlaFn: sahteTamamla, aktarimFn: sahteAktarim,
+  const kaynakHatasi = (runBackfill) => runBackfill({
+    kaynakOku: async () => ({ ok: false, reason: 'http_503' }), fetcher: {}, tamamlaFn: sahteTamamla, aktarimFn: sahteAktarim,
   });
-  const yollar = (verilen || []).map((h) => h.path);
-  T.ok('Kaynak 522 -> tur IPTAL OLMADI (ok:true, sebep tasindi)', r522.ok === true && r522.kaynakHatasi === 'http 522', JSON.stringify(r522));
-  T.ok('522 de celiski + bayat diziler YINE islendi', yollar.includes('/shows/199742/seasons') && yollar.includes('/shows/555001/seasons'), JSON.stringify(yollar));
-  T.ok('Celiski EN BASTA', yollar[0] === '/shows/199742/seasons', JSON.stringify(yollar));
-  T.ok('522 de aktarim turu DENENMEDI (Supabase e muhtac)', aktarimCagrildi === false && r522.aktarim.atlandi === 'kaynak_okunamadi');
-  const log522 = db.getDb().prepare("SELECT detail FROM sync_log WHERE event = 'backfill' AND detail LIKE 'kaynak okunamadi%'").all();
-  T.ok('sync_log: "kaynak okunamadi: http 522 — yalniz arsiv tazelemesi"', log522.length === 1 && /yalniz arsiv tazelemesi/.test(log522[0].detail), JSON.stringify(log522));
+  const yerelBakimSurdu = async (runBackfill) => {
+    verilen = null;
+    aktarimCagrildi = false;
+    const sonuc = await kaynakHatasi(runBackfill);
+    const yollar = (verilen ?? []).map(h => h.path);
+    return sonuc.eksik === true && sonuc.kaynakHatasi === 'http_503' && !aktarimCagrildi
+      && yollar[0] === '/shows/199742/seasons' && yollar.includes('/shows/555001/seasons');
+  };
+  T.ok('503: celiski ve bayat diziler islenir, aktarim atlanir', await yerelBakimSurdu(zam.runBackfill));
+  T.ok('Eksik tur gunun tamamlandigi anlamina gelmez', !zam.bugunKosulduMu());
+
+  const dosya = path.join(AR, 'backfillSchedule.js');
+  const mutant = new Module(dosya, module);
+  mutant.filename = dosya;
+  mutant.paths = module.paths;
+  mutant._compile(fs.readFileSync(dosya, 'utf8').replace('if (!kaynak.ok) {',
+    'if (!kaynak.ok) { return { ok: false, reason: kaynak.reason };'), dosya);
+  T.ok('Tum turu iptal eden mutasyon yerel bakim iddiasinda kalir', !await yerelBakimSurdu(mutant.exports.runBackfill));
+  const log = db.getDb().prepare("SELECT detail FROM sync_log WHERE endpoint = 'tur_eksik'").get();
+  T.ok('Eksik turda kullanilan hedef butcesi deftere yazildi', Number(log?.detail) >= 2);
 
   verilen = null;
   aktarimCagrildi = false;
@@ -201,6 +216,63 @@ async function diziYaz({ traktId, ad, ozetAired, ozetAt, sezonlar, sezonlarAt, d
   T.ok('Kaynak saglam -> sira celiski -> akis -> en eski', rOk.ok === true && iCel === 0 && iAkis > iCel && iBayat > iAkis, JSON.stringify(sira));
   T.ok('Kaynak saglam -> aktarim turu calisti', aktarimCagrildi === true);
   T.ok('Ayni hedef iki kez denenmez (celiskili dizi bayat da olsa tek kopya)', sira.filter((p) => p === '/shows/199742/seasons').length === 1, JSON.stringify(sira));
+  T.H('Ayni gecede sinirli yeniden deneme');
+  const bag = db.getDb();
+  const defteriSifirla = () => bag.prepare("DELETE FROM sync_log WHERE event = 'backfill'").run();
+  const gercekSaat = Date.now;
+  const saatBasi = new Date();
+  saatBasi.setHours(2, 15, 0, 0);
+  const basladi = gercekSaat();
+  const saat = () => new Date(saatBasi.getTime() + gercekSaat() - basladi);
+  const bekle = ms => new Promise(coz => setTimeout(coz, ms));
+  const bekleKosul = async (kosul) => {
+    for (let i = 0; i < 100 && !kosul(); i++) await bekle(5);
+    return kosul();
+  };
+  const eksikSayisi = () => bag.prepare("SELECT count(*) AS c FROM sync_log WHERE endpoint = 'tur_eksik'").get().c;
+  const ayarlar = { saat, acilisMs: 1, yenidenMs: 100 };
+  let kaynakCagri = 0;
+  const butceler = [];
+  const talepSureleri = [];
+  const config = {
+    limit: 10, fetcher: {},
+    kaynakOku: async ({ sonAn }) => {
+      talepSureleri.push(sonAn);
+      return ++kaynakCagri === 1 ? { ok: false, reason: 'http_503' } : { ok: true, items: [] };
+    },
+    tamamlaFn: async (girdi) => { butceler.push(girdi.limit); return sahteTamamla(girdi); },
+    aktarimFn: sahteAktarim,
+  };
+  try {
+    Date.now = () => saat().getTime();
+    defteriSifirla();
+    zam.startBackfillSchedule(config, ayarlar);
+    const ilkEksik = await bekleKosul(() => eksikSayisi() === 1);
+    zam.stopBackfillSchedule();
+    T.ok('Ilk 503 ertesi turu kilitlemez', ilkEksik && !zam.bugunKosulduMu(saat()));
+    zam.startBackfillSchedule(config, ayarlar);
+    const tamamlandi = await bekleKosul(() => zam.bugunKosulduMu(saat()));
+    T.ok('Yeniden baslatma sonrasi ayni gecede ikinci deneme ve basari', tamamlandi && kaynakCagri === 2);
+    T.ok('Her deneme talebe gece penceresinin sonunu verir', talepSureleri.length === 2
+      && talepSureleri.every(sonAn => sonAn === new Date(saatBasi).setHours(zam.PENCERE_SONU, 0, 0, 0)));
+    T.ok('Ikinci tur sadece gecelik butcenin kalanini alir', butceler[0] === 10 && butceler[1] < 10);
+    zam.stopBackfillSchedule();
+
+    defteriSifirla();
+    kaynakCagri = 0;
+    const hepBakim = { ...config, kaynakOku: async () => { kaynakCagri++; return { ok: false, reason: 'http_503' }; } };
+    zam.startBackfillSchedule(hepBakim, ayarlar);
+    const ikiEksik = await bekleKosul(() => eksikSayisi() === 2);
+    zam.stopBackfillSchedule();
+    zam.startBackfillSchedule(hepBakim, ayarlar);
+    await bekle(130);
+    T.ok('Iki 503 sonrasi yeniden baslatma ucuncu deneme acmaz', ikiEksik && kaynakCagri === 2
+      && !zam.bugunKosulduMu(saat()));
+  } finally {
+    zam.stopBackfillSchedule();
+    Date.now = gercekSaat;
+  }
+
   if (oncekiId === undefined) delete process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID; else process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID = oncekiId;
 
   // ================================================================

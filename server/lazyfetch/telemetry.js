@@ -46,6 +46,7 @@ function toMb(bytes) {
  * @param {Object} [summary.tags]  Sayısal etiketler (Worker `tags` alanına gider)
  * @returns {Promise<boolean>} gönderildi mi (yalnızca teşhis/test için)
  */
+// Bakım kapısının dışında: bu uç operasyon uyarısını iletir ve katalog yazımının parçası değildir.
 async function reportLazyFetch({ reason, text, tags = {} }) {
   if (!WORKER_URL) return false; // yapılandırma yokluğu hata değil (Worker'ın kendi deseni)
 

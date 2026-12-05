@@ -31,6 +31,7 @@
 
 const { isArchiveEnabled, getDb } = require('./db');
 const { logSync } = require('./store');
+const { gnlBakimda } = require('../geceIsleri');
 const { akisiGonder } = require('./mirror');
 const { aynaSirala } = require('./aynaKilidi');
 const { altAgacFazlari, kokBul } = require('./aynaSatirlari');
@@ -53,7 +54,7 @@ function yapilandirma() {
  * (testlerde ve yapılandırılmamış kurulumlarda).
  */
 function acikMi() {
-  if (process.env.ANLIK_AKTARIM === '0' || !isArchiveEnabled()) return false;
+  if (gnlBakimda() || process.env.ANLIK_AKTARIM === '0' || !isArchiveEnabled()) return false;
   const cfg = yapilandirma();
   return !!cfg.workerUrl && cfg.secret.length >= 32;
 }

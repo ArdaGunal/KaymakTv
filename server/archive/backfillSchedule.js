@@ -14,9 +14,10 @@
 // zaten çalışan bir çözümü var. İkinci bir desen icat etmek, ikisinin
 // zamanla ıraksaması demekti.
 
-const { isArchiveEnabled, getDb } = require('./db');
+const { gnlBakimda } = require('../geceIsleri');
+const { isArchiveEnabled, getDb, islemDisiYaz } = require('./db');
 const { logSync } = require('./store');
-const { fetchTakipEdilenler, hedefListesi, hedefAnahtari } = require('./backfillSource');
+const { fetchArsivTalebi, hedefListesi, hedefAnahtari } = require('./backfillSource');
 // 2026-10-29: aktarım turu 400 satır sınırı yüzünden kendi dosyasına taşındı (davranış aynı).
 const { aktarimTuru } = require('./backfillAktarim');
 const { celiskiHedefleri } = require('./tutarlilik');
@@ -72,30 +73,34 @@ const GECELIK_TAVAN = 200;
  */
 const BAYAT_TAVAN = 60;
 
+const YENIDEN_DENEME_MS = 20 * 60 * 1000;
+const GUNLUK_EN_COK_DENEME = 2;
 let zamanlayici = null;
-let sonKosuGunu = null;
+let acilisKontrolu = null;
+let yenidenZamanlayici = null;
 
-/**
- * 🔴 BUGÜN ZATEN KOŞULDU MU? — `sync_log`'dan okunur, bellekten DEĞİL.
- *
- * `sonKosuGunu` her yeniden başlatmada sıfırlanıyor. Açılış kontrolüyle
- * birlikte bu tek başına yetmezdi: pencere içinde üç deploy = üç tur.
- * `runBackfill` her turda `sync_log`'a `event='backfill'` satırı yazıyor
- * (eksik olmasa bile — "sessizce hiçbir şey yapmadı" ile "çalışmadı"
- * ayırt edilebilsin diye). O satır günün kalıcı kanıtı.
- */
-function bugunKosulduMu(simdi = new Date()) {
+function bugunkuBackfill(simdi) {
+  const durum = { tamamlandi: false, deneme: 0, denenen: 0, sonEksikAt: 0 };
   const db = getDb();
-  if (!db) return false;
+  if (!db) return durum;
   try {
     const gunBasi = new Date(simdi.getFullYear(), simdi.getMonth(), simdi.getDate()).getTime();
-    const r = db.prepare("SELECT count(*) c FROM sync_log WHERE event = 'backfill' AND at >= ?").get(gunBasi);
-    return (r && r.c) > 0;
-  } catch (_) {
-    // Okuyamıyorsak "koşulmadı" say — bir tur fazla koşmak, hiç
-    // koşmamaktan iyidir (tur zaten eksik yoksa hiçbir şey yapmıyor).
-    return false;
-  }
+    const satirlar = db.prepare("SELECT at, endpoint, detail FROM sync_log WHERE event = 'backfill' AND at >= ? AND (endpoint IN ('tur_basladi', 'tur_eksik') OR detail LIKE 'tur bitti (%') ORDER BY at").all(gunBasi);
+    for (const satir of satirlar) {
+      if (satir.endpoint === 'tur_bitti' || satir.detail?.startsWith('tur bitti (')) {
+        durum.tamamlandi = true;
+        continue;
+      }
+      durum.deneme++;
+      durum.sonEksikAt = satir.at;
+      durum.denenen += Number(satir.detail) || 0;
+    }
+  } catch (_) { /* Defter okunamıyorsa süreçteki deneme sınırı devrede kalır. */ }
+  return durum;
+}
+
+function bugunKosulduMu(simdi = new Date()) {
+  return bugunkuBackfill(simdi).tamamlandi;
 }
 
 /**
@@ -106,10 +111,15 @@ function bugunKosulduMu(simdi = new Date()) {
  * "kuyruk hiçbir koşulda çökmemeli" güvencesiyle aynı sözleşme.
  */
 async function runBackfill({
-  limit = GECELIK_TAVAN, dil = 'tr',
+  limit = GECELIK_TAVAN, dil = 'tr', talepSonAn,
   // Yalnız test enjeksiyonu — canlıda varsayılanlar.
-  kaynakOku = fetchTakipEdilenler, fetcher: verilenFetcher = null, tamamlaFn = tamamla, aktarimFn = aktarimTuru,
+  kaynakOku = fetchArsivTalebi, fetcher: verilenFetcher = null, tamamlaFn = tamamla, aktarimFn = aktarimTuru,
 } = {}) {
+  if (gnlBakimda()) return { ok: true, atlandi: 'bakim' };
+  let turId;
+  let tamamlandi;
+  let kaynakHatasi;
+  let denenen = 0;
   try {
     if (!isArchiveEnabled()) return { ok: false, reason: 'arsiv_kapali' };
     if (!getLazyFetchStatus().enabled) return { ok: false, reason: 'lazyfetch_kapali' };
@@ -117,16 +127,20 @@ async function runBackfill({
     const clientId = process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID;
     if (!clientId) return { ok: false, reason: 'trakt_client_id_yok' };
 
-    const kaynak = await kaynakOku({
-      url: process.env.EXPO_PUBLIC_SUPABASE_URL,
-      anonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-    });
-    // 🆕 Parça E (2026-10-29): kaynak düşerse tur İPTAL OLMAZ. Eskiden burada
-    // `return` vardı ve Supabase'e hiç ihtiyacı olmayan arşiv tazelemesi de
-    // atlanıyordu — ölçüldü: 10-24, 10-25, 10-28 «kaynak okunamadi: http 522».
-    // Supabase'e muhtaç iki adım (akış, aktarım) atlanır; arşivinkiler sürer.
+    // Await autocommit: ağ başlamadan önce deneme ve ayrılan bütçe diske geçer.
+    const kayit = await islemDisiYaz((db) => db.prepare(
+      "INSERT INTO sync_log (at, event, provider, endpoint, detail) VALUES (?, 'backfill', 'trakt', 'tur_basladi', ?)"
+    ).run(Date.now(), String(limit)));
+    if (!kayit) return { ok: false, reason: 'tur_defteri_yok' };
+    turId = kayit.lastInsertRowid;
+
+    const kaynak = await Promise.resolve().then(() => kaynakOku({ sonAn: talepSonAn })).catch(() => ({ ok: false, reason: 'kaynak_istisnasi' }));
     if (!kaynak.ok) {
-      logSync({ event: 'backfill', provider: 'trakt', detail: `kaynak okunamadi: ${kaynak.reason} — yalniz arsiv tazelemesi` });
+      kaynakHatasi = kaynak.reason;
+      logSync({ event: 'backfill', provider: 'trakt', detail: `kaynak okunamadi: ${kaynak.reason} — Akis hedefleri ve aktarim atlandi, yerel bakim suruyor` });
+    }
+    if (kaynak.cozulemeyen > 0) {
+      logSync({ event: 'backfill', provider: 'trakt', detail: `kaynak: cozulemeyen ${kaynak.cozulemeyen}` });
     }
 
     const fetcher = verilenFetcher || createTraktCatalogFetcher(clientId);
@@ -141,7 +155,7 @@ async function runBackfill({
 
     // ── ÖNCELİK 3 · ARŞİVİN BAYAT DİZİLERİ (§C20, 2026-09-15) ──────────
     // 🔬 ÖLÇÜLDÜ: akış kaynağı yalnızca **38** dizi getiriyor
-    // (`feed_activities`), oysa arşivde **210** devam eden dizi var ve
+    // (eski akış kaynağı), oysa arşivde **210** devam eden dizi var ve
     // **171**inin `show_seasons` yükü 10 günden eski. Yani tazelik kuralı
     // doğru çalışıyordu ama göremediği 171 dizide yaklaşan bölüm tarihleri
     // kalıcı olarak bayatlıyordu — Silo bunlardan biriydi ve ancak ELLE
@@ -180,10 +194,13 @@ async function runBackfill({
     // ⚠️ T5.3: burası ARTIK ERKEN DÖNMÜYOR. Dönseydi akış hedefleri tamken
     // aktarım artıkları HİÇ işlenmezdi — yani 875 satır tam da her şeyin
     // yolunda göründüğü gecelerde beklemeye devam ederdi.
-    const sonuc = eksik.length
-      ? await tamamlaFn({ hedefler: eksik, fetcher, limit })
-      : { denenen: 0, yazilan: 0, bulunamadi: 0, basarisiz: 0, onbellekten: 0, agdanCekilen: 0, zorlaCekilen: 0, yedektenDonen: 0, atlanan: 0, ardisikHata: 0, durduranSebep: null };
+    let sonuc = { denenen: 0, yazilan: 0, bulunamadi: 0, basarisiz: 0, onbellekten: 0, agdanCekilen: 0, zorlaCekilen: 0, yedektenDonen: 0, atlanan: 0, ardisikHata: 0, durduranSebep: null };
+    if (eksik.length) {
+      denenen = limit;
+      sonuc = await tamamlaFn({ hedefler: eksik, fetcher, limit });
+    }
 
+    denenen = sonuc.denenen;
     logSync({
       event: 'backfill', provider: 'trakt',
       detail: eksik.length
@@ -211,23 +228,38 @@ async function runBackfill({
     // BAŞINA sayılıyor; ikinci turu açmak sayacı sıfırdan başlatır ve aynı
     // gece toplam 6 hataya izin verir — yani tam olarak korunmak istenen
     // durumu üretirdi.
-    // Parça E: aktarım da Supabase'e muhtaç — kaynak düştüyse denenmez.
     let aktarim;
-    if (sonuc.durduranSebep === 'ardisik_hata') aktarim = { calisti: false, atlandi: 'akis_freni' };
-    else if (!kaynak.ok) aktarim = { calisti: false, atlandi: 'kaynak_okunamadi' };
-    else aktarim = await aktarimFn(Math.max(limit - sonuc.denenen, 0), dil, fetcher);
+    if (!kaynak.ok) aktarim = { calisti: false, atlandi: 'kaynak_okunamadi' };
+    else if (sonuc.durduranSebep === 'ardisik_hata') aktarim = { calisti: false, atlandi: 'akis_freni' };
+    else {
+      denenen = limit;
+      aktarim = await aktarimFn(Math.max(limit - sonuc.denenen, 0), dil, fetcher);
+    }
 
+    if (!kaynak.ok) {
+      return { ok: true, eksik: true, kaynakHatasi: kaynak.reason, ...sonuc, kapsamYuzde, aktarim, celiski: celiskiler.length };
+    }
     const sn = ((Date.now() - basladi) / 1000).toFixed(0);
-    logSync({ event: 'backfill', provider: 'trakt', detail: `tur bitti (${sn} sn)` });
-
-    return { ok: true, ...sonuc, kapsamYuzde, aktarim, celiski: celiskiler.length, ...(kaynak.ok ? {} : { kaynakHatasi: kaynak.reason }) };
+    tamamlandi = "tur bitti (" + sn + " sn)";
+    return { ok: true, ...sonuc, kapsamYuzde, aktarim, celiski: celiskiler.length };
   } catch (error) {
     // Buraya düşmek bir GÜVENCE: zamanlayıcı sunucuyu düşüremez.
     try {
       logSync({ event: 'backfill', provider: 'trakt', detail: `tur cokmesi: ${error.message}` });
     } catch (_) { /* log da patlarsa sessizce vazgec */ }
     console.error('[Arsiv backfill] Tur coktu:', error.message);
-    return { ok: false, reason: error.message };
+    return { ok: false, reason: error.message, ...(turId == null ? {} : { eksik: true, kaynakHatasi, denenen }) };
+  } finally {
+    if (turId != null) {
+      // Tek kayıt denemeyi temsil eder. Süreç öldürülürse başlangıçtaki bütçe
+      // ne kadarının harcandığı bilinmediğinden kullanılmış kabul edilir.
+      try {
+        await islemDisiYaz((db) => db.prepare('UPDATE sync_log SET at = ?, endpoint = ?, detail = ? WHERE id = ?')
+          .run(Date.now(), tamamlandi ? 'tur_bitti' : 'tur_eksik', tamamlandi ?? String(denenen), turId));
+      } catch (error) {
+        console.warn('[Arsiv backfill] Tur sonu deftere yazilamadi:', error.message);
+      }
+    }
   }
 }
 
@@ -235,47 +267,65 @@ async function runBackfill({
  * Gece zamanlayıcısını kurar. `server.js` açılışta bir kez çağırır.
  * Arşiv kapalıysa hiç kurulmaz (`backup.js`/`sweeper.js` ile aynı desen).
  */
-function startBackfillSchedule(config = {}) {
+function startBackfillSchedule(config = {}, { saat = () => new Date(), yenidenMs = YENIDEN_DENEME_MS, acilisMs = 90_000 } = {}) {
+  if (gnlBakimda()) return null;
   if (!isArchiveEnabled()) {
     console.log('[Arsiv backfill] Kurulmadi — arsiv devre disi.');
     return null;
   }
-  // 🔴 Supabase yapılandırması yoksa SESSİZCE kurma. Her gece "kaynak
-  // okunamadi" loglayan bir zamanlayıcı, gürültüden başka bir şey değil.
-  if (!process.env.EXPO_PUBLIC_SUPABASE_URL || !process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY) {
-    console.log('[Arsiv backfill] Kurulmadi — Supabase yapilandirmasi eksik.');
-    return null;
-  }
   if (zamanlayici) return zamanlayici;
 
-  const kontrolEt = () => {
-    const simdi = new Date();
-    const saat = simdi.getHours();
+  let calisiyor = false;
+  let bellek = { gun: '', deneme: 0, denenen: 0, sonEksikAt: 0, tamamlandi: false };
+  const pencereAcik = (an) => an.getHours() >= PENCERE_BASI && an.getHours() < PENCERE_SONU;
+
+  function yenidenPlanla(simdi, bekleme) {
+    if (!pencereAcik(new Date(simdi.getTime() + bekleme))) return;
+    clearTimeout(yenidenZamanlayici);
+    yenidenZamanlayici = setTimeout(() => { yenidenZamanlayici = null; void kontrolEt(); }, bekleme);
+    yenidenZamanlayici.unref?.();
+  }
+
+  async function kontrolEt() {
+    const simdi = saat();
+    if (!zamanlayici || !pencereAcik(simdi) || calisiyor) return;
     const gun = simdi.toDateString();
-    if (saat < PENCERE_BASI || saat >= PENCERE_SONU) return;
-    if (sonKosuGunu === gun) return;
-    if (bugunKosulduMu(simdi)) { sonKosuGunu = gun; return; }
-    require('../zamanlayici/geceKilidi').geceIsi(() => { sonKosuGunu = gun; return runBackfill(config); })
-      .catch(() => logSync({ event: 'error', detail: 'backfill_gece_kilidi' }));
-  };
+    if (bellek.gun !== gun) bellek = { gun, deneme: 0, denenen: 0, sonEksikAt: 0, tamamlandi: false };
+    const durum = bugunkuBackfill(simdi);
+    const deneme = Math.max(durum.deneme, bellek.deneme);
+    if (durum.tamamlandi || bellek.tamamlandi || deneme >= GUNLUK_EN_COK_DENEME) return;
+    const sonEksikAt = Math.max(durum.sonEksikAt, bellek.sonEksikAt);
+    const kalanSure = sonEksikAt + yenidenMs - simdi.getTime();
+    if (sonEksikAt && kalanSure > 0) { yenidenPlanla(simdi, kalanSure); return; }
+
+    const buZamanlayici = zamanlayici;
+    // İlk deneme bütçeyi bitirdiyse ikinci deneme kaynağı okur, hedef indirme bütçesi 0 kalır.
+    const limit = Math.max(0, (config.limit ?? GECELIK_TAVAN) - Math.max(durum.denenen, bellek.denenen));
+    calisiyor = true;
+    try {
+      const sonuc = await require('../zamanlayici/geceKilidi').geceIsi(() => {
+        const an = saat();
+        if (!pencereAcik(an) || zamanlayici !== buZamanlayici) return null;
+        const talepSonAn = new Date(an).setHours(PENCERE_SONU, 0, 0, 0);
+        return runBackfill({ ...config, limit, talepSonAn });
+      });
+      if (!sonuc || zamanlayici !== buZamanlayici) return;
+      if (!sonuc.eksik) { bellek.tamamlandi = true; return; }
+      const bitti = saat();
+      bellek = { gun, deneme: deneme + 1, denenen: Math.max(durum.denenen, bellek.denenen) + sonuc.denenen,
+        sonEksikAt: bitti.getTime(), tamamlandi: false };
+      if (bellek.deneme < GUNLUK_EN_COK_DENEME) yenidenPlanla(bitti, yenidenMs);
+    } catch (_) {
+      logSync({ event: 'error', detail: 'backfill_gece_kilidi' });
+    } finally {
+      calisiyor = false;
+    }
+  }
 
   zamanlayici = setInterval(kontrolEt, KONTROL_ARALIGI_MS);
-
-  // ==================================================================
-  // 🔴 AÇILIŞ KONTROLÜ — bkz. `backup.js` (Madde 296)
-  // ==================================================================
-  // `setInterval` ilk kontrolü bir SAAT sonra yapar. Pencere 2 saat,
-  // aralık 1 saat: sunucu pencerenin SON SAATİNDE yeniden başlarsa o
-  // günün turu HİÇ KOŞMAZ. Backfill'de sonucu daha sinsi: kapsam sessizce
-  // düşer ve A4'ün dayandığı sayı bayatlar — kimse fark etmez.
-  //
-  // ⏳ 90 sn gecikme: sunucu önce isteklere cevap verebilir hale gelsin
-  // (backfill ağa çıkıyor ve arşive yazıyor).
-  const acilisKontrolu = setTimeout(kontrolEt, 90 * 1000);
-  if (typeof acilisKontrolu.unref === 'function') acilisKontrolu.unref();
-
-  // Süreç kapanmasını engellemesin (sweeper.js/backup.js'teki aynı gerekçe).
-  if (typeof zamanlayici.unref === 'function') zamanlayici.unref();
+  acilisKontrolu = setTimeout(kontrolEt, acilisMs);
+  acilisKontrolu.unref?.();
+  zamanlayici.unref?.();
 
   console.log(`[Arsiv backfill] Kuruldu — her gun ${PENCERE_BASI}:00-${PENCERE_SONU}:00, gecelik tavan ${config.limit || GECELIK_TAVAN} hedef.`);
   return zamanlayici;
@@ -283,7 +333,10 @@ function startBackfillSchedule(config = {}) {
 
 function stopBackfillSchedule() {
   if (zamanlayici) { clearInterval(zamanlayici); zamanlayici = null; }
-  sonKosuGunu = null;
+  clearTimeout(acilisKontrolu);
+  clearTimeout(yenidenZamanlayici);
+  acilisKontrolu = null;
+  yenidenZamanlayici = null;
 }
 
 module.exports = {

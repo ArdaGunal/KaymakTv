@@ -18,6 +18,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
+const { gnlBakimda } = require('./geceIsleri');
 const { eksikteCek, istegiDogrula } = require('./archive/eksikteCek');
 
 const DAKIKA_SINIRI = 60;
@@ -46,6 +47,10 @@ router.post('/', (req, res, next) => {
   // Sır kontrolü SINIRLAYICIDAN ÖNCE: sırsız istek kovayı tüketemesin.
   if ((process.env.PI_SYNC_SECRET || '').length < 32) return res.status(503).json({ ok: false, durum: 'kapali' });
   if (!sirDogru(req.get('x-kaymak-sync-secret'))) return res.status(401).json({ ok: false, durum: 'yetkisiz' });
+  // Worker yalnız ok:true yanıtı başarılı çekim sayar. Bakımda çekim yapılmadığından
+  // 200 taşıma zarfı içinde ok:false döneriz. Mevcut Worker bunu katalogda_yok (409)
+  // olarak gösterebilir. durum:bakim, ayrı bakım mesajı için ayırt edilebilir.
+  if (gnlBakimda()) return res.status(200).json({ ok: false, durum: 'bakim' });
   return next();
 }, sinirlayici, async (req, res) => {
   const istek = istegiDogrula(req.body);

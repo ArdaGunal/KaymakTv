@@ -18,7 +18,7 @@ const { tamamla } = require('./backfillTamamla');
 //
 //   1. TIKLANANLAR   → zaten ANLIK yolda (LazyFetch A2 kancası); gece
 //                      kuyruğuna HİÇ düşmez.
-//   2. AKIŞ HEDEFLERİ → bugünkü talep (`feed_activities`), ÖNCE işlenir.
+//   2. AKIŞ HEDEFLERİ → Worker’dan gelen güncel talep, ÖNCE işlenir.
 //   3. AKTARIM ARTIKLARI → bu tur. KALAN bütçeyle, EN SON.
 //
 // 🔴 BÜTÇE PAYLAŞILIYOR, EKLENMİYOR. `GECELIK_TAVAN` gecenin TAMAMI için;
