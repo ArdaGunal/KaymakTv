@@ -38,6 +38,10 @@ class Dugum {
     if (metin) this.appendChild(this.ownerDocument.createTextNode(metin));
   }
 
+  // Gerçek DOM gibi: React metin düğümünü yerinde `nodeValue` ile günceller.
+  get nodeValue() { return this.nodeType === 3 ? this.data : null; }
+  set nodeValue(metin) { if (this.nodeType === 3) this.data = String(metin); }
+
   setAttribute(ad, deger) { this.attributes[ad] = String(deger); }
   getAttribute(ad) { return this.attributes[ad] ?? null; }
   hasAttribute(ad) { return ad in this.attributes; }

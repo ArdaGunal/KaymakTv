@@ -110,30 +110,15 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={requestClose} statusBarTranslucent={Platform.OS === 'android'}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={requestClose} statusBarTranslucent={Platform.OS === 'android'}>
       <TouchableWithoutFeedback onPress={requestClose}>
-        {/* `behavior="height"` Android'de eskiden `undefined`'dı — yani klavye
-            açılınca içerik HİÇ küçülmüyordu, yazı alanı klavyenin altında
-            kalıp görünmez oluyordu (bkz. kullanıcı bildirimi). iOS'ta
-            `padding` zaten doğruydu, Android'e de karşılığı eklendi
-            (ReportIssueModal.tsx'teki AYNI desen). */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.overlay}
-        >
+        {/* Ortalanmış pencere (alt sayfa değil). Klavye: Android kenardan kenara (edge-to-edge) çalıştığından pencere
+            klavyede KÜÇÜLMEZ; `padding` davranışı klavyenin kapladığı yüksekliği kendi çerçevesine göre hesaplar
+            (pencere küçülse de küçülmese de doğru), kart kalan alanın ortasına, yani klavyenin üstüne oturur. */}
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
+          <View style={[styles.ortalayici, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 12) + 12 }]}>
           <TouchableWithoutFeedback>
-            <View
-              style={[
-                styles.sheet,
-                // `insets.bottom` EKLENMEMİŞTİ — Paylaş butonu Android'in
-                // gezinme çubuğunun (gesture bar) ALTINDA kalıyordu. Diğer
-                // sheet'lerdeki (DeleteAccountModal, ReportContentModal vb.)
-                // AYNI güvenli alan deseni burada da uygulandı.
-                { paddingBottom: Math.max(insets.bottom, 16) },
-              ]}
-            >
-              <View style={styles.grabber} />
-
+            <View style={styles.sheet}>
               <View style={styles.header}>
                 <Text style={styles.title}>{t('composeTitle', 'Fikir Paylaş')}</Text>
                 <TouchableOpacity onPress={requestClose} hitSlop={8}>
@@ -225,6 +210,7 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
               </TouchableOpacity>
             </View>
           </TouchableWithoutFeedback>
+          </View>
         </KeyboardAvoidingView>
       </TouchableWithoutFeedback>
 
@@ -236,29 +222,33 @@ export default function ComposePostModal({ visible, onClose }: ComposePostModalP
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(5, 12, 19, 0.78)',
+  },
+  ortalayici: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 14,
   },
   sheet: {
-    backgroundColor: nativeColor('surface', '#111827'),
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    width: '100%',
+    maxWidth: 560,
+    // Kart, klavye açıkken kalan alana sığsın: yükseklik içerikten gelir, taşarsa gövde (ScrollView) kayar,
+    // Paylaş düğmesi her zaman görünür.
+    maxHeight: '100%',
+    flexShrink: 1,
+    backgroundColor: nativeColor('surface', '#15222E'),
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: nativeColor('border', '#22304A'),
-    // Ekranın tamamını kaplamasın diye üst sınır — geri kalan boşluk
-    // ScrollView'a kalır, klavye açıkken de sheet'in tamamı ekranda görünür
-    // kalır (KeyboardAvoidingView bu yüksekliği klavye kadar küçültür).
-    maxHeight: '88%',
-    paddingHorizontal: 20,
-    paddingTop: 10,
-  },
-  grabber: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    alignSelf: 'center',
-    marginBottom: 12,
+    borderColor: nativeColor('border', '#263B4F'),
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 16,
   },
   header: {
     flexDirection: 'row',
@@ -282,20 +272,21 @@ const styles = StyleSheet.create({
     // yukarıdaki JSX notu). Yazı alanı yazdıkça doğal olarak büyür, uzun bir
     // gönderide sheet'in tamamı (input + medya + spoiler + buton) birlikte
     // kayar; kullanıcı üste/alta rahatça gezinebilir.
-    minHeight: 140,
-    backgroundColor: nativeColor('surface', '#172033'),
+    minHeight: 132,
+    backgroundColor: nativeColor('background', '#0C1D2B'),
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: nativeColor('border', '#22304A'),
+    borderColor: nativeColor('border', '#263B4F'),
     color: nativeColor('text', '#e2e8f0'),
     fontSize: 15,
     lineHeight: 22,
     padding: 14,
     textAlignVertical: 'top',
+    // Web: tarayıcının varsayılan (turuncu/altın) odak çerçevesi kapalı; odak aşağıdaki kenar rengiyle görünür.
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
   inputFocused: {
-    borderColor: nativeColor('primary', '#3b82f6'),
-    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    borderColor: nativeTint('steel', 0.6, 'rgba(140,165,181,0.6)'),
   },
   counterRow: {
     flexDirection: 'row',
@@ -375,7 +366,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   publishBtn: {
-    marginTop: 18,
+    marginTop: 16,
     minHeight: 46,
     borderRadius: 12,
     backgroundColor: nativeColor('primary', '#3b82f6'),

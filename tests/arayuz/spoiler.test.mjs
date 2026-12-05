@@ -126,6 +126,9 @@ test('tohumlu 2500 metinde ardışık üç düzenleme yalnız bilerek çözülen
   assert.ok(korunan > 2000 && degisen > 1000, JSON.stringify({ korunan, degisen }));
 });
 
+// Gizli parçanın ekrandaki karşılığı: her görünür karakter U+2007, boşluk ve satır sonu korunur (gerçek harf yok).
+const serit = (metin) => metin.replace(/[^ \n]/g, '\u2007');
+
 async function bilesenOrtami(t, kaynaklar) {
   const dom = domKur(t);
   const i18n = require('i18next').createInstance();
@@ -166,20 +169,29 @@ test('gerçek bileşen iki perdeyi ayrı açar, diğer parçayı gizli tutar ve 
   assert.equal(document.body.textContent, etiket.spoilerReveal);
   assert.doesNotMatch(agac(), /GİZLİ|giriş/);
   await tikla(dugumler().find((d) => d.getAttribute('role') === 'button'));
-  assert.equal(document.body.textContent, 'giriş [gizli] ve [gizli]');
+  assert.equal(document.body.textContent, 'giriş ' + serit('GİZLİ-BİR') + ' ve ' + serit('GİZLİ-İKİ'));
   assert.equal(yerTutucular().length, 2);
   const siniflar = yerTutucular()[0].getAttribute('class').split(' ');
   const css = nativeWeb.StyleSheet.getSheet().textContent;
   assert.ok(siniflar.some((sinif) => css.match(new RegExp('\\.' + sinif + '\\{[^}]*user-select:\\s*none[;}]'))));
   assert.doesNotMatch(agac(), /GİZLİ/);
   await tikla(yerTutucular()[0]);
-  assert.equal(document.body.textContent, 'giriş GİZLİ-BİR ve [gizli]');
+  assert.equal(document.body.textContent, 'giriş GİZLİ-BİR ve ' + serit('GİZLİ-İKİ'));
   assert.equal(detay, 0);
   assert.doesNotMatch(agac(), /GİZLİ-İKİ/);
+  // Aç / kapat: açık parçaya yeniden dokununca tekrar sansürlenir, gerçek metin ağaçtan çıkar.
+  const aciklar = () => dugumler().filter((d) => d.getAttribute('aria-label') === etiket.inlineSpoilerHide);
+  assert.equal(aciklar().length, 1);
+  await tikla(aciklar()[0]);
+  assert.equal(document.body.textContent, 'giriş ' + serit('GİZLİ-BİR') + ' ve ' + serit('GİZLİ-İKİ'));
+  assert.doesNotMatch(agac(), /GİZLİ/);
+  assert.equal(detay, 0);
+  await tikla(yerTutucular()[0]);
+  assert.equal(document.body.textContent, 'giriş GİZLİ-BİR ve ' + serit('GİZLİ-İKİ'));
   await gosterMetin('yeni ||YENİ-GİZLİ||');
   assert.equal(document.body.textContent, etiket.spoilerReveal);
   await tikla(dugumler().find((d) => d.getAttribute('role') === 'button'));
-  assert.equal(document.body.textContent, 'yeni [gizli]');
+  assert.equal(document.body.textContent, 'yeni ' + serit('YENİ-GİZLİ'));
   assert.doesNotMatch(agac(), /YENİ-GİZLİ|GİZLİ-BİR/);
 
   const acik = (metin) => goster(h(SpoilerMetin, { metin }));
@@ -187,14 +199,14 @@ test('gerçek bileşen iki perdeyi ayrı açar, diğer parçayı gizli tutar ve 
   await tikla(yerTutucular()[0]);
   assert.equal(document.body.textContent, 'ESKİ');
   await acik('||YENİ||');
-  assert.equal(document.body.textContent, '[gizli]');
+  assert.equal(document.body.textContent, serit('YENİ'));
   assert.doesNotMatch(agac(), /ESKİ|YENİ/);
 });
 
 test('iç içe RNW Text dokunuşu parçayı açar, onPress kaldırılınca üst öğe tetiklenir', async (t) => {
   const dosya = 'components/SpoilerMetin.tsx';
   const kaynak = oku(dosya);
-  const mutasyon = kaynak.replace('onPress={() => parcayiAc(sira)}', '');
+  const mutasyon = kaynak.replaceAll('onPress={() => parcayiDegistir(sira)}', '');
   assert.notEqual(mutasyon, kaynak);
   const { document, dugumler, goster, tikla, h, load, mutasyonYukle } = await bilesenOrtami(t, {
     [path.join(root, dosya)]: mutasyon,
@@ -214,7 +226,7 @@ test('iç içe RNW Text dokunuşu parçayı açar, onPress kaldırılınca üst 
   await denetle(SpoilerMetin, 'gercek');
   await assert.rejects(denetle(Mutasyon, 'mutasyon'), {
     code: 'ERR_ASSERTION',
-    actual: { ust: 2, govde: 'a [gizli]' },
+    actual: { ust: 2, govde: 'a ' + serit('SIR') },
   });
 });
 
