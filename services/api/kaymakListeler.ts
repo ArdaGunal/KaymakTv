@@ -8,7 +8,10 @@ export type ListeOzeti = {
   id: string; sahip_id: string; ad: string; aciklama: string; gizlilik: ListeGizliligi; sirali: boolean;
   kaynak: 'kaymak' | 'trakt'; olusturuldu: string; guncellendi: string; oge_sayisi: number; onizleme: string[];
   mod_gizli?: boolean; trakt_list_id?: number | null;
+  /** Raf uçlarında kapak afişleri (ilk 4 öğe, Worker katalogdan ekler); yoksa ya da bozuksa boş. */
+  kapaklar?: ListeKapagi[];
 };
+export type ListeKapagi = { kaymak_id: string; tip: 'show' | 'movie'; tmdb_id: number };
 export type ListeLimitleri = { plan: string; en_cok_liste: number; liste_basi_oge: number; izleme_listesi: number };
 export type ListeRafi = { listeler: ListeOzeti[]; sayi: number; limitler?: ListeLimitleri };
 export type ListeOgeleri = {
@@ -93,6 +96,10 @@ function listeOzetiniDogrula(liste: ListeOzeti) {
   if (!Array.isArray(liste?.onizleme) || !liste.onizleme.every(kaymakKimligiGecerli)) {
     throw new KaymakListeHatasi('sunucu_hatasi');
   }
+  // Kapak süs: eski Worker göndermez, bozuk öğe sessizce düşer (liste okunur kalır).
+  liste.kapaklar = (Array.isArray(liste.kapaklar) ? liste.kapaklar : []).filter(k =>
+    kaymakKimligiGecerli(k?.kaymak_id) && (k.tip === 'show' || k.tip === 'movie')
+    && Number.isInteger(k.tmdb_id) && k.tmdb_id > 0).slice(0, 4);
 }
 
 async function rafOku<T extends ListeRafi>(yol: string, govde: object) {

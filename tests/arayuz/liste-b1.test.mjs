@@ -1,102 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import axios from 'axios';
-import { tsLoader } from '../ts-test-loader.mjs';
-import { domKur } from '../spoiler-dom.mjs';
-
-const root = fileURLToPath(new URL('../..', import.meta.url));
-const require = createRequire(import.meta.url);
-const id = n => 'ab123456-ab12-4abc-ab12-' + String(n).padStart(12, '0');
-const kaymakId = (tip, n) => tip + '_' + n.toString(16).padStart(32, '0');
-const liste = (n, alanlar) => ({
-  id: id(n), sahip_id: id(9), ad: 'قائمة ' + n, aciklama: 'وصف', gizlilik: 'herkes',
-  sirali: true, kaynak: 'kaymak', oge_sayisi: 2, onizleme: [kaymakId('movie', 1)],
-  olusturuldu: '2026-12-05T00:00:00Z', guncellendi: '2026-12-05T00:00:00Z', ...alanlar,
-});
-const raf = listeler => ({ listeler, sayi: listeler.length,
-  limitler: { plan: 'free', en_cok_liste: 3, liste_basi_oge: 200, izleme_listesi: 1000 } });
-const listeOgesi = (tip, n, traktId, baslik, sira) => ({
-  kaymak_id: kaymakId(tip, n), trakt_id: traktId, tip, baslik, sira,
-  yil: null, tmdb_id: null, trakt_rank: null, eklendi_at: '2026-12-05T00:00:00Z',
-});
-const beklet = () => {
-  let coz;
-  const promise = new Promise(r => { coz = r; });
-  return { promise, coz };
-};
-const hataCevabi = (code, alanlar = {}) => ({ success: false, code, ...alanlar });
-const kaynak = f => fs.readFileSync(path.join(root, f), 'utf8');
-
-async function ortam(t, yanit, { web = false, mutasyon = {} } = {}) {
-  const dom = web ? domKur(t, { tarayici: true }) : null;
-  const React = require('react');
-  const i18n = require('i18next').createInstance();
-  const ceviri = require('react-i18next');
-  await i18n.init({ lng: 'en', ns: ['media', 'common'], resources: { en: {
-    media: JSON.parse(kaynak('locales/en/media.json')), common: JSON.parse(kaynak('locales/en/common.json')),
-  } }, interpolation: { escapeValue: false } });
-  const disk = new Map();
-  const localStorage = {
-    getItem: k => disk.get(k) ?? null,
-    setItem: (k, v) => disk.set(k, String(v)),
-    removeItem: k => disk.delete(k),
-  };
-  const onceki = globalThis.window;
-  if (dom) globalThis.window.localStorage = localStorage;
-  else {
-    globalThis.window = { localStorage };
-    t.after(() => { globalThis.window = onceki; });
-  }
-  const istekler = [];
-  const http = axios.create({
-    adapter: async config => {
-      const yol = new URL(config.url).pathname;
-      const body = JSON.parse(config.data);
-      istekler.push({ yol, body });
-      const data = await yanit(yol, body);
-      const status = data.success === false ? (data.status ?? 409) : 200;
-      const cevap = { status, statusText: String(status), data: { success: true, ...data }, headers: {}, config };
-      if (status >= 400) throw new axios.AxiosError('HTTP ' + status, 'ERR_BAD_REQUEST', config, undefined, cevap);
-      return cevap;
-    },
-  });
-  const native = dom?.nativeWeb ?? { Platform: { OS: 'web' } };
-  const router = { push() {}, replace() {} };
-  const load = tsLoader(root, {
-    axios: { default: http }, react: { ...React, default: React }, 'react-i18next': ceviri, 'react-native': native,
-    'expo-secure-store': {}, zustand: require('zustand'),
-    '@react-native-async-storage/async-storage': require('@react-native-async-storage/async-storage/lib/commonjs/AsyncStorage.js'),
-    'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ id: id(1) }) },
-    'react-native-safe-area-context': { SafeAreaView: native.View },
-    '../context/AuthContext': { useAuth: () => ({ isGuest: false, accessToken: "A", authProvider: "trakt", isLoading: false }) },
-    '../context/LibraryContext': { useLibraryActions: () => ({ refreshLibrary: async () => {} }),
-      useLibrarySelector: f => f({
-      watchedShows: [88, 89].map(trakt => ({ show: { ids: { trakt } } })),
-      showProgressMap: { 88: { aired: 8, completed: 8 }, 89: { aired: 8, completed: 1 } },
-      watchedMovies: [{ movie: { ids: { trakt: 99 } } }],
-    }) },
-    '../features/feed/hooks/useMyUserId': { useMyUserId: () => id(9) },
-    '../hooks/useAppBack': { useAppBack: () => () => {} },
-    '../components/settings/SettingsHeader': { SettingsHeader: () => null },
-    '../components/MediaPoster': { default: () => null },
-    '../MediaPoster': { default: () => null },
-    '../icons': new Proxy({}, { get: () => () => null }),
-    '../components/icons': new Proxy({}, { get: () => () => null }),
-    '../utils/confirmDialog': { confirmAsync: async () => true },
-  }, { localStorage }, Object.fromEntries(Object.entries(mutasyon).map(([f, fn]) => [path.join(root, f), fn(kaynak(f))])));
-  const epoch = load('services/auth/sessionEpoch.ts');
-  function gir(kim) {
-    epoch.oturumKusaginiIlerlet();
-    localStorage.setItem('traktAccessToken', kim);
-  }
-  gir('A');
-  const goster = (F, props) => dom.goster(React.createElement(ceviri.I18nextProvider, { i18n }, React.createElement(F, props)));
-  return { api: load('services/api/kaymakListeler.ts'), load, disk, gir, goster, dom, istekler, i18n };
-}
+import { beklet, dugme, dugmeAdi, hataCevabi, id, kapali, kaymakId, kaynak, kutu, liste, listeOgesi, menudenSec, ortam, raf, root } from './liste-ortam.mjs';
 
 test('Worker hata kodları ve kota ayrıntıları tipli kalır', async t => {
   const codes = ['liste_limit', 'oge_limit', 'izleme_limit', 'liste_bulunamadi', 'yetki_yok', 'iceal_degisti',
@@ -136,12 +42,6 @@ test('A yanıtı B rafına yazılmaz', t => gecListeYaniti(t));
 test('Kuşak denetimi mutasyonu raf izolasyonu sınamasını bozar', t => assert.rejects(gecListeYaniti(t, {
   'services/auth/sessionEpoch.ts': s => s.replace('baslangic === kusak', 'true'),
 }), { code: 'ERR_ASSERTION', message: /B rafı A yanıtıyla değişti/ }));
-
-// Satır eylemleri yalnız ikonlu düğmedir: adı aria-label'da (M721).
-const dugmeAdi = n => n.textContent || n.getAttribute('aria-label');
-const dugme = (dom, etiket) => dom.dugumler().find(n => n.getAttribute('role') === 'button' && dugmeAdi(n) === etiket);
-const kutu = (dom, ad) => dom.dugumler().find(n => n.getAttribute('role') === 'checkbox' && n.textContent.includes(ad));
-const kapali = n => n?.getAttribute('aria-disabled') === 'true' || n?.hasAttribute('disabled');
 
 test('RNW AddToListModal üyelik okunamadığında kaydetmeyi kapatır', async t => {
   const { dom, goster, load, istekler, i18n } = await ortam(t, yol =>
@@ -198,29 +98,34 @@ test('RNW üyelik başarılıysa modal kapanır', t => atomikKaydet(t, {}, false
 test('Katalog eşleşmesi yoksa atomik yazım Trakt konumunu kullanır', t => atomikKaydet(t, {}, false, null));
 test('RNW boş rafla üyelik yazımı hesap rafını geçersiz kılar', async t => {
   const { api, dom, goster, load, i18n } = await ortam(t, (yol) => {
-    if (yol === '/list/mine') return raf([]);
+    if (yol === '/list/mine') return raf([liste(1)]);
     if (yol === '/list/user') return raf([liste(1)]);
     if (yol === '/list/memberships') return { kaymak_id: kaymakId('movie', 1), listeler: [] };
-    // Başka cihazın okuma sonrasında eklediği üyelik, tam küme yazımında çıkarılır.
-    return { kaymak_id: kaymakId('movie', 1), eklenen: [], cikarilan: [id(1)], listeler: [] };
+    return { kaymak_id: kaymakId('movie', 1), eklenen: [id(1)], cikarilan: [], listeler: [id(1)] };
   }, { web: true });
   const store = load('store/kaymakListeStore.ts');
   const rafAnahtari = 'user:' + id(9);
   await store.listeSorgula(rafAnahtari, () => api.kullaniciListeleriniOku(id(9)));
   await goster(load('components/AddToListModal.tsx').default, { visible: true, onClose() {}, mediaId: 12, mediaType: 'movie' });
+  await dom.tikla(kutu(dom, liste(1).ad));
   await dom.tikla(dugme(dom, i18n.t('common:save')));
   assert.equal(store.useKaymakListeStore.getState().kayitlar[rafAnahtari].bayat, true);
 });
 
-test('RNW boş seçim ve katalog eşleşmesi yoksa Kaydet yazmadan kapatır', async t => {
+test('RNW seçim değişmediyse Kaydet kapalı ve yazım yok (M722)', async t => {
   let kapandi = 0;
   const { dom, goster, load, istekler, i18n } = await ortam(t, yol => yol === '/list/mine' ? raf([liste(1)])
     : yol === '/list/memberships' ? { kaymak_id: null, listeler: [] } : hataCevabi('katalogda_yok'), { web: true });
   await goster(load('components/AddToListModal.tsx').default, {
     visible: true, onClose: () => { kapandi++; }, mediaId: 12, mediaType: 'movie',
   });
-  await dom.tikla(dugme(dom, i18n.t('common:save')));
-  assert.deepEqual([kapandi, istekler.filter(r => r.yol === '/list/membership').length], [1, 0]);
+  const kaydet = dugme(dom, i18n.t('common:save'));
+  assert.ok(kapali(kaydet), 'Değişiklik yokken Kaydet pasif olmalı');
+  await dom.tikla(kutu(dom, liste(1).ad));
+  assert.ok(!kapali(dugme(dom, i18n.t('common:save'))), 'Seçim değişince Kaydet açılmalı');
+  await dom.tikla(kutu(dom, liste(1).ad));
+  assert.ok(kapali(dugme(dom, i18n.t('common:save'))), 'Seçim eski hâline dönünce Kaydet yine pasif');
+  assert.deepEqual([kapandi, istekler.filter(r => r.yol === '/list/membership').length], [0, 0]);
 });
 
 test('Çoklu yazım mutasyonu atomiklik sınamasını bozar', t => assert.rejects(atomikKaydet(t, {
@@ -243,6 +148,8 @@ test('RNW sıralı liste detayı hareket sınırlarını ve A9 izleme eşlemesin
     assert.fail(yol);
   }, { web: true });
   await goster(load('screens/KaymakListeDetayScreen.tsx').default);
+  assert.ok(!dom.dugumler().some(n => dugmeAdi(n) === i18n.t('media:listeYukari')), 'Oklar yalnız düzenleme kipinde');
+  await menudenSec(dom, i18n, 'media:listeIcerikSirala');
   const hareket = anahtar => dom.dugumler().filter(n => n.getAttribute('role') === 'button'
     && dugmeAdi(n) === i18n.t('media:' + anahtar));
   assert.deepEqual(hareket('listeYukari').map(kapali), [true, false, false, false]);
@@ -252,6 +159,7 @@ test('RNW sıralı liste detayı hareket sınırlarını ve A9 izleme eşlemesin
   assert.deepEqual(istekler.find(r => r.yol === '/list/item/move').body, {
     listId: id(1), kaymakId: kaymakId('show', 1), yon: 'asagi', traktAccessToken: 'A',
   });
+  await dom.tikla(dugme(dom, i18n.t('media:listeBitti')));
   await dom.tikla(kutu(dom, i18n.t('media:listeIzlenmemis')));
   assert.ok(!dom.document.body.textContent.includes('Tamamlandı'));
   assert.ok(!dom.document.body.textContent.includes('İzlenen film'));
@@ -292,6 +200,7 @@ test('RNW taşıma yalnız ilgili listeyi yeniler ve yüklenmiş ikinci sayfayı
   await goster(load('screens/KaymakListeDetayScreen.tsx').default);
   await dom.tikla(dugme(dom, i18n.t('media:listeDevam')));
   assert.ok(dom.document.body.textContent.includes('İkinci öğe'));
+  await menudenSec(dom, i18n, 'media:listeIcerikSirala');
   await dom.tikla(dugme(dom, i18n.t('media:listeAsagi')));
   assert.ok(dom.document.body.textContent.includes('İkinci öğe'), 'Yenileme sırasında ikinci sayfa ekranda kalmalı');
   assert.strictEqual(kayitlar()[otekiDetay], onceki[otekiDetay]);
@@ -325,7 +234,7 @@ test('RNW silme ve içe alma eski Trakt bağlantılarının yeniden çözülmesi
   const coz = n => listeSorgula('trakt:' + n, () => api.eskiListeyiCoz(n));
   await Promise.all([coz(301), coz(302)]);
   await goster(load('screens/KaymakListeDetayScreen.tsx').default);
-  await dom.tikla(dugme(dom, i18n.t('common:delete')));
+  await menudenSec(dom, i18n, 'media:listeSilEylem');
   const { useListeAktarimi } = load('hooks/useListeAktarimi.ts');
   let baslat;
   function Aktarim() { baslat = useListeAktarimi().baslat; return null; }

@@ -181,13 +181,10 @@ export default function ProfileScreenWeb() {
               {accessToken && (
               lists.length > 0 ? (
                 <WebCarousel
-                  // Karşılaştırıcı onViewAll'u yok sayar: hedef liste değişince (sil + aynı adla yeniden kur) bayat
-                  // kimliğe gitmesin diye anahtar hedefe bağlı.
-                  key={typeof listeBolumuBilgi.hedef === 'string' ? 'raf' : listeBolumuBilgi.hedef?.params.id}
                   title={listeBolumuBilgi.baslik}
                   data={lists}
                   renderItem={renderListItem}
-                  viewAllText={listeBolumuBilgi.tekListe ? t('listeAc') : undefined}
+                  viewAllText={t('seeAll', 'Tümünü Gör')}
                   onViewAll={() => listeBolumuBilgi.hedef && router.push(listeBolumuBilgi.hedef)}
                 />
               ) : (

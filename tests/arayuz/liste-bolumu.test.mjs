@@ -1,4 +1,4 @@
-// Profil liste bölümü (M721): tek listede başlık listenin adı ve dokunuş listeyi doğrudan açar;
+// Profil liste bölümü (M722): başlık her zaman «Listelerim»; kart listeyi açar, «Tümünü gör» rafa gider;
 // kota («3 listeden 1’i») başlığa dönmez.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,19 +13,17 @@ const { listeBolumu } = tsLoader(root, {})('utils/listeBolumu.ts');
 const duz = x => JSON.parse(JSON.stringify(x));
 const kaynak = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-test('Liste yoksa varsayılan başlık, hedef yok', () => {
-  assert.deepEqual(duz(listeBolumu([], 'Listelerim')), { baslik: 'Listelerim', hedef: null, tekListe: false });
+test('Liste yoksa başlık sabit, hedef ve sayı yok', () => {
+  assert.deepEqual(duz(listeBolumu([], 'Listelerim')), { baslik: 'Listelerim', hedef: null });
 });
 
-test('Tek liste: başlık listenin adı, hedef listenin kendisi', () => {
-  assert.deepEqual(duz(listeBolumu([{ id: 'a1', ad: 'Koleksiyonum' }], 'Listelerim')),
-    { baslik: 'Koleksiyonum', hedef: { pathname: '/list/[id]', params: { id: 'a1' } }, tekListe: true });
-  assert.equal(listeBolumu([{ id: 'a1', ad: '   ' }], 'Listelerim').baslik, 'Listelerim');
+test('Tek liste: başlık listenin adına DÖNÜŞMEZ, sayı rozeti yok, «Tümünü gör» rafa gider (M722)', () => {
+  assert.deepEqual(duz(listeBolumu([{ id: 'a1' }], 'Listelerim')), { baslik: 'Listelerim', hedef: '/(protected)/library/lists' });
 });
 
-test('Birden çok liste: «Listelerim» ve liste rafı', () => {
-  assert.deepEqual(duz(listeBolumu([{ id: 'a', ad: 'A' }, { id: 'b', ad: 'B' }], 'Listelerim')),
-    { baslik: 'Listelerim', hedef: '/(protected)/library/lists', tekListe: false });
+test('Birden çok liste: sabit başlık + sayı + raf', () => {
+  assert.deepEqual(duz(listeBolumu([{ id: 'a' }, { id: 'b' }], 'Listelerim')),
+    { baslik: 'Listelerim', hedef: '/(protected)/library/lists', sayi: 2 });
 });
 
 test('Profil ve raf başlığında kota metni kullanılmaz', () => {

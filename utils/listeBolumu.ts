@@ -1,22 +1,17 @@
 import type { ListeOzeti } from '../services/api/kaymakListeler';
 
-export type ListeBolumuHedefi =
-  | { pathname: '/list/[id]'; params: { id: string } }
-  | '/(protected)/library/lists';
-
 /**
- * Profildeki liste bölümünün başlığı ve dokunma hedefi (mobil + web ortak).
- * Tek liste varsa bölüm o listenin kendisidir: başlık listenin adı (ör. «Koleksiyonum»), dokunuş listeyi doğrudan
- * açar — ara «Listelerim» ekranında tek kart görmek kafa karıştırıyordu. Birden çok listede başlık «Listelerim»,
- * dokunuş tüm listeler ekranı. Kota («3 listeden 1’i») başlıkta gösterilmez.
+ * Profildeki liste bölümünün başlık/hedef kararı (mobil + web ortak). Tek kavram «Liste»: başlık her zaman sabit
+ * («Listelerim», başkasının profilinde «Listeler»), tek listede listenin adına dönüşmez (M722 kullanıcı kararı;
+ * M721'deki ad başlığı geri alındı). Kart doğrudan listeyi açar; «Tümünü gör ›» her zaman liste rafına gider.
+ * Sayı rozeti yalnız birden çok listede. Kota («3 listeden 1’i») başlıkta gösterilmez.
  */
-export function listeBolumu(listeler: readonly Pick<ListeOzeti, 'id' | 'ad'>[], varsayilanBaslik: string): {
-  baslik: string; hedef: ListeBolumuHedefi | null; tekListe: boolean;
+export function listeBolumu(listeler: readonly Pick<ListeOzeti, 'id'>[], baslik: string): {
+  baslik: string; hedef: '/(protected)/library/lists' | null; sayi: number | undefined;
 } {
-  if (listeler.length === 0) return { baslik: varsayilanBaslik, hedef: null, tekListe: false };
-  if (listeler.length === 1) {
-    const [liste] = listeler;
-    return { baslik: liste.ad.trim() || varsayilanBaslik, hedef: { pathname: '/list/[id]', params: { id: liste.id } }, tekListe: true };
-  }
-  return { baslik: varsayilanBaslik, hedef: '/(protected)/library/lists', tekListe: false };
+  return {
+    baslik,
+    hedef: listeler.length ? '/(protected)/library/lists' : null,
+    sayi: listeler.length > 1 ? listeler.length : undefined,
+  };
 }

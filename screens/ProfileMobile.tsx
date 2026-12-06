@@ -186,8 +186,8 @@ export default function ProfileScreen() {
                 title={listeBolumuBilgi.baslik}
                 icon={<ListIcon size={14} color={nativeColor('steel', "#60a5fa")} />}
                 iconTint={nativeColor('steel', "#60a5fa")}
-                count={listeBolumuBilgi.tekListe ? undefined : lists.length}
-                seeAllLabel={listeBolumuBilgi.tekListe ? t('listeAc') : seeAllLabel}
+                count={listeBolumuBilgi.sayi}
+                seeAllLabel={seeAllLabel}
                 onSeeAll={listeBolumuBilgi.hedef ? () => router.push(listeBolumuBilgi.hedef!) : undefined}
               />
 
