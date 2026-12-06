@@ -13,7 +13,7 @@ class Dugum {
     this.parentNode = null;
     this.childNodes = [];
     this.attributes = {};
-    this.style = {};
+    this.style = { setProperty(ad, deger) { this[ad] = deger; } };
     this.data = data;
     this.listeners = new Map();
     this.selectionStart = 0;
@@ -25,6 +25,8 @@ class Dugum {
   get parentElement() { return this.parentNode; }
   getRootNode() { return this.ownerDocument; }
   getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, width: 720, height: 720, right: 720, bottom: 720 }; }
+  get type() { return this.getAttribute('type') ?? (this.tagName === 'INPUT' ? 'text' : ''); }
+  set type(deger) { this.setAttribute('type', deger); }
   get defaultValue() { return this._defaultValue ?? ''; }
   set defaultValue(deger) { this._defaultValue = deger; }
   get value() { return this._value ?? this.defaultValue; }
@@ -166,6 +168,7 @@ export function domKur(t, { tarayici = false } = {}) {
       dugum.focus();
       // Tarayıcı girdisi, React'in JS değer izleyicisinin dışında değişir.
       Object.getOwnPropertyDescriptor(Dugum.prototype, 'value').set.call(dugum, metin);
+      if (tarayici) dugum.dispatch('input');
       dugum.dispatch('keyup');
     }),
   };

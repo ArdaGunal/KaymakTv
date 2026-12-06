@@ -8,6 +8,7 @@
   "addFavMovies": "Add to Favorite Movies",
   "addToFavorites": "Add to Favorites",
   "addToList": "Add to List",
+  "listedeListeleriDuzenle": "In a list · Edit lists",
   "addToWatchlist": "Add to Watchlist",
   "addedToHistory": "Added to your history",
   "aired": "AIRED",
@@ -417,7 +418,10 @@
   "listeBitti": "Done",
   "listeYapimlar": "Titles",
   "listeKotaDoluKisa": "limit reached",
-  "listeEkleEylem": "Add",
+  "listeSeciciAciklama": "Choose the lists for this title.",
+  "listeSeciciKaydet": "Save selection",
+  "listeSeciciKaydediliyor": "Saving…",
+  "listeSeciciOlusturuluyor": "Creating list…",
   "listeOlusturKisa": "Create",
   "listeBakim": "Lists are temporarily under maintenance. Try again later."
 }

@@ -9,6 +9,9 @@ type Durum = { kayitlar: Record<string, Kayit>; surum: number };
 export const useKaymakListeStore = create<Durum>(() => ({ kayitlar: {}, surum: 0 }));
 
 const istekler = new Map<string, Promise<void>>();
+const UYELIK = 'uyelik:';
+export const listeUyelikAnahtari = (tip: 'show' | 'movie', traktId: number) => UYELIK + tip + ':' + traktId;
+
 function yaz(anahtar: string, kayit: Kayit) {
   useKaymakListeStore.setState((s) => ({ kayitlar: { ...s.kayitlar, [anahtar]: kayit } }));
 }
@@ -18,7 +21,7 @@ export function listeSorgula(anahtar: string, oku: (onceki?: ListeSorguVerisi) =
   const bekleyen = istekler.get(istekAnahtari);
   if (bekleyen) return bekleyen;
   const onceki = useKaymakListeStore.getState().kayitlar[anahtar];
-  if (onceki?.veri && !onceki.bayat && !zorla) return Promise.resolve();
+  if (onceki?.veri && !onceki.bayat && !onceki.hata && !zorla) return Promise.resolve();
   const guncel = oturumKorumasiniAl();
   const istek = Promise.resolve().then(() => {
     guncel.dogrula();
@@ -33,6 +36,36 @@ export function listeSorgula(anahtar: string, oku: (onceki?: ListeSorguVerisi) =
   istekler.set(istekAnahtari, istek);
   yaz(anahtar, { ...onceki, hata: undefined, yukleniyor: true });
   return istek;
+}
+
+export function listeUyeliginiOnayla(tip: 'show' | 'movie', traktId: number, veri: ListeUyelikleri) {
+  const anahtar = listeUyelikAnahtari(tip, traktId);
+  const onceki = useKaymakListeStore.getState().kayitlar[anahtar];
+  istekler.delete(oturumKusagi() + ':' + anahtar);
+  yaz(anahtar, { veri, revizyon: onceki?.revizyon });
+}
+
+/** Öğe çıkarma veya liste silme sonrası eski okuma yanıtlarının yeniden yazılmasını önle. */
+export function listeUyelikleriniGecersizKil(listeId: string, kaymakIds?: readonly string[]) {
+  const kusak = oturumKusagi();
+  const cikarilanlar = kaymakIds && new Set(kaymakIds);
+  useKaymakListeStore.setState((s) => {
+    const yeni: Record<string, Kayit> = {};
+    for (const [anahtar, kayit] of Object.entries(s.kayitlar)) {
+      if (!anahtar.startsWith(UYELIK)) continue;
+      const veri = kayit.veri && 'kaymak_id' in kayit.veri ? kayit.veri : undefined;
+      const id = veri?.kaymak_id;
+      const etkilendi = cikarilanlar
+        ? id != null && cikarilanlar.has(id)
+        : !!veri?.listeler.includes(listeId);
+      const istekAnahtari = kusak + ':' + anahtar;
+      const sonucuBilinmiyor = istekler.has(istekAnahtari) && (!id || !cikarilanlar);
+      if (!etkilendi && !sonucuBilinmiyor) continue;
+      istekler.delete(istekAnahtari);
+      yeni[anahtar] = { revizyon: (kayit.revizyon ?? 0) + 1, yukleniyor: true };
+    }
+    return Object.keys(yeni).length ? { kayitlar: { ...s.kayitlar, ...yeni } } : s;
+  });
 }
 
 export function listeKapsaminiGecersizKil(

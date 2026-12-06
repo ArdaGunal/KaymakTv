@@ -8,6 +8,7 @@
   "addFavMovies": "Favori Filmlere Ekle",
   "addToFavorites": "Favorilere Ekle",
   "addToList": "Listeye Ekle",
+  "listedeListeleriDuzenle": "Listede · Listeleri düzenle",
   "addToWatchlist": "İzleme Listesine Ekle",
   "addedToHistory": "Geçmişinize eklendi",
   "aired": "YAYINLANDI",
@@ -409,7 +410,10 @@
   "listeBitti": "Bitti",
   "listeYapimlar": "Yapımlar",
   "listeKotaDoluKisa": "sınıra ulaştın",
-  "listeEkleEylem": "Ekle",
+  "listeSeciciAciklama": "Yapımın bulunacağı listeleri seç.",
+  "listeSeciciKaydet": "Seçimi kaydet",
+  "listeSeciciKaydediliyor": "Kaydediliyor…",
+  "listeSeciciOlusturuluyor": "Liste oluşturuluyor…",
   "listeOlusturKisa": "Oluştur",
   "listeBakim": "Listeler kısa süreli bakımda. Daha sonra tekrar dene."
 }

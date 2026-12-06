@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, Linking } from 'react-native';
 import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, Home, MoreVertical, Play, Star, Heart, ListPlus, Bookmark } from '../icons';
+import { ChevronLeft, Home, MoreVertical, Play, Star, Heart, Bookmark } from '../icons';
 import ProgressBar from '../ProgressBar';
 import ExpandableText from '../ExpandableText';
 import { formatRuntime } from '../../utils/formatters';
@@ -12,6 +12,7 @@ import { webHeroStyles as s } from './mediaHeroWeb.styles';
 import { gorunenBaslik } from '../../utils/gorunenBaslik';
 import IkincilBaslik from './IkincilBaslik';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
+import HeroListeDugmesi from './HeroListeDugmesi';
 
 interface MediaHeroWebViewProps {
   type: 'show' | 'movie';
@@ -30,6 +31,7 @@ interface MediaHeroWebViewProps {
   onOpenRating: () => void;
   onToggleFavorite: () => void;
   onOpenList: () => void;
+  listede: boolean;
   /** Kaymak hesabında özel liste altyapısı yok — hap gizlenir.
    *  🔴 Karar burada DEĞİL `MediaHero`'da alınır; bu bileşen saf görünüm. */
   takipKapali: boolean;
@@ -65,6 +67,7 @@ export default function MediaHeroWebView({
   onOpenRating,
   onToggleFavorite,
   onOpenList,
+  listede,
   onToggleFollow, takipKapali, kotaMetni,
 }: MediaHeroWebViewProps) {
   const { t, i18n } = useTranslation(['media', 'common']);
@@ -159,13 +162,7 @@ export default function MediaHeroWebView({
               <Heart size={17} color={isFavorited ? '#ef4444' : '#94a3b8'} fill={isFavorited ? '#ef4444' : 'transparent'} />
             </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[s.pill, s.pillIconOnly]}
-                onPress={onOpenList}
-                activeOpacity={0.75}
-              >
-                <ListPlus size={17} color="#94a3b8" />
-              </TouchableOpacity>
+            <HeroListeDugmesi masaustu listede={listede} ac={onOpenList} style={[s.pill, s.pillIconOnly]} />
 
           </View>
 

@@ -29,7 +29,7 @@ export const beklet = () => {
 export const hataCevabi = (code, alanlar = {}) => ({ success: false, code, ...alanlar });
 export const kaynak = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-export async function ortam(t, yanit, { web = false, mutasyon = {} } = {}) {
+export async function ortam(t, yanit, { web = false, mutasyon = {}, misafir = false, masaustu = false } = {}) {
   const dom = web ? domKur(t, { tarayici: true }) : null;
   const React = require('react');
   const i18n = require('i18next').createInstance();
@@ -67,25 +67,36 @@ export async function ortam(t, yanit, { web = false, mutasyon = {} } = {}) {
   const load = tsLoader(root, {
     axios: { default: http }, react: { ...React, default: React }, 'react-i18next': ceviri, 'react-native': native,
     'expo-secure-store': {}, zustand: require('zustand'),
+    'expo-image': { Image: native.View },
+    'expo-linear-gradient': { LinearGradient: native.View },
     '@react-native-async-storage/async-storage': require('@react-native-async-storage/async-storage/lib/commonjs/AsyncStorage.js'),
     'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ id: id(1) }) },
     'react-native-safe-area-context': { SafeAreaView: native.View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
-    '../context/AuthContext': { useAuth: () => ({ isGuest: false, accessToken: "A", authProvider: "trakt", isLoading: false }) },
+    '../context/AuthContext': { useAuth: () => ({ isGuest: misafir, accessToken: misafir ? null : 'A', authProvider: 'trakt', isLoading: false }) },
     '../context/LibraryContext': { useLibraryActions: () => ({ refreshLibrary: async () => {} }),
+      useLibrary: () => ({ showProgressMap: {} }),
       useLibrarySelector: f => f({
+      watchlistShows: [], watchlistMovies: [],
       watchedShows: [88, 89].map(trakt => ({ show: { ids: { trakt } } })),
       showProgressMap: { 88: { aired: 8, completed: 8 }, 89: { aired: 8, completed: 1 } },
       watchedMovies: [{ movie: { ids: { trakt: 99 } } }],
     }) },
     '../features/feed/hooks/useMyUserId': { useMyUserId: () => id(9) },
-    '../hooks/useAppBack': { useAppBack: () => () => {} },
+    '../hooks/useAppBack': { useAppBack: () => () => {}, useAppHome: () => () => {} },
+    '../hooks/useDetailLayout': { useDetailLayout: () => ({ isDesktopWeb: masaustu }) },
+    './modals/RatingModal': { default: () => null },
+    './modals/OptionsModal': { default: () => null },
+    './detail/MediaTrailer': { default: () => null },
     '../components/settings/SettingsHeader': { SettingsHeader: ({ rightSlot }) => rightSlot ?? null },
     '../components/MediaPoster': { default: () => null },
     '../MediaPoster': { default: () => null },
-    '../icons': new Proxy({}, { get: () => () => null }),
+    '../icons': new Proxy({
+      ListCheck: () => React.createElement('span', { 'data-icon': 'list-check' }),
+      ListPlus: () => React.createElement('span', { 'data-icon': 'list-plus' }),
+    }, { get: (ikonlar, ad) => ikonlar[ad] ?? (() => null) }),
     './icons': new Proxy({}, { get: () => () => null }),
     '../components/icons': new Proxy({}, { get: () => () => null }),
-    '../utils/confirmDialog': { confirmAsync: async () => true },
+    '../utils/confirmDialog': { confirmAsync: async () => true, notify() {} },
   }, { localStorage }, Object.fromEntries(Object.entries(mutasyon).map(([f, fn]) => [path.join(root, f), fn(kaynak(f))])));
   const epoch = load('services/auth/sessionEpoch.ts');
   function gir(kim) {

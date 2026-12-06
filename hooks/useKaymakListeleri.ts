@@ -8,7 +8,8 @@ import {
 import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { traktKonumu } from '../services/api/traktKonumu';
 import { diziIlerlemesiTamamlandiMi } from '../utils/ilerlemeCubugu';
-import { listeKapsaminiGecersizKil, listeSorgula, useKaymakListeStore, type ListeSorguVerisi, type SayfaliListeDetayi } from '../store/kaymakListeStore';
+import { listeKapsaminiGecersizKil, listeSorgula, listeUyelikAnahtari, listeUyelikleriniGecersizKil,
+  useKaymakListeStore, type ListeSorguVerisi, type SayfaliListeDetayi } from '../store/kaymakListeStore';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const eskiTraktListeIdMi = (id: string) => /^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id));
@@ -30,10 +31,10 @@ function useListeSorgusu<T extends ListeSorguVerisi>(anahtar: string | null, oku
   };
 }
 
-export function useKaymakUyelikleri(traktId: number, tip: 'show' | 'movie', acik: boolean) {
+export function useKaymakUyelikleri(traktId: number, tip: 'show' | 'movie', acik: boolean, herAcilista = true) {
   const oku = useCallback(() => uyelikleriOku({ trakt: traktKonumu(traktId, tip) }), [traktId, tip]);
   return useListeSorgusu<ListeUyelikleri>(acik && Number.isSafeInteger(traktId) && traktId > 0
-    ? `uyelik:${tip}:${traktId}` : null, oku, true);
+    ? listeUyelikAnahtari(tip, traktId) : null, oku, herAcilista);
 }
 
 /** undefined: kendi rafı, null: bekleyen/kapalı hedef. */
@@ -69,6 +70,7 @@ export function useKaymakListe(id: string) {
   const silmeUygulandi = () => {
     const liste = detay?.liste;
     listeKapsaminiGecersizKil(liste?.sahip_id, [id], liste?.trakt_list_id == null ? [] : [liste.trakt_list_id]);
+    listeUyelikleriniGecersizKil(id);
   };
   return { ...sorgu, detay, yeniId, gecerli, devam, degisiklikUygulandi, silmeUygulandi };
 }

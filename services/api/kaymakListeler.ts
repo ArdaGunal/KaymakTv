@@ -136,7 +136,8 @@ export async function uyelikleriOku(yapim: ListeYapimi) {
 export async function uyelikleriYaz(yapim: ListeYapimi, listIds: string[]) {
   const veri = await gonder<{ kaymak_id: string; eklenen: string[]; cikarilan: string[]; listeler: string[] }>(
     '/list/membership', { ...yapim, listIds });
-  if (!kaymakKimligiGecerli(veri.kaymak_id) || !Array.isArray(veri.eklenen) || !Array.isArray(veri.cikarilan)) {
+  if (!kaymakKimligiGecerli(veri.kaymak_id) || !Array.isArray(veri.eklenen) || !Array.isArray(veri.cikarilan)
+    || !Array.isArray(veri.listeler) || veri.listeler.some(id => typeof id !== 'string')) {
     throw new KaymakListeHatasi('sunucu_hatasi');
   }
   return veri;

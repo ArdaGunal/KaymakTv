@@ -23,7 +23,7 @@ export function tsLoader(root, mocks = {}, globals = {}, kaynaklar = {}) {
         let target = path.resolve(path.dirname(full), name);
         // JSON içe aktarımı (ör. `locales/diller.json`): Metro gibi `default` altında.
         if (target.endsWith('.json')) return { default: JSON.parse(fs.readFileSync(target, 'utf8')) };
-        if (!path.extname(target)) {
+        if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
           target = [target + '.ts', target + '.tsx', path.join(target, 'index.ts')].find((candidate) => fs.existsSync(candidate)) ?? target + '.ts';
         }
         return load(target);

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listeOgesiniCikar, type ListeOgeleri } from '../services/api/kaymakListeler';
+import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
+import { listeUyelikleriniGecersizKil } from '../store/kaymakListeStore';
 
 type Calistir = <T>(islem: () => Promise<T>, basari?: (veri: T) => void) => Promise<void>;
 
@@ -40,9 +42,11 @@ export function useListeOgeIslemleri(listId: string, ogeler: ListeOgeleri[], cal
     let calisti = false;
     await calistir(async () => {
       calisti = true;
+      const guncel = oturumKorumasiniAl();
       const bekleyen = [...idler];
       try {
         while (bekleyen.length) {
+          guncel.dogrula();
           await listeOgesiniCikar(listId, bekleyen[0]);
           bekleyen.shift();
         }
@@ -50,7 +54,10 @@ export function useListeOgeIslemleri(listId: string, ogeler: ListeOgeleri[], cal
         geriAl(bekleyen);
         throw hata;
       } finally {
-        if (bekleyen.length < idler.length) uygulandi();
+        if (guncel() && bekleyen.length < idler.length) {
+          listeUyelikleriniGecersizKil(listId, idler.slice(0, idler.length - bekleyen.length));
+          uygulandi();
+        }
       }
     });
     if (!calisti) geriAl(idler);

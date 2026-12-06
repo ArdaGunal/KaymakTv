@@ -69,6 +69,7 @@ export { default as Info } from '../node_modules/lucide-react-native/dist/esm/ic
 export { default as Lightbulb } from '../node_modules/lucide-react-native/dist/esm/icons/lightbulb.mjs';
 export { default as Link2 } from '../node_modules/lucide-react-native/dist/esm/icons/link-2.mjs';
 export { default as List } from '../node_modules/lucide-react-native/dist/esm/icons/list.mjs';
+export { default as ListCheck } from '../node_modules/lucide-react-native/dist/esm/icons/list-check.mjs';
 export { default as ListPlus } from '../node_modules/lucide-react-native/dist/esm/icons/list-plus.mjs';
 export { default as ListVideo } from '../node_modules/lucide-react-native/dist/esm/icons/list-video.mjs';
 export { default as Lock } from '../node_modules/lucide-react-native/dist/esm/icons/lock.mjs';

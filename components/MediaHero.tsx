@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Platform } from 'react-native';
 import { notify } from '../utils/confirmDialog';
 import { Image } from 'expo-image';
-import { ChevronLeft, Star, Home, MoreVertical, Heart, ListPlus, Bookmark } from './icons';
+import { ChevronLeft, Star, Home, MoreVertical, Heart, Bookmark } from './icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +26,8 @@ import MediaTrailer from './detail/MediaTrailer';
 import { MOBILE_PALETTE } from '../constants/mobilePalette';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
 import IkincilBaslik from './hero/IkincilBaslik';
+import HeroListeDugmesi from './hero/HeroListeDugmesi';
+import { useKaymakUyelikleri } from '../hooks/useKaymakListeleri';
 
 interface MediaHeroProps {
   type: 'show' | 'movie';
@@ -85,6 +87,10 @@ export default function MediaHero({
   const [ratingModalVisible, setRatingModalVisible] = useState(false);
   const [optionsModalVisible, setOptionsModalVisible] = useState(false);
   const [listModalVisible, setListModalVisible] = useState(false);
+  const mediaId = Number(data?.ids?.trakt);
+  const uyelik = useKaymakUyelikleri(mediaId, type, !isGuest);
+  // Tazeleme sırasında son bilinen durumu göster (pencere açılınca ikon gri yanıp sönmesin); hata ya da geçersiz kılmada nötr.
+  const listede = !uyelik.hata && !!uyelik.veri?.listeler.length;
 
   const progress = type === 'show' && data?.ids?.trakt ? showProgressMap[data.ids.trakt] : null;
   const hasProgress = progress && progress.aired > 0 && progress.completed > 0;
@@ -197,6 +203,7 @@ export default function MediaHero({
           onOpenRating={openRating}
           onToggleFavorite={handleToggleFavorite}
           onOpenList={openList}
+          listede={listede}
           onToggleFollow={handleToggleFollow}
           takipKapali={eklemeKapali} kotaMetni={kotaMetni}
         />
@@ -296,14 +303,8 @@ export default function MediaHero({
               <Heart size={16} color={isFavorited ? "#ef4444" : MOBILE_PALETTE.muted} fill={isFavorited ? "#ef4444" : "transparent"} />
             </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[styles.userRatingBadge, useMobileStyles && nativeStyles.userRatingBadge, styles.iconOnlyBadge]}
-                activeOpacity={0.7}
-                onPress={openList}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <ListPlus size={16} color={MOBILE_PALETTE.muted} />
-              </TouchableOpacity>
+            <HeroListeDugmesi listede={listede} ac={openList}
+              style={[styles.userRatingBadge, useMobileStyles && nativeStyles.userRatingBadge, styles.iconOnlyBadge]} />
           </View>
           
           {hasProgress && (
@@ -383,7 +384,7 @@ export default function MediaHero({
       {/* Modal da koşullu: rozeti gizleyip modalı bırakmak, `openList`e
           ulaşan başka bir yol çıktığında sessizce çalışmayan bir ekran
           açardı. */}
-      <AddToListModal visible={listModalVisible} onClose={() => setListModalVisible(false)} mediaId={Number(data?.ids?.trakt)} mediaType={type} />
+      <AddToListModal visible={listModalVisible} onClose={() => setListModalVisible(false)} mediaId={mediaId} mediaType={type} />
     </View>
   );
 }
