@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { nativeColor } from '../../constants/mobilePalette';
 import { Trash2 } from '../icons';
 
 const ACIKLIK = 88;

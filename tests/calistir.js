@@ -112,6 +112,8 @@ const TAKIMLAR = [
   { ad: 'telemetri', grup: 'arayuz', dosya: 'arayuz/telemetri.test.mjs', aciklama: 'M529/DISCORD-01: ayni hata tek kez, gecici ag hatasi Discorda gitmez, hesap silmede kurulum kimligi yenilenir' },
   { ad: 'oturum', grup: 'arayuz', dosya: 'arayuz/oturum-butunlugu.test.mjs', aciklama: 'M525: 401 korumasi, invalid_token cikisi, bayat ben, baglama oncesi uyari, Google oturumu' },
   { ad: 'oturum-kusagi', grup: 'arayuz', dosya: 'arayuz/oturum-kusagi.test.mjs', aciklama: 'M538: cikis/hesap silme aninda kusak ilerler; eski oturumun gec yaniti diske/gunluge yazmaz (D8 yarisi)' },
+  { ad: 'takip-istekleri-kusak', grup: 'arayuz', dosya: 'arayuz/takip-istekleri-kusak.test.mjs', aciklama: 'M725: gelen takip istekleri oturum kusagiyla etiketli; hesap degisince eskisi gorunmez, token yenilemesi listeyi bosaltmaz' },
+  { ad: 'emniyet-turu', grup: 'arayuz', dosya: 'arayuz/emniyet-turu.test.mjs', aciklama: 'M725: Trakt emniyet turu ilerleme tazelemesini cagirir, kilit is bitince (basari/hata) acilir, eski oturum yeni kilide dokunmaz' },
   { ad: 'kisa-link', grup: 'arayuz', dosya: 'arayuz/kisa-link.test.mjs', aciklama: 'M522/Faz 6: kaymaktv.com/u/<KaymakNo> rota, paylasim, App Links' },
   { ad: 'hesap-sec', grup: 'arayuz', dosya: 'arayuz/hesap-sec.test.mjs', aciklama: 'M520/Faz 5: giris yontemleri, baglama niyeti, Hesap Sec + kaydirarak onay' },
   { ad: 'profil-kimlik', grup: 'arayuz', dosya: 'arayuz/profil-kimligi.test.mjs', aciklama: 'M519/PROFIL-AD-01: ad ve aciklama yalniz bizden, Trakt adi yalniz Ayarlarda' },

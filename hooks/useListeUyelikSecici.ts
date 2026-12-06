@@ -45,7 +45,9 @@ export function useListeUyelikSecici(mediaId: number, mediaType: 'show' | 'movie
     void calistir(() => uyelikleriYaz(yapim, secili), ({ kaymak_id, listeler, eklenen, cikarilan }) => {
       listeUyeliginiOnayla(mediaType, mediaId, { kaymak_id, listeler });
       const etkilenen = [...eklenen, ...cikarilan];
-      if (etkilenen.length) listeKapsaminiGecersizKil(benimId ?? undefined, etkilenen);
+      // Kimlik henüz çözülmediyse sahibi raftaki satırdan al: `user:<ben>` rafı bayat kalmasın (M725).
+      const sahipId = benimId ?? raf.veri?.listeler.find(l => etkilenen.includes(l.id))?.sahip_id;
+      if (etkilenen.length) listeKapsaminiGecersizKil(sahipId, etkilenen);
       tamam();
     });
   }

@@ -19,6 +19,7 @@ import { oturumKorumasiniAl } from '../auth/sessionEpoch';
 import { CACHE_TTL } from '../../utils/cacheTTL';
 import { logError } from '../../utils/errorLog';
 import { requestQueue, type RequestPriority } from '../api/requestQueue';
+import { traktIlerlemeTazele } from './traktIlerlemeTazele';
 
 import { safeMultiGet, safeStorageMultiSet } from './utils';
 
@@ -26,12 +27,27 @@ let isFetchingFreshData = false;
 let fetchLockTimeoutId: ReturnType<typeof setTimeout> | null = null;
 const FETCH_LOCK_TIMEOUT_MS = 5 * 60 * 1000; // senkron donarsa kilit sonsuza dek açık kalmasın
 
+// Her kilit alımı kendi numarasını taşır: 5 dk zaman aşımından sonra başlayan yeni turun kilidini, geç biten
+// eski tur (başarı ya da hata) açamaz (M725). Çıkış temizliği `releaseFetchLock`'u koşulsuz çağırır.
+let kilitNo = 0;
+
 export const releaseFetchLock = () => {
   isFetchingFreshData = false;
   if (fetchLockTimeoutId) {
     clearTimeout(fetchLockTimeoutId);
     fetchLockTimeoutId = null;
   }
+};
+
+const kilidiAl = () => {
+  const no = ++kilitNo;
+  isFetchingFreshData = true;
+  fetchLockTimeoutId = setTimeout(() => kilidiBirak(no), FETCH_LOCK_TIMEOUT_MS);
+  return no;
+};
+
+const kilidiBirak = (no: number) => {
+  if (no === kilitNo) releaseFetchLock();
 };
 
 export async function traktEmniyetTuru(force: boolean, lastFetchTimeRef: { current: number }) {
@@ -75,8 +91,7 @@ export async function traktEmniyetTuru(force: boolean, lastFetchTimeRef: { curre
     setIsMoviesLoading(false);
     return;
   }
-  isFetchingFreshData = true;
-  fetchLockTimeoutId = setTimeout(releaseFetchLock, FETCH_LOCK_TIMEOUT_MS);
+  const kilit = kilidiAl();
 
   setIsMoviesLoading(true);
   try {
@@ -230,12 +245,25 @@ export async function traktEmniyetTuru(force: boolean, lastFetchTimeRef: { curre
       });
     }, 500);
 
+    // TIER 4: ilerleme + takvim sezonları + TTL damgası (`traktIlerlemeTazele`). Kilit bu iş bitince açılır
+    // (v1.0.2'deki `backgroundWork.finally(releaseFetchLock)`); 7ee5c59'da dosya bölünürken çağrı düşmüş,
+    // kilit yalnız 5 dk zaman aşımıyla açılıyordu (M725). Oturum değiştiyse kilidi çıkış temizliği
+    // (`resetFetchState`) zaten açtı; zaman aşımından sonra yeni tur başladıysa kilit numarası tutmaz:
+    // eski turun bitişi yeni turun kilidine dokunmaz.
+    void traktIlerlemeTazele({
+      showIds, oldProgressMap, oldWatchedShowsMap, oldSeasonsMap, calShows, showsData,
+      wlistShows: watchlistShows, lastFetchTimeRef, guncel,
+    }).catch((error) => {
+      if (guncel()) logError('traktIlerlemeTazele', error);
+    }).finally(() => {
+      if (guncel()) kilidiBirak(kilit);
+    });
   } catch (error) {
     if (!guncel()) return;
     console.log('Trakt veri çekme hatası:', error);
     logError('fetchFreshData', error);
     setIsLoading(false);
     setHasSyncError(true);
-    releaseFetchLock();
+    kilidiBirak(kilit);
   }
 }

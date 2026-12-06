@@ -27,10 +27,24 @@ import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../serv
  * `useProfilePrivacy.ts` ile AYNI desen: mount'ta guest/token korumalı fetch,
  * iyimser kaldırma + hata olursa rollback + `notify()`.
  */
+const BOS: GelenIstek[] = [];
+type Guncelleme = GelenIstek[] | ((onceki: GelenIstek[]) => GelenIstek[]);
+
 export function useFollowRequests() {
   const { accessToken, isGuest } = useAuth();
   const { t } = useTranslation('common');
-  const [requests, setRequests] = useState<GelenIstek[]>([]);
+  // Liste yazıldığı oturum kuşağıyla etiketli: hesap değişince (çıkış kuşağı ilerletir) önceki hesabın
+  // istekleri, yeni okuma bitmeden ya da okuma düşse bile görünmez (M725). Token yenilemesi kuşağı değiştirmez.
+  const kusak = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
+  const [etiketli, setEtiketli] = useState<{ kusak: number; liste: GelenIstek[] }>(() => ({ kusak, liste: BOS }));
+  const requests = etiketli.kusak === kusak ? etiketli.liste : BOS;
+  const setRequests = useCallback((yeni: Guncelleme) => {
+    const simdi = oturumKusagi();
+    setEtiketli((e) => {
+      const onceki = e.kusak === simdi ? e.liste : BOS;
+      return { kusak: simdi, liste: typeof yeni === 'function' ? yeni(onceki) : yeni };
+    });
+  }, []);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {

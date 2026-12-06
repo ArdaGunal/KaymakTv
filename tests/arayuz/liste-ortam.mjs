@@ -29,7 +29,7 @@ export const beklet = () => {
 export const hataCevabi = (code, alanlar = {}) => ({ success: false, code, ...alanlar });
 export const kaynak = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-export async function ortam(t, yanit, { web = false, mutasyon = {}, misafir = false, masaustu = false } = {}) {
+export async function ortam(t, yanit, { web = false, mutasyon = {}, misafir = false, masaustu = false, benimId = id(9) } = {}) {
   const dom = web ? domKur(t, { tarayici: true }) : null;
   const React = require('react');
   const i18n = require('i18next').createInstance();
@@ -81,7 +81,7 @@ export async function ortam(t, yanit, { web = false, mutasyon = {}, misafir = fa
       showProgressMap: { 88: { aired: 8, completed: 8 }, 89: { aired: 8, completed: 1 } },
       watchedMovies: [{ movie: { ids: { trakt: 99 } } }],
     }) },
-    '../features/feed/hooks/useMyUserId': { useMyUserId: () => id(9) },
+    '../features/feed/hooks/useMyUserId': { useMyUserId: () => benimId },
     '../hooks/useAppBack': { useAppBack: () => () => {}, useAppHome: () => () => {} },
     '../hooks/useDetailLayout': { useDetailLayout: () => ({ isDesktopWeb: masaustu }) },
     './modals/RatingModal': { default: () => null },

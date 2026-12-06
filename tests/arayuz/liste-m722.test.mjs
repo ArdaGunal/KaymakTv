@@ -247,3 +247,20 @@ test('Başlık ve pencere üyelik okumasını paylaşır; kaydetme ve listeden �
   assert.equal(okumaSayisi, 3);
   assert.equal(istekler.filter(r => r.yol === '/list/item/remove').length, 1);
 });
+
+test('Listeye Ekle: kimlik henüz çözülmediyse kayıt sahibinin rafını raftaki satırdan geçersiz kılar', async t => {
+  const kanonikId = kaymakId('movie', 1);
+  const { dom, goster, load, i18n } = await ortam(t, yol => {
+    if (yol === '/list/mine') return raf([liste(1)]);
+    if (yol === '/list/memberships') return { kaymak_id: kanonikId, listeler: [] };
+    assert.equal(yol, '/list/membership');
+    return { kaymak_id: kanonikId, eklenen: [id(1)], cikarilan: [], listeler: [id(1)] };
+  }, { web: true, benimId: null });
+  const { useKaymakListeStore } = load('store/kaymakListeStore.ts');
+  const anahtar = 'user:' + liste(1).sahip_id;
+  useKaymakListeStore.setState(s => ({ kayitlar: { ...s.kayitlar, [anahtar]: { veri: raf([liste(1)]) } } }));
+  await goster(load('components/AddToListModal.tsx').default, { visible: true, onClose() {}, mediaId: 12, mediaType: 'movie' });
+  await dom.tikla(kutu(dom, liste(1).ad));
+  await dom.tikla(dugme(dom, i18n.t('media:listeSeciciKaydet')));
+  assert.equal(useKaymakListeStore.getState().kayitlar[anahtar]?.bayat, true, 'user:<sahip> rafı bayat işaretlenmeli');
+});

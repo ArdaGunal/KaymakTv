@@ -3,10 +3,6 @@ import { kaymakKullanicisiMi, fetchTakvim } from '../api/library';
 import { sezonsuzlariTamamla } from './emniyetAgi';
 import { kaymakKutuphaneSenkronu } from './kaymakSync';
 import {
-  getWatchedMovies,
-  getShowProgress,
-} from '../traktApi';
-import {
   CACHE_KEYS,
   safeStorageSet,
   setWatchedShows,
@@ -34,7 +30,6 @@ import { oturumHalaBuMu } from '../auth/oturumDenetimi';
 import { oturumKorumasiniAl, onOturumKusagiDegisti } from '../auth/sessionEpoch';
 import { CACHE_TTL } from '../../utils/cacheTTL';
 import { logError } from '../../utils/errorLog';
-import { requestQueue } from '../api/requestQueue';
 
 import { safeMultiGet } from './utils';
 import { releaseFetchLock, traktEmniyetTuru } from './traktEmniyetTuru';
