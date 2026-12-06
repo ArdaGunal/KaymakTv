@@ -80,8 +80,8 @@ async function atomikKaydet(t, mutasyon, hata = true, kanonikId = kaymakId('movi
   if (kanonikId === null) await dom.tikla(kutu(dom, liste(1).ad));
   await dom.tikla(kutu(dom, liste(2).ad));
   assert.equal(kutu(dom, liste(2).ad)?.getAttribute('aria-checked'), 'true');
-  const kaydet = dugme(dom, i18n.t('common:save'));
-  assert.ok(kaydet && !kapali(kaydet), 'Geçerli üyelik okuması Kaydet düğmesini açmalı');
+  const kaydet = dugme(dom, i18n.t('media:listeEkleEylem'));
+  assert.ok(kaydet && !kapali(kaydet), 'Geçerli üyelik okuması Ekle düğmesini açmalı');
   await dom.tikla(kaydet);
   assert.deepEqual(istekler.find(r => r.yol === '/list/memberships').body,
     { trakt: { movieId: 12 }, traktAccessToken: 'A' });
@@ -108,7 +108,7 @@ test('RNW boş rafla üyelik yazımı hesap rafını geçersiz kılar', async t 
   await store.listeSorgula(rafAnahtari, () => api.kullaniciListeleriniOku(id(9)));
   await goster(load('components/AddToListModal.tsx').default, { visible: true, onClose() {}, mediaId: 12, mediaType: 'movie' });
   await dom.tikla(kutu(dom, liste(1).ad));
-  await dom.tikla(dugme(dom, i18n.t('common:save')));
+  await dom.tikla(dugme(dom, i18n.t('media:listeEkleEylem')));
   assert.equal(store.useKaymakListeStore.getState().kayitlar[rafAnahtari].bayat, true);
 });
 
@@ -122,10 +122,33 @@ test('RNW seçim değişmediyse Kaydet kapalı ve yazım yok (M722)', async t =>
   const kaydet = dugme(dom, i18n.t('common:save'));
   assert.ok(kapali(kaydet), 'Değişiklik yokken Kaydet pasif olmalı');
   await dom.tikla(kutu(dom, liste(1).ad));
-  assert.ok(!kapali(dugme(dom, i18n.t('common:save'))), 'Seçim değişince Kaydet açılmalı');
+  assert.ok(!kapali(dugme(dom, i18n.t('media:listeEkleEylem'))), 'Seçim değişince Ekle açılmalı');
   await dom.tikla(kutu(dom, liste(1).ad));
   assert.ok(kapali(dugme(dom, i18n.t('common:save'))), 'Seçim eski hâline dönünce Kaydet yine pasif');
   assert.deepEqual([kapandi, istekler.filter(r => r.yol === '/list/membership').length], [0, 0]);
+});
+
+test('Kaydet etiketi değişikliği söyler: Ekle / Listeden çıkar / Kaydet', async t => {
+  const { dom, goster, load, istekler, i18n } = await ortam(t, (yol) => {
+    if (yol === '/list/mine') return raf([liste(1), liste(2)]);
+    if (yol === '/list/memberships') return { kaymak_id: kaymakId('movie', 1), listeler: [id(1)] };
+    return { kaymak_id: kaymakId('movie', 1), eklenen: [], cikarilan: [id(1)], listeler: [] };
+  }, { web: true });
+  await goster(load('components/AddToListModal.tsx').default, { visible: true, onClose() {}, mediaId: 12, mediaType: 'movie' });
+  const etiket = (anahtar) => dugme(dom, i18n.t(anahtar));
+  assert.ok(kapali(etiket('common:save')), 'Değişiklik yokken «Kaydet» pasif');
+  await dom.tikla(kutu(dom, liste(1).ad));
+  assert.ok(etiket('media:listeOgeCikar') && !kapali(etiket('media:listeOgeCikar')), 'Yalnız çıkarma: «Listeden çıkar»');
+  assert.equal(etiket('common:save'), undefined, 'Yalnız çıkarmada «Kaydet» yazmaz');
+  await dom.tikla(kutu(dom, liste(2).ad));
+  assert.ok(!kapali(etiket('common:save')), 'Ekleme + çıkarma: «Kaydet»');
+  await dom.tikla(kutu(dom, liste(1).ad));
+  assert.ok(!kapali(etiket('media:listeEkleEylem')), 'Yalnız ekleme: «Ekle»');
+  await dom.tikla(kutu(dom, liste(2).ad));
+  await dom.tikla(kutu(dom, liste(1).ad));
+  await dom.tikla(etiket('media:listeOgeCikar'));
+  assert.deepEqual(istekler.filter(r => r.yol === '/list/membership').map(r => r.body.listIds), [[]],
+    'Yalnız çıkarmada da tek istek, boş küme');
 });
 
 test('Çoklu yazım mutasyonu atomiklik sınamasını bozar', t => assert.rejects(atomikKaydet(t, {

@@ -21,7 +21,7 @@ const DOLMAYA = 0.8;
 
 /**
  * «Listeye Ekle» çekmecesi (mobil alttan, web ortada). Satırın tamamı tiki değiştirir; seçim tek istekte yazılır
- * (`uyelikleriYaz`); üyelikler okunamazsa ya da seçim değişmediyse Kaydet kapalı. Kota yalnız dolmaya yakınken görünür.
+ * (`uyelikleriYaz`); üyelikler okunamazsa ya da seçim değişmediyse Kaydet kapalı; etiket değişikliğe göre Ekle / Listeden çıkar / Kaydet. Kota yalnız dolmaya yakınken görünür.
  */
 export default function AddToListModal({ visible, onClose, mediaId, mediaType }: Props) {
   const { t } = useTranslation(['media', 'common']);
@@ -45,7 +45,12 @@ export default function AddToListModal({ visible, onClose, mediaId, mediaType }:
   const sayi = raf.veri?.sayi ?? 0;
   const kotaDolu = !!limit && sayi >= limit.en_cok_liste;
   const kotaGoster = !!limit && sayi >= limit.en_cok_liste * DOLMAYA;
-  const degisti = !!uyelik && (secili.length !== uyelik.listeler.length || secili.some(id => !uyelik.listeler.includes(id)));
+  const eklenecek = uyelik ? secili.some(id => !uyelik.listeler.includes(id)) : false;
+  const cikarilacak = uyelik ? uyelik.listeler.some(id => !secili.includes(id)) : false;
+  const degisti = eklenecek || cikarilacak;
+  // Düğme ne yapacağını söyler: yalnız ekleme «Ekle», yalnız çıkarma «Listeden çıkar», ikisi ya da hiçbiri «Kaydet».
+  const kaydetEtiketi = eklenecek && !cikarilacak ? t('media:listeEkleEylem')
+    : cikarilacak && !eklenecek ? t('media:listeOgeCikar') : t('common:save');
 
   function kaydet() {
     if (!uyelik || !raf.veri || !degisti) return;
@@ -68,7 +73,7 @@ export default function AddToListModal({ visible, onClose, mediaId, mediaType }:
 
   return (
     <AltCekmece gorunur={visible} kapat={onClose} baslik={t('media:addToList')} sagUst={yeniDugmesi}
-      alt={!raf.misafir && <ListeDugmesi etiket={t('common:save')} tur="vurgu" style={styles.kaydet} onPress={kaydet}
+      alt={!raf.misafir && <ListeDugmesi etiket={kaydetEtiketi} tur="vurgu" style={styles.kaydet} onPress={kaydet}
         kapali={!uyelik || mesgul || !!form || !raf.veri || !degisti} />}>
       {raf.misafir ? <Text style={styles.bilgi}>{t('common:guestRestrictedMessage')}</Text> : <View style={styles.govde}>
         {kotaGoster && limit && <Text style={[styles.kota, kotaDolu && styles.kotaDolu]}>
