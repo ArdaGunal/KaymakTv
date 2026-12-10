@@ -131,6 +131,7 @@ const TAKIMLAR = [
   { ad: 'arayuz/gorunen-baslik', grup: 'arayuz', dosya: 'arayuz/gorunen-baslik.test.mjs', aciklama: 'BASLIK: ekrandaki ad, buyuk harf, ikincil satir, ham ad denetimi' },
   { ad: 'arayuz/hiz-paketi', grup: 'arayuz', dosya: 'arayuz/hiz-paketi.test.mjs', aciklama: 'HIZ-02 B3 + C34: giris sirasi, takipci sayisi, hatali baglanti, server.js bolunmesi' },
   { ad: 'akis-dokunma', grup: 'arayuz', dosya: 'arayuz/akis-dokunma.test.mjs', aciklama: 'C1: kart ve maraton detay dokunuslari' },
+  { ad: 'maraton-araligi', grup: 'arayuz', dosya: 'arayuz/maraton-araligi.test.mjs', aciklama: 'M728: maraton araligi bolum numarasindan (esit damga, sonda tekrar), ayni sezonda kopuksa bolum sayisi' },
   { ad: 'akis-detay', grup: 'arayuz', dosya: 'arayuz/akis-detay.test.mjs', aciklama: 'C2: yayin/sistem ayrimi, tam tarih, bolum kodu, detay baglantilari' },
   { ad: 'akis-yayin', grup: 'arayuz', dosya: 'arayuz/akis-yayin.test.mjs', aciklama: 'Gonderi yaniti, yorum sayaci ve goreceli tarih' },
   { ad: 'akis-duzenle', grup: 'arayuz', dosya: 'arayuz/akis-duzenle.test.mjs', aciklama: 'C3: kendi yayinini sil ve sistem detayindan puan duzenle' },

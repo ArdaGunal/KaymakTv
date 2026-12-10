@@ -119,6 +119,8 @@
   "marathonL3Badge": "Sezon Fatihi",
   "marathonRangeWatched": "{{range}} arası izlendi",
   "marathonSingleWatched": "{{episode}} izlendi",
+  "marathonEpisodesWatched_one": "{{count}} bölüm izlendi",
+  "marathonEpisodesWatched_other": "{{count}} bölüm izlendi",
   "detailLikes": "beğeni",
   "detailComments": "yorum",
   "detailReadError": "Gönderi yüklenemedi.",

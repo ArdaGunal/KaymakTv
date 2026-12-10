@@ -2,6 +2,7 @@ import { akisUyeBelgesiniDogrula, supabase } from './supabaseClient';
 import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { begeniOkumaSurumu } from './begeniKuyrugu';
 import type { FeedActivity, FeedItem, FeedActivityType } from '../types';
+import { maratonAraligi } from '../utils/maratonAraligi';
 
 export type AkisSekmesi = 'takip' | 'kesfet';
 export type AkisKaynagi = AkisSekmesi | { yazar: string };
@@ -68,12 +69,12 @@ export function akisKartiniDonustur(kart: unknown): FeedItem {
       }
       return { id: b.kart_id, kaymakId: b.kaymak_id, kod: metin(b.episode_number) ?? '' };
     });
-    const firstEpisode = bolum[0].kod;
-    const lastEpisode = bolum[bolum.length - 1].kod;
+    // Sunucu sırası zamana göre; aralık bölüm numarasından (M728).
+    const { firstEpisode, lastEpisode, episodeRange } = maratonAraligi(bolum.map((b) => b.kod));
     return {
       ...ortak, kartTuru, mediaType: 'show', showId: sayi(kart.show_id),
       showTitle: ortak.showTitle ?? '', episodeCount: new Set(bolum.map((b) => b.kaymakId)).size, tekrarSayisi,
-      firstEpisode, lastEpisode, episodeRange: firstEpisode === lastEpisode ? firstEpisode : [firstEpisode, lastEpisode].filter(Boolean).join(' – '),
+      firstEpisode, lastEpisode, episodeRange,
       originalActivityIds: bolum.map((b) => b.id),
     };
   }

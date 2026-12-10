@@ -122,9 +122,11 @@ export default function MarathonFeedCard({ activity, onDeleteActivity, detayda =
             {showTitle}
           </Text>
           {' • '}
-          {activity.episodeCount > 1
-            ? t('marathonRangeWatched', { range: activity.episodeRange })
-            : t('marathonSingleWatched', { episode: activity.firstEpisode })}
+          {activity.episodeCount <= 1
+            ? t('marathonSingleWatched', { episode: activity.firstEpisode })
+            : activity.episodeRange
+              ? t('marathonRangeWatched', { range: activity.episodeRange })
+              : t('marathonEpisodesWatched', { count: activity.episodeCount })}
         </Text>
 
         {activity.tekrarSayisi > 0 && <Text style={styles.timestamp}>{t('marathonRewatchCount', { count: activity.tekrarSayisi })}</Text>}

@@ -119,6 +119,8 @@
   "marathonL3Badge": "Season Slayer",
   "marathonRangeWatched": "watched {{range}}",
   "marathonSingleWatched": "watched {{episode}}",
+  "marathonEpisodesWatched_one": "watched {{count}} episode",
+  "marathonEpisodesWatched_other": "watched {{count}} episodes",
   "detailLikes": "likes",
   "detailComments": "comments",
   "detailReadError": "Could not load the post.",
