@@ -7,6 +7,9 @@ const { gonderimTuru } = require('./gonderici');
 const { motorDurumuAc } = require('./durum');
 
 let motor = null;
+// Ölçüm alanları «boş tur» kararına girmez: boş aday sayfası da sayfa=1 üretir.
+const OLCUM_ALANLARI = new Set(['sayfa', 'takvim_belirsiz', 'takvim_belirsiz_gecmis']);
+const turBos = (sayac) => Object.entries(sayac).every(([alan, deger]) => OLCUM_ALANLARI.has(alan) || typeof deger !== 'number' || deger === 0);
 const YENIDEN_DENEME_MS = 30_000;
 const sirVar = (sir) => typeof sir === 'string' && sir.length >= 32;
 
@@ -41,7 +44,8 @@ function motoruBaslat({
   }
   const filmTurleriniCoz = filmTurleriniKur(tmdbCek, saat);
   const sablonlar = sablonHavuzu(async () => (await worker.sablonlar()).satirlar, saat);
-  const durum = { zamanlayicilar: [], ucuslar: new Map(), duruyor: false, aralikSil, yenidenDenemeyiSil };
+  // atlanan: uçuş sürerken gelen ve başlamayan tetik (çakışma atlaması); tur satırında okunup sıfırlanır.
+  const durum = { zamanlayicilar: [], ucuslar: new Map(), atlanan: {}, duruyor: false, aralikSil, yenidenDenemeyiSil };
   let yenidenDeneme = null;
   motor = durum;
 
@@ -49,6 +53,18 @@ function motoruBaslat({
     if (yenidenDeneme === null) return;
     zamanAsimiSil(yenidenDeneme);
     yenidenDeneme = null;
+  }
+
+  // 104b §3.11 (K-66/K-67): her başlayan tur için tek ölçüm satırı; yalnız toplam sayılar, kimlik yok.
+  function turSatiri(ad, basladi, deneme, { sonuc, sayac }) {
+    const atlanan = durum.atlanan[ad] ?? 0;
+    durum.atlanan[ad] = 0;
+    const sayi = (alan) => (Number.isInteger(sayac?.[alan]) ? sayac[alan] : 0);
+    const olcum = ad === 'gonder'
+      ? ` sayfa=${sayi('sayfa')} takvim_belirsiz=${sayi('takvim_belirsiz')} takvim_belirsiz_gecmis=${sayi('takvim_belirsiz_gecmis')}`
+      : '';
+    gunluk.log(`[Bildirim] tur ad=${ad} bas=${new Date(basladi).toISOString()} sure=${saat() - basladi} sonuc=${sonuc}`
+      + ` atlanan=${atlanan}${olcum} ic_hata=${sayi('hata')} deneme=${deneme}`);
   }
 
   function kur(ad, ms, tur) {
@@ -59,19 +75,31 @@ function motoruBaslat({
       return durum.duruyor || !kapilar[ad];
     };
     function calis(deneme) {
-      if (dur() || durum.ucuslar.has(ad)) return durum.ucuslar.get(ad);
+      if (dur()) return durum.ucuslar.get(ad);
+      if (durum.ucuslar.has(ad)) {
+        durum.atlanan[ad] = (durum.atlanan[ad] ?? 0) + 1;
+        return durum.ucuslar.get(ad);
+      }
       if (planlama && yenidenDeneme !== null) return;
       const basladi = saat();
+      const tur$ = { sonuc: 'tamam', sayac: null };
       const ucus = Promise.resolve().then(() => {
-        if (dur()) return null;
+        if (dur()) { tur$.sonuc = 'durdu'; return null; }
         durum.kilit ??= durumAc(ortam, saat());
-        if (!durum.kilit) return null;
+        if (!durum.kilit) { tur$.sonuc = 'kilitsiz'; return null; }
         return tur({ dur, worker, saat, motorBaslangic: durum.kilit.baslangic });
       }).then((sonuc) => {
+        if (sonuc) {
+          tur$.sayac = sonuc;
+          tur$.sonuc = dur() ? 'durdu' : turBos(sonuc) ? 'bos' : 'tamam';
+        }
         if (sonuc && !dur() && (ad === 'planla' || sonuc.istek || sonuc.iptal || sonuc.hata)) {
           gunluk.log(`[Bildirim] ${ad} ${JSON.stringify(sonuc)}`);
         }
       }).catch((hata) => {
+        tur$.sonuc = 'hata';
+        // Kısmi toplamlar (ör. 2. sayfada hata): kimliksiz sayaç kopyası; yoksa satır sıfır yazar.
+        if (hata?.kismiSayac && typeof hata.kismiSayac === 'object') tur$.sayac = hata.kismiSayac;
         const kod = Number.isInteger(hata?.status) ? `http_${hata.status}` : hata?.ag ??
           (hata?.message === 'worker_sayfa' ? 'worker_sayfa' : 'tur_hatasi');
         const nedenKodu = hata?.cause?.code ?? hata?.code;
@@ -85,7 +113,10 @@ function motoruBaslat({
           }, YENIDEN_DENEME_MS);
           yenidenDeneme?.unref?.();
         }
-      }).finally(() => durum.ucuslar.delete(ad));
+      }).finally(() => {
+        durum.ucuslar.delete(ad);
+        turSatiri(ad, basladi, deneme, tur$);
+      });
       durum.ucuslar.set(ad, ucus);
       return ucus;
     }

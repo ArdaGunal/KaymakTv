@@ -24,6 +24,7 @@ function motorKur(t, fetch, { acik = false, kilit = true, durumAc } = {}) {
   const yollar = [];
   const uyarilar = [];
   const sonuclar = [];
+  const turlar = [];
   let unrefSayisi = 0;
   motoruBaslat({
     ortam, saat: () => an, takvimOku: () => new Map(),
@@ -40,11 +41,11 @@ function motorKur(t, fetch, { acik = false, kilit = true, durumAc } = {}) {
       return zamanlayici;
     },
     zamanAsimiSil: (zamanlayici) => bekleyenler.delete(zamanlayici),
-    gunluk: { log: (satir) => sonuclar.push(satir), warn: (satir) => uyarilar.push(satir) },
+    gunluk: { log: (satir) => (satir.startsWith('[Bildirim] tur ') ? turlar : sonuclar).push(satir), warn: (satir) => uyarilar.push(satir) },
   });
   t.after(motoruDurdur);
   return {
-    ortam, bekleyenler, yollar, uyarilar, sonuclar, unrefSayisi: () => unrefSayisi,
+    ortam, bekleyenler, yollar, uyarilar, sonuclar, turlar, unrefSayisi: () => unrefSayisi,
     planla: araliklar.get(15 * DAKIKA), gonder: araliklar.get(DAKIKA),
     async ilerle(ms) {
       an += ms;

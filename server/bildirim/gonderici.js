@@ -44,55 +44,76 @@ function hedef(plan) {
   return { rota: tur === 'movie' ? 'film' : 'dizi', trakt_id };
 }
 
+// Hata nesnesine sayaçların kopyası numaralandırılamaz alan olarak eklenir (loglara ve JSON'a sızmaz).
+function kismiSayacEkle(hata, sayac) {
+  if (hata === null || typeof hata !== 'object') return;
+  try { Object.defineProperty(hata, 'kismiSayac', { value: { ...sayac }, configurable: true }); } catch { /* donmuş hata nesnesi */ }
+}
+
 async function gonderimTuru({ worker, takvimiDogrula, sablonlar, saat, dur, motorBaslangic }) {
-  const sayac = { kutu: 0, istek: 0, iptal: 0, cakisma: 0, hata: 0 };
-  for await (const sayfa of sayfalariOku(worker.gonderimAdaylari, { simdi: iso(saat()) }, dur)) {
-    const kimlikler = new Map();
-    for (const aday of sayfa) {
-      if (dur()) return sayac;
-      try {
-        const { plan, id, plan_surumu, duzeltme_id } = aday;
-        if (!plan.icerikler.length && !aday.geri_cek) throw new Error('teslim_uyeleri_yok');
-        const dogrulama = aday.geri_cek || aday.gonderilebilir === false ? {} : takvimiDogrula(plan.icerikler);
-        if (duzeltme_id && dogrulama.neden) continue;
-        const karar = gonderimKarari(aday, saat(), dogrulama.neden, motorBaslangic);
-        if (!karar) continue;
-        const pushBirimleri = karar.push_birim_anahtarlari;
-        const metinPlani = pushBirimleri ? { ...plan, birimler: plan.birimler.filter((b) => pushBirimleri.includes(b.anahtar)) } : plan;
-        const kutuGerekli = (karar.islem === 'hazirla' && !aday.kutu_id) ||
-          (karar.islem === 'duzelt' && !karar.geri_cek) || !!pushBirimleri;
-        const kutu = kutuGerekli ? {
-          ...kutuMetni(await sablonlar(), metinPlani, aday), hedef: hedef(plan),
-        } : undefined;
+  // sayfa / takvim_belirsiz*: yalnız ölçüm (104b §3.11, K-67: kimliksiz toplamlar). Karar mantığına girmez.
+  const sayac = { kutu: 0, istek: 0, iptal: 0, cakisma: 0, hata: 0, sayfa: 0, takvim_belirsiz: 0, takvim_belirsiz_gecmis: 0 };
+  try {
+    for await (const sayfa of sayfalariOku(worker.gonderimAdaylari, { simdi: iso(saat()) }, dur)) {
+      sayac.sayfa++;
+      const kimlikler = new Map();
+      for (const aday of sayfa) {
         if (dur()) return sayac;
-        const sonuc = await worker.teslim({
-          id, beklenen_plan_surumu: plan_surumu, beklenen_rev: plan.beklenen_rev,
-          icerikler: plan.icerikler, guncel_icerikler: dogrulama.icerikler, duzeltme_id, ...karar, kutu,
-        });
-        if (sonuc?.durum === 'cakisma') { sayac.cakisma++; continue; }
-        if (sonuc?.durum !== 'uygulandi' || !Array.isArray(sonuc.gonderim_idler)) throw new Error('teslim_yaniti');
-        if (karar.islem === 'iptal') sayac.iptal++;
-        if (karar.neden === 'ozet_tercihi_degisti') sayac.yenidenPlanla = true;
-        if (kutuGerekli) sayac.kutu++;
-        if (karar.push) for (const kimlik of sonuc.gonderim_idler) kimlikler.set(kimlik, aday);
-      } catch {
-        sayac.hata++;
+        try {
+          const { plan, id, plan_surumu, duzeltme_id } = aday;
+          if (!plan.icerikler.length && !aday.geri_cek) throw new Error('teslim_uyeleri_yok');
+          const dogrulama = aday.geri_cek || aday.gonderilebilir === false ? {} : takvimiDogrula(plan.icerikler);
+          if (duzeltme_id && dogrulama.neden) continue;
+          const karar = gonderimKarari(aday, saat(), dogrulama.neden, motorBaslangic);
+          if (!karar) {
+            if (dogrulama.neden === 'takvim_belirsiz') {
+              sayac.takvim_belirsiz++;
+              // Teslim planının push_son_an'ı (niyetinki yaratılışta bundan kopyalanır).
+              if (Date.parse(plan.push_son_an) <= saat()) sayac.takvim_belirsiz_gecmis++;
+            }
+            continue;
+          }
+          const pushBirimleri = karar.push_birim_anahtarlari;
+          const metinPlani = pushBirimleri ? { ...plan, birimler: plan.birimler.filter((b) => pushBirimleri.includes(b.anahtar)) } : plan;
+          const kutuGerekli = (karar.islem === 'hazirla' && !aday.kutu_id) ||
+            (karar.islem === 'duzelt' && !karar.geri_cek) || !!pushBirimleri;
+          const kutu = kutuGerekli ? {
+            ...kutuMetni(await sablonlar(), metinPlani, aday), hedef: hedef(plan),
+          } : undefined;
+          if (dur()) return sayac;
+          const sonuc = await worker.teslim({
+            id, beklenen_plan_surumu: plan_surumu, beklenen_rev: plan.beklenen_rev,
+            icerikler: plan.icerikler, guncel_icerikler: dogrulama.icerikler, duzeltme_id, ...karar, kutu,
+          });
+          if (sonuc?.durum === 'cakisma') { sayac.cakisma++; continue; }
+          if (sonuc?.durum !== 'uygulandi' || !Array.isArray(sonuc.gonderim_idler)) throw new Error('teslim_yaniti');
+          if (karar.islem === 'iptal') sayac.iptal++;
+          if (karar.neden === 'ozet_tercihi_degisti') sayac.yenidenPlanla = true;
+          if (kutuGerekli) sayac.kutu++;
+          if (karar.push) for (const kimlik of sonuc.gonderim_idler) kimlikler.set(kimlik, aday);
+        } catch {
+          sayac.hata++;
+        }
+      }
+      const ids = [...kimlikler.keys()];
+      for (let i = 0; i < ids.length && !dur(); i += PARTI) {
+        const parti = ids.slice(i, i + PARTI).filter((id) => gonderimKarari(kimlikler.get(id), saat(), null, motorBaslangic)?.push);
+        if (!parti.length) continue;
+        try {
+          const yanit = await worker.push({ gonderim_idler: parti });
+          const durumlar = new Map(yanit?.sonuclar?.map((r) => [r.id, r.durum]));
+          sayac.istek += parti.length;
+          sayac.hata += parti.filter((id) => !durumlar.has(id) || durumlar.get(id) === 'veritabani_hatasi').length;
+        } catch {
+          // Yeni deneme yaratma. Bir sonraki tur Worker'ın kalıcı niyet durumunu okur.
+          sayac.hata += parti.length;
+        }
       }
     }
-    const ids = [...kimlikler.keys()];
-    for (let i = 0; i < ids.length && !dur(); i += PARTI) {
-      const parti = ids.slice(i, i + PARTI).filter((id) => gonderimKarari(kimlikler.get(id), saat(), null, motorBaslangic)?.push);
-      if (!parti.length) continue;
-      try {
-        const yanit = await worker.push({ gonderim_idler: parti });
-        const durumlar = new Map(yanit?.sonuclar?.map((r) => [r.id, r.durum]));
-        sayac.istek += parti.length;
-        sayac.hata += parti.filter((id) => !durumlar.has(id) || durumlar.get(id) === 'veritabani_hatasi').length;
-      } catch {
-        // Yeni deneme yaratma. Bir sonraki tur Worker'ın kalıcı niyet durumunu okur.
-        sayac.hata += parti.length;
-      }
-    }
+  } catch (hata) {
+    // 104b §3.11 (Codex kod denetimi 1/5): dış hatada o ana kadarki kimliksiz toplamlar tur satırına taşınır.
+    kismiSayacEkle(hata, sayac);
+    throw hata;
   }
   return sayac;
 }

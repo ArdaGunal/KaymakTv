@@ -13,6 +13,7 @@ const { gonderimKarari, gonderimTuru } = require('../../server/bildirim/gonderic
 const { planTuru } = require('../../server/bildirim/planTuru');
 const { motorDurumuAc } = require('../../server/bildirim/durum');
 require('./motor-yeniden.test');
+require('./motor-olcum.test');
 
 const simdi = Date.parse('2026-11-22T12:00:00Z');
 const tarih = '2026-11-22T12:15:00.000Z';
@@ -81,7 +82,7 @@ test('Kutu ve niyet CAS ile yazılır, kayıp push yanıtında yalnız aynı niy
     },
   };
   const kos = () => gonderimTuru({ worker, takvimiDogrula: dogrula, sablonlar: async () => [sablon], saat: () => simdi, dur });
-  assert.deepEqual(await kos(), { kutu: 1, istek: 0, iptal: 0, cakisma: 1, hata: 1 });
+  assert.deepEqual(await kos(), { kutu: 1, istek: 0, iptal: 0, cakisma: 1, hata: 1, sayfa: 1, takvim_belirsiz: 0, takvim_belirsiz_gecmis: 0 });
   assert.equal((await kos()).istek, 0);
   assert.equal(pushSayisi, 1);
   assert.equal(kutular.size, 1);
@@ -147,7 +148,7 @@ test('Bozuk şablon atlanır, yalnız aynı dilde geçerli şablonla kutu ve pus
   const oncekiWarn = console.warn;
   console.warn = (mesaj) => gunluk.push(mesaj);
   try {
-    const basarili = { kutu: 1, istek: 1, iptal: 0, cakisma: 0, hata: 0 };
+    const basarili = { kutu: 1, istek: 1, iptal: 0, cakisma: 0, hata: 0, sayfa: 1, takvim_belirsiz: 0, takvim_belirsiz_gecmis: 0 };
     assert.deepEqual(await kos([...bozuk, ...uygulanamaz, en, sablon]), basarili);
     assert.deepEqual(await kos(bozuk), basarili);
     assert.deepEqual(await kos([grupSablonu], grup), basarili);
@@ -246,7 +247,7 @@ test('Kapalı varsayılan ve gece kapısı; plan kipinde tek uçuş ve yineleneb
     durumAc: () => ({ baslangic: simdi, kapat() {} }),
     aralik: (calis, ms) => { zamanlayicilar.push({ calis, ms }); },
     ilk: () => {}, aralikSil: () => {},
-    gunluk: { log: (satir) => sayaclar.push(JSON.parse(satir.slice(satir.indexOf('{')))), warn: assert.fail },
+    gunluk: { log: (satir) => satir.startsWith('[Bildirim] tur ') || sayaclar.push(JSON.parse(satir.slice(satir.indexOf('{')))), warn: assert.fail },
   };
   assert.equal(motoruBaslat({ ...secenek, ortam: { ...ortam, GECE_ISLERI: '0', MOTOR_GONDER: '1' } }), null);
   try {
