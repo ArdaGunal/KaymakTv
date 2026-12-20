@@ -10,7 +10,7 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import { notify } from '../../utils/confirmDialog';
+import { useMisafirGirisIste } from '../../hooks/useMisafirGirisIste';
 import { oturumKorumasiniAl } from '../../services/auth/sessionEpoch';
 import { eylemHatasiniBildir } from '../../utils/eylemHatasi';
 import MediaPoster from '../MediaPoster';
@@ -44,7 +44,8 @@ const GridCard = memo(({ data, cardWidth }: GridCardProps) => {
   }));
   const { toggleWatchlistStatus } = useLibraryActions();
   const { isGuest } = useAuth();
-  const { t, i18n } = useTranslation(['media', 'common']);
+  const girisIste = useMisafirGirisIste();
+  const { i18n } = useTranslation(['media', 'common']);
 
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const shadowAnim = useRef(new Animated.Value(0)).current;
@@ -97,10 +98,7 @@ const GridCard = memo(({ data, cardWidth }: GridCardProps) => {
   const busyRef = useRef(false);
   const handleWatchlist = async (e: any) => {
     e.stopPropagation?.();
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return;
-    }
+    if (isGuest) return girisIste();
     if (!traktId || isWatched || busyRef.current) return;
     busyRef.current = true;
     const guncel = oturumKorumasiniAl();

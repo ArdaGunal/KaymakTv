@@ -39,7 +39,7 @@ function GoogleGirisWeb({ etkin, giris }: Props) {
   const { t } = useTranslation('common');
   const { girisYap, durum, hata } = giris;
   const { buttonElementId, loadError } = useGoogleSignIn((idToken, nonce) => {
-    void girisYap(idToken, nonce);
+    if (etkin && durum === 'bos') void girisYap(idToken, nonce);
   });
 
   return (
@@ -48,6 +48,7 @@ function GoogleGirisWeb({ etkin, giris }: Props) {
           unmount edilirse bir daha çizilmiyor. Onay yokken yalnız soluk ve
           dokunulmaz; çalışırken gizli. */}
       <View
+        {...{ inert: !etkin || durum !== 'bos' }}
         pointerEvents={etkin && durum === 'bos' ? 'auto' : 'none'}
         style={[styles.gisOuter, !etkin && styles.pasif, durum !== 'bos' && styles.gizli]}
       >
@@ -67,6 +68,7 @@ function GoogleGirisNative({ etkin, giris }: Props) {
   const [yerelHata, setYerelHata] = useState<string | null>(null);
 
   const bas = async () => {
+    if (!etkin || durum !== 'bos') return;
     setYerelHata(null);
     const sonuc = await signIn();
     if (!sonuc.ok) {

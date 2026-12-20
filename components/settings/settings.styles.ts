@@ -83,6 +83,7 @@ export const styles = StyleSheet.create({
   },
   tertiaryRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap', // 360 dp + büyük yazıda Türkçe satır iki kenardan taşıyordu
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
@@ -135,8 +136,17 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
-    gap: 10,
-    paddingHorizontal: 8,
+    paddingRight: 8,
+  },
+  // Gerçek dokunma hedefi. `hitSlop` web'de yok sayılır; 48, Android'de yuvarlamadan sonra da 44'ün üstünde kalır.
+  onayKutusu: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gorunmez: {
+    opacity: 0,
   },
   checkboxText: {
     color: nativeColor('body', '#cbd5e1'),

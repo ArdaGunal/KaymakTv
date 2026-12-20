@@ -15,7 +15,7 @@ T.ok('Vitrinlerde gizli kapi izi yok', ['app/(public)/index.tsx', 'app/(public)/
 T.H('Giris ekrani');
 const ekran = oku('app/(public)/settings.tsx');
 const trakt = ekran.indexOf('<TraktGirisDugmesi'), google = ekran.indexOf('<GoogleGirisDugmesi'), veya = ekran.indexOf('<OrDivider');
-T.ok('Google dugmesi Trakt dugmesinin ALTINDA, VEYA ayracinin USTUNDE', trakt > -1 && google > trakt && veya > google);
+T.ok('Google dugmesi Trakt dugmesinin USTUNDE, ikisi de VEYA ayracindan once', google > -1 && trakt > google && veya > trakt);
 // M536 (GIRIS-TASARIM-01): iki dugme AYNI olcu — web genisligi tek sabitte, Google cizimi ona bagli.
 const td = oku('components/auth/TraktGirisDugmesi.tsx'), gis = oku('hooks/useGoogleSignIn.ts');
 const gen = Number((td.match(/GIRIS_DUGME_GENISLIK_WEB = (\d+)/) || [])[1]);
@@ -64,4 +64,84 @@ T.ok('Faz 4: kanca kasa girisini saveTokens ile acar, yalniz giris ekrani kasa i
 T.H('Ceviri');
 const tr = JSON.parse(oku('locales/tr/common.json')), en = JSON.parse(oku('locales/en/common.json'));
 T.ok('googleSigningIn + googleTraktIleGir TR + EN', ['googleSigningIn', 'googleTraktIleGir'].every((k) => !!tr[k] && !!en[k]));
+T.H('F3: sahte Google yaniti, gercek hesap kancasi');
+T.ok('Web cercevesi etkin degilken inert', dugme.includes("inert: !etkin || durum !== 'bos'"));
+T.ok('Giris surerken kutu kilitli', ekran.includes("google.durum === 'calisiyor'") && ekran.includes('disabled={kilitli}'));
+const { tsLoader } = await import('../ts-test-loader.mjs');
+const izin = { current: false };
+const ag = [];
+let durdur, temizle;
+const giris = tsLoader(root, {
+  react: {
+    useState: x => [x, () => {}], useRef: current => ({ current }),
+    useLayoutEffect: f => { temizle = f(); },
+  },
+  'expo-router': { useRouter: () => ({ replace: () => ag.push('rota') }) },
+  'react-i18next': { useTranslation: () => ({ t: k => k }) },
+  '../context/AuthContext': { useAuth: () => ({ saveGoogleSession: () => ag.push('oturum'), saveTokens: () => ag.push('kasa') }) },
+  '../services/api/googleAuth': {
+    checkGoogleAccount: async () => { ag.push('check'); return new Promise(r => { durdur = r; }); },
+    createGoogleOnlyAccount: async () => { ag.push('create_new'); return { sessionToken: 'test' }; },
+  },
+  '../services/auth/cikisTemizligi': { googleOturumunuKapat: () => {} },
+  '../utils/errorLog': { logError: (_, e) => { throw e; } },
+})('hooks/useGoogleHesapGiris.ts').useGoogleHesapGiris(izin);
+izin.current = true;
+const gecikmisYanit = () => giris.girisYap('test');
+izin.current = false;
+await gecikmisYanit();
+T.ok('Onayi geri alinan yanit: sifir istek', ag.length === 0);
+for (const cevap of [{ status: 'unlinked' }, { status: 'linked', sessionToken: 'test' }, { status: 'linked', kasaGirisi: {} }]) {
+  izin.current = true;
+  ag.length = 0;
+  const bekleyen = gecikmisYanit();
+  izin.current = false;
+  durdur(cevap);
+  await bekleyen;
+  T.ok('Kontrolde onay kalkti: hesap ve oturum yok', ag.join() === 'check');
+}
+ag.length = 0;
+izin.current = true;
+const basarili = gecikmisYanit();
+await gecikmisYanit();
+durdur({ status: 'unlinked' });
+await basarili;
+T.ok('Onayli cift yanit tek islem', ag.join() === 'check,create_new,oturum,rota');
+temizle();
+ag.length = 0;
+await gecikmisYanit();
+T.ok('Ekran kapandiktan sonra yanit atilir', ag.length === 0);
+
+T.H('E2: hata, ekran kapansa da gunluge yazilir');
+// `yanit`: check sonucu ya da atilan hata. `kapat`: yanit gelmeden ekran kapanir.
+async function hataliGiris(yanit, kapat) {
+  const olay = [];
+  let bitir, sok;
+  const { girisYap } = tsLoader(root, {
+    react: {
+      useState: x => [x, v => olay.push(`durum:${v}`)], useRef: current => ({ current }),
+      useLayoutEffect: f => { sok = f(); },
+    },
+    'expo-router': { useRouter: () => ({ replace: () => olay.push('rota') }) },
+    'react-i18next': { useTranslation: () => ({ t: k => k }) },
+    '../context/AuthContext': { useAuth: () => ({ saveGoogleSession() {}, saveTokens() {} }) },
+    '../services/api/googleAuth': { checkGoogleAccount: () => new Promise((coz, at) => { bitir = () => (yanit instanceof Error ? at(yanit) : coz(yanit)); }) },
+    '../services/auth/cikisTemizligi': { googleOturumunuKapat: () => olay.push('google-kapat') },
+    '../utils/errorLog': { logError: (yer, e) => olay.push(`gunluk:${yer}:${e.message}`) },
+  })('hooks/useGoogleHesapGiris.ts').useGoogleHesapGiris({ current: true });
+  const bekleyen = girisYap('test');
+  olay.length = 0;
+  if (kapat) sok();
+  bitir();
+  await bekleyen;
+  return olay.join();
+}
+const agHatasi = new Error('ag');
+const traktHatasi = Object.assign(new Error('trakt'), { code: 'trakt_ile_gir' });
+const traktYaniti = { status: 'linked', traktLinked: true };
+T.ok('Ekran kapali + gercek hata: gunluk var, ekran durumu yok', await hataliGiris(agHatasi, true) === 'gunluk:googleGiris.girisYap:ag');
+T.ok('Ekran acik + gercek hata: gunluk ve gorunur hata', await hataliGiris(agHatasi, false) === 'gunluk:googleGiris.girisYap:ag,durum:accountCreateError,durum:bos');
+T.ok('trakt_ile_gir kodu hata sayilmaz; ekran kapaliyken de Google oturumu kapanir', await hataliGiris(traktHatasi, true) === 'google-kapat');
+T.ok('trakt_ile_gir kodu, ekran acik: kart acilir', await hataliGiris(traktHatasi, false) === 'google-kapat,durum:trakt_ile_gir');
+T.ok('trakt_ile_gir yaniti, ekran kapali: Google oturumu kapanir', await hataliGiris(traktYaniti, true) === 'google-kapat');
 T.bitir();

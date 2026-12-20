@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useLayoutEffect, type RefObject } from 'react';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { checkGoogleAccount, createGoogleOnlyAccount, type GoogleBagliHesap } from '../services/api/googleAuth';
@@ -21,7 +21,13 @@ export type GoogleGirisDurumu = 'bos' | 'calisiyor' | 'trakt_ile_gir';
  * ⚠️ M501'de düğme doğrudan `create_new` çağırıyordu → Trakt'lı kişi Google'a basınca ikinci,
  * boş hesap açılıyordu (M502'de kapatıldı).
  */
-export function useGoogleHesapGiris() {
+export function useGoogleHesapGiris(onay: RefObject<boolean>) {
+  const aktif = useRef(false);
+  const mesgul = useRef(false);
+  useLayoutEffect(() => {
+    aktif.current = true;
+    return () => { aktif.current = false; };
+  }, []);
   const { saveGoogleSession, saveTokens } = useAuth();
   const router = useRouter();
   const { t } = useTranslation('common');
@@ -35,7 +41,19 @@ export function useGoogleHesapGiris() {
     router.replace('/(protected)/(tabs)/explore');
   };
 
+  // Web penceresi ve native hesap seçicisi, açıldıkları andaki onayı kullanamaz.
+  const onayGecerli = () => {
+    if (!aktif.current) return false;
+    if (onay.current) return true;
+    setDurum('bos');
+    // Kutu boşken ortak onay açıklamasını ekran gösterir. Eski bir hata bırakma.
+    setHata(null);
+    return false;
+  };
+
   const girisYap = async (idToken: string, nonce?: string) => {
+    if (mesgul.current || !onayGecerli()) return;
+    mesgul.current = true;
     setHata(null);
     setDurum('calisiyor');
     try {
@@ -43,6 +61,10 @@ export function useGoogleHesapGiris() {
       // doğrular. Aynı belge `check` + `create_new` için kullanılabilir (sunucuda tek kullanım yok).
       const kontrol = await checkGoogleAccount(idToken, nonce ?? '', true);
       const adim = googleGirisAdimi(kontrol);
+      // M525 (e): oturum açılmadı → yerel Google oturumu da kapansın; «Vazgeç» + tekrar Google
+      // hesap seçtirmeden aynı hesabı almasın (D8 ile aynı ilke). Ekran kapanmış olsa da kapatılır.
+      if (adim === 'trakt_ile_gir') void googleOturumunuKapat();
+      if (!onayGecerli()) return;
       if (adim === 'kasa' && kontrol.status === 'linked' && kontrol.kasaGirisi) {
         await saveTokens(kontrol.kasaGirisi.erisim, kontrol.kasaGirisi.kaymakOturum, kontrol.userId);
         router.replace('/(protected)/(tabs)/explore');
@@ -50,9 +72,6 @@ export function useGoogleHesapGiris() {
       }
       if (adim === 'trakt_ile_gir') {
         setBagliHesap(kontrol.status === 'linked' ? kontrol.hesap ?? null : null);
-        // M525 (e): oturum açılmadı → yerel Google oturumu da kapansın; «Vazgeç» + tekrar Google
-        // hesap seçtirmeden aynı hesabı almasın (D8 ile aynı ilke).
-        void googleOturumunuKapat();
         setDurum('trakt_ile_gir');
         return;
       }
@@ -60,18 +79,24 @@ export function useGoogleHesapGiris() {
         await oturumAc(kontrol.sessionToken);
         return;
       }
+      if (!onayGecerli()) return;
       const sonuc = await createGoogleOnlyAccount(idToken, nonce ?? '');
+      if (!onayGecerli()) return;
       await oturumAc(sonuc.sessionToken, { username: sonuc.username, avatarUrl: sonuc.avatarUrl });
     } catch (error: any) {
-      if (error?.code === 'trakt_ile_gir') {
-        void googleOturumunuKapat();
+      const traktIleGir = error?.code === 'trakt_ile_gir';
+      // Önce günlük ve temizlik, sonra ekran: ekran kapandıysa da hata kaybolmaz (AI_RULES §2).
+      if (traktIleGir) void googleOturumunuKapat();
+      else logError('googleGiris.girisYap', error);
+      if (!onayGecerli()) return;
+      if (traktIleGir) {
         setDurum('trakt_ile_gir');
         return;
       }
-      // AI_RULES §2: sessiz başarısızlık YASAK.
-      logError('googleGiris.girisYap', error);
       setHata(t('accountCreateError', 'Hesap oluşturulamadı, tekrar dene.'));
       setDurum('bos');
+    } finally {
+      mesgul.current = false;
     }
   };
 
