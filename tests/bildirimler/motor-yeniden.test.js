@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { DAKIKA } = require('../../server/bildirim/ayar');
+const { DAKIKA, PLAN_PARTI } = require('../../server/bildirim/ayar');
 const { motoruBaslat, motoruDurdur } = require('../../server/bildirim');
 const { workerIstemcisi } = require('../../server/bildirim/worker');
 
@@ -100,12 +100,17 @@ test('Sürekli 502 alan tek kullanıcı sonraki kullanıcıları ve normal turla
 test('Başarılı plan yazımı ve kalıcı hata geçici hata dizisini sıfırlar', async (t) => {
   const durumlar = [502, 503, 200, 522, 524, 400, 502, 503, 200];
   const motor = motorKur(t, (yol, _, girdi) => {
-    if (yol.endsWith('/plan-girdisi')) return planSayfasi(durumlar.map((_, i) => String(i)));
+    if (yol.endsWith('/plan-girdisi')) {
+      // Worker gibi limit'e uyar; geçici hata dizisi sayfa sınırını aşar (PLAN_PARTI).
+      const bas = girdi.sonraki === null ? 0 : Number(girdi.sonraki) + 1;
+      const kimlikler = durumlar.map((_, i) => String(i)).slice(bas, bas + girdi.limit);
+      return planSayfasi(kimlikler, bas + girdi.limit < durumlar.length ? kimlikler.at(-1) : null);
+    }
     const status = durumlar[girdi.user_id];
     return status === 200 ? planYazildi() : http(status);
   });
   await motor.planla();
-  assert.equal(motor.yollar.length, durumlar.length + 1);
+  assert.equal(motor.yollar.length, durumlar.length + Math.ceil(durumlar.length / PLAN_PARTI));
   assert.match(motor.sonuclar[0], /"eklenen":2,.*"hata":7,"terk":7/);
   assert.equal(motor.bekleyenler.size, 0);
 });

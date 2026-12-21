@@ -1,4 +1,4 @@
-const { UFUK, DUYURU_TTL, DAKIKA, SAAT, GUN } = require('./ayar');
+const { UFUK, DUYURU_TTL, DAKIKA, SAAT, GUN, PLAN_PARTI } = require('./ayar');
 const { iso } = require('./zaman');
 const { kokKimligi, planlariHesapla } = require('./planlayici');
 const { sayfalariOku, geciciWorkerHatasi } = require('./worker');
@@ -63,7 +63,7 @@ async function planTuru({ worker, arsivTakvimi, filmTurleriniCoz, saat, dur, mot
   const istek = { simdi: iso(simdi), ufuk: iso(simdi + UFUK), olay_baslangici: iso(Math.max(motorBaslangic, simdi - DUYURU_TTL)) };
   const terkEt = () => { sayac.hata++; sayac.terk++; };
   let ardisikGeciciYazmaHatasi = 0;
-  for await (const sayfa of sayfalariOku(worker.planGirdisi, istek, dur)) {
+  for await (const sayfa of sayfalariOku(worker.planGirdisi, istek, dur, PLAN_PARTI)) {
     const kimlikler = new Map();
     const girdiler = [];
     for (const girdi of sayfa) {

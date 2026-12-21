@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { motorKapilari, DAKIKA } = require('../../server/bildirim/ayar');
+const { motorKapilari, DAKIKA, PARTI, PLAN_PARTI } = require('../../server/bildirim/ayar');
 const { motoruBaslat, motoruDurdur } = require('../../server/bildirim');
 const { workerIstemcisi, sayfalariOku } = require('../../server/bildirim/worker');
 const { arsivTakvimi, takvimiDogrula } = require('../../server/bildirim/depo');
@@ -409,4 +409,39 @@ test('Geçersiz girdi, bozuk arşiv ve 413 diğer kullanıcıları engellemez', 
     arsivTakvimi: () => new Map([['show:9', { bozuk: true }]]), filmTurleriniCoz: async () => {} });
   assert.deepEqual(yazilan, ['buyuk', 'saglam']);
   assert.deepEqual([sonuc.kullanici, sonuc.hata, sonuc.terk, sonuc.eklenen], [4, 3, 3, 1]);
+});
+
+test('Plan girdisi PLAN_PARTI ile sayfalanır; gönderim adayları PARTI ile kalır', async () => {
+  assert.ok(PLAN_PARTI >= 1 && PLAN_PARTI < PARTI && PARTI === 100);
+  const kullanicilar = Array.from({ length: 2 * PLAN_PARTI + 1 }, (_, i) => `k${String(i).padStart(2, '0')}`);
+  const limitler = [];
+  const yazilan = [];
+  const worker = {
+    planGirdisi: async ({ limit, sonraki }) => {
+      limitler.push(limit);
+      const bas = sonraki === null ? 0 : kullanicilar.indexOf(sonraki) + 1;
+      const satirlar = kullanicilar.slice(bas, bas + limit).map((user_id) => ({ user_id, goruntu: 's',
+        zaman_dilimi: 'UTC', takip: [], onceki: [], izlenen: [], olaylar: [] }));
+      return { satirlar, sonraki: bas + limit < kullanicilar.length ? satirlar.at(-1).user_id : null };
+    },
+    planYaz: async ({ user_id }) => {
+      yazilan.push(user_id);
+      return { durum: 'uygulandi', eklenen: 0, degisen: 0, ayni: 0, iptal: 0, duzeltme: 0 };
+    },
+  };
+  const sonuc = await planTuru({ worker, dur, saat: () => simdi, motorBaslangic: simdi - 100,
+    arsivTakvimi: () => new Map(), filmTurleriniCoz: async () => {} });
+  assert.deepEqual(limitler, [PLAN_PARTI, PLAN_PARTI, PLAN_PARTI]);
+  assert.deepEqual(yazilan, kullanicilar);
+  assert.deepEqual([sonuc.kullanici, sonuc.hata], [kullanicilar.length, 0]);
+
+  const gonderimLimitleri = [];
+  await gonderimTuru({ worker: { gonderimAdaylari: async ({ limit }) => { gonderimLimitleri.push(limit); return sayfa([]); } },
+    takvimiDogrula: dogrula, sablonlar: [], saat: () => simdi, dur, motorBaslangic: simdi - 100 });
+  assert.deepEqual(gonderimLimitleri, [PARTI]);
+  const varsayilan = [];
+  for await (const _ of sayfalariOku(async ({ limit }) => { varsayilan.push(limit); return sayfa([]); }, {}, dur)) { /* boş */ }
+  assert.deepEqual(varsayilan, [PARTI]);
+  const fazla = sayfalariOku(async () => sayfa(Array(PLAN_PARTI + 1).fill({})), {}, dur, PLAN_PARTI);
+  await assert.rejects(fazla.next(), /worker_sayfa/);
 });

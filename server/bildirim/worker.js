@@ -141,14 +141,14 @@ function workerIstemcisi({ workerUrl, motorSir, pushSir, fetch = globalThis.fetc
   }]));
 }
 
-async function* sayfalariOku(oku, girdi, dur) {
+async function* sayfalariOku(oku, girdi, dur, limit = PARTI) {
   let sonraki = null;
   const gorulen = new Set();
   do {
     if (dur()) return;
-    const yanit = await oku({ ...girdi, sonraki, limit: PARTI });
+    const yanit = await oku({ ...girdi, sonraki, limit });
     sonraki = yanit?.sonraki;
-    if (!Array.isArray(yanit?.satirlar) || yanit.satirlar.length > PARTI ||
+    if (!Array.isArray(yanit?.satirlar) || yanit.satirlar.length > limit ||
         !(sonraki === null || (typeof sonraki === 'string' && sonraki && !gorulen.has(sonraki)))) {
       throw new Error('worker_sayfa');
     }
