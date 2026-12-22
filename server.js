@@ -102,6 +102,9 @@ app.use(corsMiddleware);
 // cache MISS'te Pi→Cloudflare hattını rahatlatır. Düşük öncelik olarak
 // kayda geçmişti, düşük risk olduğu için de eklendi.
 app.use(compression());
+// 🔴 Genel gövde ayrıştırıcısından ÖNCE: köprünün gövdesi Trakt anahtarı taşır, bozuk gövdede varsayılan hata
+// yolu gövdeden parça yazardı. Kendi ayrıştırıcısı ve hata yanıtı var (`server/traktKopru.js` madde 5).
+app.use('/api/trakt-kopru', require('./server/traktKopru'));
 app.use(express.json());
 
 // `/api/trakt-proxy`'nin dört handler'ı da (GET/POST/DELETE/PUT) aynı kapıdan
@@ -164,9 +167,8 @@ app.use('/api/tmdb', require('./server/tmdbProxy'));
 // zıt güvenlik sözleşmeleri; gerekçe: server/traktCatalog.js başlığı.
 app.use('/api/trakt-catalog', require('./server/traktCatalog'));
 
-// Worker'ın sırlı iç kapıları: §C30 eksikte çekme · Trakt köprüsü (1015 — TRAKT_KASA_PLANI §6.2).
+// Worker'ın sırlı iç kapısı: §C30 eksikte çekme. (Trakt köprüsü yukarıda, `express.json()`'dan önce.)
 app.use('/api/katalog-cek', require('./server/katalogCek'));
-app.use('/api/trakt-kopru', require('./server/traktKopru'));
 
 // K8 (M531) — LazyFetch + arşiv sağlık ucu (salt okuma, sırsız; gerekçe dosya başlığında).
 app.use('/api/health', require('./server/saglik'));

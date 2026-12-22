@@ -1,0 +1,21 @@
+[
+  {"yol":"/sync/history?page=3&limit=250&end_at=2026-12-10T08%3A09%3A10.123Z","istek":{"uc":"gecmis","sayfa":3,"sinir":250,"bitis":"2026-12-10T08:09:10.123Z"}},
+  {"yol":"/sync/ratings/shows?page=3&limit=250","istek":{"uc":"puan_dizi","sayfa":3,"sinir":250}},
+  {"yol":"/sync/ratings/seasons?page=3&limit=250","istek":{"uc":"puan_sezon","sayfa":3,"sinir":250}},
+  {"yol":"/sync/ratings/episodes?page=3&limit=250","istek":{"uc":"puan_bolum","sayfa":3,"sinir":250}},
+  {"yol":"/sync/ratings/movies?page=3&limit=250","istek":{"uc":"puan_film","sayfa":3,"sinir":250}},
+  {"yol":"/sync/watchlist/shows?page=3&limit=250","istek":{"uc":"liste_dizi","sayfa":3,"sinir":250}},
+  {"yol":"/sync/watchlist/movies?page=3&limit=250","istek":{"uc":"liste_film","sayfa":3,"sinir":250}},
+  {"yol":"/sync/favorites/shows?page=3&limit=250","istek":{"uc":"favori_trakt_dizi","sayfa":3,"sinir":250}},
+  {"yol":"/sync/favorites/movies?page=3&limit=250","istek":{"uc":"favori_trakt_film","sayfa":3,"sinir":250}},
+  {"yol":"/users/hidden/progress_watched?type=show&page=3&limit=250","istek":{"uc":"gizli_dizi","sayfa":3,"sinir":250}},
+  {"yol":"/users/hidden/calendar?type=movie&page=3&limit=250","istek":{"uc":"gizli_film","sayfa":3,"sinir":250}},
+  {"yol":"/users/hidden/dropped?page=3&limit=250","istek":{"uc":"birakilan","sayfa":3,"sinir":250}},
+  {"yol":"/sync/history?page=2&limit=100&start_at=2026-11-01T00%3A00%3A00.000Z&end_at=2026-12-10T08%3A09%3A10.123Z","istek":{"uc":"esitleme","sayfa":2,"sinir":100,"baslangic":"2026-11-01T00:00:00.000Z","bitis":"2026-12-10T08:09:10.123Z"}},
+  {"yol":"/users/me/following","istek":{"uc":"takip"}},
+  {"yol":"/users/settings","istek":{"uc":"liste_kimlik"}},
+  {"yol":"/users/me/lists?page=1&limit=100","istek":{"uc":"liste_dizini","sayfa":1,"sinir":100}},
+  {"yol":"/users/me/lists/12345","istek":{"uc":"liste_ozet","listeId":12345}},
+  {"yol":"/users/me/lists/12345/items","istek":{"uc":"liste_oge","listeId":12345}},
+  {"yol":"/users/me/lists/12345/items?page=2&limit=500","istek":{"uc":"liste_oge_sayfa","listeId":12345,"sayfa":2,"sinir":500}}
+]

@@ -12,6 +12,10 @@
 //      bütün kullanıcıların kasa yenilemesini aç bırakamasın (plan: docs/design/TRAKT_CIHAZ_KODU_PLANI.md §3.1).
 //   3. Girdi dar: yol ve sorgu dışarıdan ALINMAZ.
 //   4. Anahtar, kod ve gövde LOG'A YAZILMAZ; yalnız işlem + Trakt durum kodu.
+//   5. KENDİ GÖVDE AYRIŞTIRICISI: `server.js` bu ucu genel `express.json()`'dan ÖNCE bağlar. Bozuk gövdede
+//      Express'in varsayılan hata yolu `SyntaxError` metnini (gövdeden parça taşır) günlüğe ve yanıta yazar.
+//      Burada sır doğrulanmadan gövde okunmaz, okunamayan gövde sabit yanıt alır.
+//   6. `oku` (Trakt veri okuması, 1015) ayrı dosyada ve ayrı kovada: `traktKopruOku.js`.
 //
 // ZARF: Trakt'a gidildiyse cevap her zaman HTTP 200 `{ ok: true, status, veri, metin }`. Worker bununla
 // «Pi Trakt'a gitti» ile «Pi'ye ulaşılamadı»yı ayırır: yenileme anahtarı tek kullanımlık olduğu için
@@ -22,6 +26,7 @@ const express = require('express');
 const axios = require('axios');
 const { rateLimit } = require('express-rate-limit');
 const { TRAKT_PKCE_TOKEN_URL, isAllowedRedirectUri, isValidCodeVerifier, pkceTokenPayload } = require('./traktPkce');
+const { okuSinirlayici, okuIsle } = require('./traktKopruOku');
 
 const DAKIKA_SINIRI = 600;
 // Worker'ın Pi'yi bekleme süresinden (10 sn) KISA: Trakt yanıt vermezse Worker zarfı yine alabilsin.
@@ -117,11 +122,23 @@ function istegiKur(govde, ortam) {
   return null;
 }
 
-router.post('/', (req, res, next) => {
-  // Sır kontrolü SINIRLAYICIDAN ÖNCE: sırsız istek kovayı tüketemesin.
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  // Sır kontrolü gövde okumasından ve SINIRLAYICIDAN ÖNCE: sırsız istek kovayı tüketemesin.
   if ((process.env.PI_SYNC_SECRET || '').length < 32) return res.status(503).json({ ok: false, durum: 'kapali' });
   if (!sirDogru(req.get('x-kaymak-sync-secret'))) return res.status(401).json({ ok: false, durum: 'yetkisiz' });
   return next();
+});
+router.use(express.json());
+// `err` nesnesi gövdeyi taşır (`err.body`, `err.message`): hiçbir alanı yazılmaz ya da yanıtlanmaz.
+router.use((err, _req, res, _next) => {
+  console.warn('[trakt-kopru] istek gövdesi okunamadı');
+  return res.status(err?.status === 413 ? 413 : 400).json({ ok: false, durum: 'gecersiz' });
+});
+
+router.post('/', (req, res, next) => {
+  if (req.body?.islem !== 'oku') return next();
+  return okuSinirlayici(req, res, () => okuIsle(req, res));
 }, sinirlayici, async (req, res) => {
   const istek = istegiKur(req.body, process.env);
   if (!istek) return res.status(400).json({ ok: false, durum: 'gecersiz' });

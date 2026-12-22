@@ -161,6 +161,7 @@ const TAKIMLAR = [
   { ad: 'giris-kilidi', grup: 'arayuz', dosya: 'arayuz/giris-kilidi.test.mjs', aciklama: 'GIRIS-KILIT-01: kartin hesabi Trakt donusunde denetlenir, uyusmazlikta oturum acilmaz' },
   { ad: 'trakt-oturumu', grup: 'arayuz', dosya: 'arayuz/trakt-oturumu.test.mjs', aciklama: 'Trakt kasasi Faz 3: tek yenileme yolu, gecici hata cikisa atmaz, eski cihaz tasimasi' },
   { ad: 'trakt-kopru', grup: 'arayuz', dosya: 'sunucu/trakt-kopru.test.js', aciklama: 'Worker Trakt oturum cagrilari Pi koprusunden: sir, dar girdi, zarf, log temizligi' },
+  { ad: 'trakt-kopru-oku', grup: 'sunucu', dosya: 'sunucu/trakt-kopru-oku.test.js', aciklama: 'v1.0.4 C3: 1015 alan okuma; SSRF, sifir kayit, zaman asimi, kova (gercek server.js, ag yok)' },
   { ad: 'supabase-isitma', grup: 'arayuz', dosya: 'sunucu/supabase-isitma.test.js', aciklama: 'HIZ-02: 4 dk kucuk okuma, iki yol, sir ayrimi, sayac, log temizligi' },
   // GNL-SERVER tasimasi (kaymakchat 001 D1-D8): varsayilanlar Pi'nin bugunku davranisi.
   { ad: 'gece-isleri', grup: 'sunucu', dosya: 'sunucu/gece-isleri.test.js', aciklama: 'Tasima D1: GECE_ISLERI yalniz tam 0 kapatir, bes zamanlayici tek kapidan, saglik bayragi' },
