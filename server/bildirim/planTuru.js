@@ -1,7 +1,10 @@
 const { UFUK, DUYURU_TTL, DAKIKA, SAAT, GUN, PLAN_PARTI } = require('./ayar');
 const { iso } = require('./zaman');
 const { kokKimligi, planlariHesapla } = require('./planlayici');
-const { sayfalariOku, geciciWorkerHatasi } = require('./worker');
+const { geciciWorkerHatasi } = require('./worker');
+const { planSayfalari, yeniOkumaOlcumu } = require('./planOkuma');
+const { sogumaKur } = require('./soguma');
+const { kismiSayacEkle } = require('./kismiSayac');
 
 function filmTuru(veri, tarih) {
   const turler = new Set();
@@ -56,65 +59,91 @@ function kullaniciKimlikleri(girdi) {
   return kimlikler;
 }
 
-async function planTuru({ worker, arsivTakvimi, filmTurleriniCoz, saat, dur, motorBaslangic }) {
+// olcum (tur satırı, kimliksiz): islenen = sonuca bağlanan kullanıcı (yazılan, çakışan, terk, ertelenen),
+// ertelenen = soğumada olduğu için planYaz'ı atlanan, tek_okuma* = planOkuma.js. soguma motorla yaşar (index.js).
+async function planTuru({
+  worker, arsivTakvimi, filmTurleriniCoz, saat, dur, motorBaslangic,
+  soguma = sogumaKur(), olcum = { islenen: 0, ertelenen: 0, ...yeniOkumaOlcumu() },
+}) {
   const simdi = saat();
   const sayac = { kullanici: 0, aday: 0, eklenen: 0, degisen: 0, ayni: 0, iptal: 0, duzeltme: 0, cakisma: 0,
     hata: 0, terk: 0, kategori: {} };
   const istek = { simdi: iso(simdi), ufuk: iso(simdi + UFUK), olay_baslangici: iso(Math.max(motorBaslangic, simdi - DUYURU_TTL)) };
-  const terkEt = () => { sayac.hata++; sayac.terk++; };
+  const terkEt = () => { sayac.hata++; sayac.terk++; olcum.islenen++; };
   let ardisikGeciciYazmaHatasi = 0;
-  for await (const sayfa of sayfalariOku(worker.planGirdisi, istek, dur, PLAN_PARTI)) {
-    const kimlikler = new Map();
-    const girdiler = [];
-    for (const girdi of sayfa) {
-      if (dur()) return sayac;
-      sayac.kullanici++;
-      try {
-        const kullaniciKokleri = kullaniciKimlikleri(girdi);
-        for (const { tur, trakt_id } of kullaniciKokleri) {
-          const k = { tur, trakt_id };
-          kimlikler.set(kokKimligi(k), k);
+  try {
+    await planSayfalariniIsle();
+  } catch (hata) {
+    kismiSayacEkle(hata, sayac);
+    throw hata;
+  }
+  return sayac;
+
+  async function planSayfalariniIsle() {
+    for await (const sayfa of planSayfalari({ oku: worker.planGirdisi, girdi: istek, dur, saat, olcum, limit: PLAN_PARTI })) {
+      const kimlikler = new Map();
+      const girdiler = [];
+      for (const girdi of sayfa) {
+        if (dur()) return;
+        sayac.kullanici++;
+        try {
+          const kullaniciKokleri = kullaniciKimlikleri(girdi);
+          for (const { tur, trakt_id } of kullaniciKokleri) {
+            const k = { tur, trakt_id };
+            kimlikler.set(kokKimligi(k), k);
+          }
+          girdiler.push({ girdi, kullaniciKokleri });
+        } catch {
+          terkEt();
         }
-        girdiler.push({ girdi, kullaniciKokleri });
-      } catch {
-        terkEt();
       }
-    }
-    const kokler = arsivTakvimi([...kimlikler.values()]);
-    await filmTurleriniCoz(kokler, simdi, dur);
-    for (const { girdi, kullaniciKokleri } of girdiler) {
-      if (dur()) return sayac;
-      let plan;
-      try {
-        if (kullaniciKokleri.some((k) => kokler.get(kokKimligi(k))?.bozuk)) throw new Error('takvim_bozuk');
-        plan = planlariHesapla({ girdi, kokler, simdi, motorBaslangic });
-      } catch {
-        terkEt();
-        continue;
-      }
-      const { planlar, duzeltmeler, korunanlar } = plan;
-      sayac.aday += planlar.length;
-      for (const { kategori } of planlar) sayac.kategori[kategori] = (sayac.kategori[kategori] ?? 0) + 1;
-      try {
-        const sonuc = await worker.planYaz({ user_id: girdi.user_id, goruntu: girdi.goruntu, planlar, duzeltmeler, korunanlar });
-        ardisikGeciciYazmaHatasi = 0;
-        if (sonuc?.durum === 'cakisma') {
-          sayac.cakisma++;
+      const kokler = arsivTakvimi([...kimlikler.values()]);
+      await filmTurleriniCoz(kokler, simdi, dur);
+      for (const { girdi, kullaniciKokleri } of girdiler) {
+        if (dur()) return;
+        let plan;
+        try {
+          if (kullaniciKokleri.some((k) => kokler.get(kokKimligi(k))?.bozuk)) throw new Error('takvim_bozuk');
+          plan = planlariHesapla({ girdi, kokler, simdi, motorBaslangic });
+        } catch {
+          terkEt();
           continue;
         }
-        const alanlar = ['eklenen', 'degisen', 'ayni', 'iptal', 'duzeltme'];
-        if (sonuc?.durum !== 'uygulandi' || alanlar.some((a) => !Number.isSafeInteger(sonuc[a]) || sonuc[a] < 0)) {
-          throw new Error('plan_yaniti');
+        const { planlar, duzeltmeler, korunanlar } = plan;
+        sayac.aday += planlar.length;
+        for (const { kategori } of planlar) sayac.kategori[kategori] = (sayac.kategori[kategori] ?? 0) + 1;
+        // Soğumadaki kullanıcının yalnız yazımı atlanır; ardışık geçici hata sayacı değişmez (Baş Denetçi ölçütü).
+        if (soguma.bekliyor(girdi.user_id, saat())) {
+          olcum.ertelenen++;
+          olcum.islenen++;
+          continue;
         }
-        for (const alan of alanlar) sayac[alan] += sonuc[alan];
-      } catch (hata) {
-        terkEt();
-        ardisikGeciciYazmaHatasi = geciciWorkerHatasi(hata) ? ardisikGeciciYazmaHatasi + 1 : 0;
-        if (ardisikGeciciYazmaHatasi === 3) throw hata;
+        try {
+          const sonuc = await worker.planYaz({ user_id: girdi.user_id, goruntu: girdi.goruntu, planlar, duzeltmeler, korunanlar });
+          ardisikGeciciYazmaHatasi = 0;
+          if (sonuc?.durum === 'cakisma') {
+            soguma.basari(girdi.user_id);
+            sayac.cakisma++;
+            olcum.islenen++;
+            continue;
+          }
+          const alanlar = ['eklenen', 'degisen', 'ayni', 'iptal', 'duzeltme'];
+          if (sonuc?.durum !== 'uygulandi' || alanlar.some((a) => !Number.isSafeInteger(sonuc[a]) || sonuc[a] < 0)) {
+            throw new Error('plan_yaniti');
+          }
+          for (const alan of alanlar) sayac[alan] += sonuc[alan];
+          soguma.basari(girdi.user_id);
+          olcum.islenen++;
+        } catch (hata) {
+          terkEt();
+          const gecici = geciciWorkerHatasi(hata);
+          if (gecici) soguma.hata(girdi.user_id, saat());
+          ardisikGeciciYazmaHatasi = gecici ? ardisikGeciciYazmaHatasi + 1 : 0;
+          if (ardisikGeciciYazmaHatasi === 3) throw hata;
+        }
       }
     }
   }
-  return sayac;
 }
 
 module.exports = { filmTuru, filmTurleriniKur, planTuru };

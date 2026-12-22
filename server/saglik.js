@@ -36,6 +36,7 @@ const { geceIsleriAcikMi, gnlBakimda } = require('./geceIsleri');
 
 const { radarSagligi } = require('./radar');
 const { motorKapilari } = require('./bildirim/ayar');
+const { motorSagligi } = require('./bildirim');
 
 const SAGLAYICILAR = ['tmdb', 'trakt'];
 
@@ -113,7 +114,8 @@ async function saglikRaporu() {
     geceIsleri: geceIsleriAcikMi(),
     gnlBakim: gnlBakimda(),
     radar: radarSagligi(),
-    motor: { sirOrtamDegiskeni: 'MOTOR_SIR', MOTOR_PLANLA: motor.planla, MOTOR_GONDER: motor.gonder },
+    // planla: plan turu durumu ve uyarılar (MOTOR_AC_KALMA_COZUM §4); yalnız sayı/an, kullanıcı kimliği yok.
+    motor: { sirOrtamDegiskeni: 'MOTOR_SIR', MOTOR_PLANLA: motor.planla, MOTOR_GONDER: motor.gonder, planla: motorSagligi() },
     lazyfetch: {
       etkin: !!lf.enabled,
       diskDolulukYuzde: lf.enabled ? await diskYuzdesi(lf.root) : null,

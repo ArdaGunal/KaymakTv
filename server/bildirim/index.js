@@ -1,10 +1,12 @@
-const { DAKIKA, motorKapilari } = require('./ayar');
+const { DAKIKA, motorKapilari, UYARI_SOGUMA_TURU, UYARI_SON_TAMAM_MS } = require('./ayar');
 const { workerIstemcisi, geciciWorkerHatasi } = require('./worker');
 const { arsivTakvimi, takvimiDogrula } = require('./depo');
 const { sablonHavuzu } = require('./sablon');
 const { filmTurleriniKur, planTuru } = require('./planTuru');
 const { gonderimTuru } = require('./gonderici');
 const { motorDurumuAc } = require('./durum');
+const { sogumaKur } = require('./soguma');
+const { yeniOkumaOlcumu } = require('./planOkuma');
 
 let motor = null;
 // Ölçüm alanları «boş tur» kararına girmez: boş aday sayfası da sayfa=1 üretir.
@@ -46,6 +48,10 @@ function motoruBaslat({
   const sablonlar = sablonHavuzu(async () => (await worker.sablonlar()).satirlar, saat);
   // atlanan: uçuş sürerken gelen ve başlamayan tetik (çakışma atlaması); tur satırında okunup sıfırlanır.
   const durum = { zamanlayicilar: [], ucuslar: new Map(), atlanan: {}, duruyor: false, aralikSil, yenidenDenemeyiSil };
+  // Plan turu açık kalma (MOTOR_AC_KALMA_COZUM §1, §4): soğuma haritası ve kimliksiz durum motorla yaşar.
+  durum.soguma = sogumaKur();
+  durum.planla = { son_sonuc: null, art_arda_hata: 0, ertelenen: 0, son_tamam_an: null, toplam_son: 0, uyari: [] };
+  const motorBasi = saat();
   let yenidenDeneme = null;
   motor = durum;
 
@@ -56,15 +62,48 @@ function motoruBaslat({
   }
 
   // 104b §3.11 (K-66/K-67): her başlayan tur için tek ölçüm satırı; yalnız toplam sayılar, kimlik yok.
-  function turSatiri(ad, basladi, deneme, { sonuc, sayac }) {
+  function turSatiri(ad, basladi, deneme, { sonuc, sayac, olcum: tur$olcum }) {
     const atlanan = durum.atlanan[ad] ?? 0;
     durum.atlanan[ad] = 0;
     const sayi = (alan) => (Number.isInteger(sayac?.[alan]) ? sayac[alan] : 0);
     const olcum = ad === 'gonder'
       ? ` sayfa=${sayi('sayfa')} takvim_belirsiz=${sayi('takvim_belirsiz')} takvim_belirsiz_gecmis=${sayi('takvim_belirsiz_gecmis')}`
-      : '';
+      : planlaOlcumu(tur$olcum);
     gunluk.log(`[Bildirim] tur ad=${ad} bas=${new Date(basladi).toISOString()} sure=${saat() - basladi} sonuc=${sonuc}`
       + ` atlanan=${atlanan}${olcum} ic_hata=${sayi('hata')} deneme=${deneme}`);
+  }
+
+  function planlaOlcumu(o) {
+    const s = (alan) => (Number.isInteger(o?.[alan]) ? o[alan] : 0);
+    return ` islenen=${s('islenen')} ertelenen=${s('ertelenen')} soguma=${durum.soguma.boyut()} tek_okuma=${s('tek_okuma')}`
+      + ` tek_okuma_dusme=${s('tek_okuma_dusme')} tek_okuma_butce=${s('tek_okuma_butce')}`
+      + ` tek_okuma_ms_encok=${s('tek_okuma_ms_encok')} toplam_son=${durum.planla.toplam_son}`;
+  }
+
+  // §4 uyarıları: yalnız günlük satırı ve sağlık alanı (kullanıcı kararı 2026-12-22); kimlik yok, sayı var.
+  function planlaIzle({ sonuc, sayac, olcum }) {
+    if (!['tamam', 'bos', 'hata'].includes(sonuc)) return;
+    const p = durum.planla;
+    p.son_sonuc = sonuc;
+    p.ertelenen = olcum.ertelenen;
+    if (sonuc === 'hata') {
+      p.art_arda_hata++;
+    } else {
+      p.art_arda_hata = 0;
+      p.son_tamam_an = saat();
+      p.toplam_son = Number.isInteger(sayac?.kullanici) ? sayac.kullanici : 0;
+    }
+    const uyari = {
+      art_arda_hata: p.art_arda_hata >= 2 ? p.art_arda_hata : 0,
+      tek_okuma_dusme: olcum.tek_okuma_dusme,
+      tek_okuma_butce: olcum.tek_okuma_butce,
+      kalici_soguma: durum.soguma.kalici(UYARI_SOGUMA_TURU),
+      son_tamam_dk: saat() - (p.son_tamam_an ?? motorBasi) > UYARI_SON_TAMAM_MS
+        ? Math.floor((saat() - (p.son_tamam_an ?? motorBasi)) / DAKIKA) : 0,
+    };
+    const acik = Object.entries(uyari).filter(([, deger]) => deger > 0);
+    p.uyari = acik.map(([alan]) => alan);
+    if (acik.length) gunluk.warn(`[Bildirim] UYARI planla ${acik.map(([alan, deger]) => `${alan}=${deger}`).join(' ')}`);
   }
 
   function kur(ad, ms, tur) {
@@ -82,12 +121,12 @@ function motoruBaslat({
       }
       if (planlama && yenidenDeneme !== null) return;
       const basladi = saat();
-      const tur$ = { sonuc: 'tamam', sayac: null };
+      const tur$ = { sonuc: 'tamam', sayac: null, olcum: { islenen: 0, ertelenen: 0, ...yeniOkumaOlcumu() } };
       const ucus = Promise.resolve().then(() => {
         if (dur()) { tur$.sonuc = 'durdu'; return null; }
         durum.kilit ??= durumAc(ortam, saat());
         if (!durum.kilit) { tur$.sonuc = 'kilitsiz'; return null; }
-        return tur({ dur, worker, saat, motorBaslangic: durum.kilit.baslangic });
+        return tur({ dur, worker, saat, motorBaslangic: durum.kilit.baslangic, olcum: tur$.olcum });
       }).then((sonuc) => {
         if (sonuc) {
           tur$.sayac = sonuc;
@@ -115,6 +154,7 @@ function motoruBaslat({
         }
       }).finally(() => {
         durum.ucuslar.delete(ad);
+        if (planlama) planlaIzle(tur$);
         turSatiri(ad, basladi, deneme, tur$);
       });
       durum.ucuslar.set(ad, ucus);
@@ -128,7 +168,9 @@ function motoruBaslat({
     return normalTur;
   }
 
-  const planla = kur('planla', 15 * DAKIKA, (baglam) => planTuru({ ...baglam, arsivTakvimi: takvimOku, filmTurleriniCoz }));
+  const planla = kur('planla', 15 * DAKIKA, (baglam) => planTuru({
+    ...baglam, arsivTakvimi: takvimOku, filmTurleriniCoz, soguma: durum.soguma,
+  }));
   if (gonder) kur('gonder', DAKIKA, async (baglam) => {
     const sonuc = await gonderimTuru({
       ...baglam, takvimiDogrula: (uyeler) => takvimiDogrula(uyeler, takvimOku), sablonlar,
@@ -152,4 +194,15 @@ async function motoruDurdur() {
   }
 }
 
-module.exports = { motoruBaslat, motoruDurdur };
+/** Sağlık ucu için plan turu durumu (kimliksiz); motor kapalıysa null. */
+function motorSagligi() {
+  if (!motor?.planla) return null;
+  const p = motor.planla;
+  return {
+    son_sonuc: p.son_sonuc, art_arda_hata: p.art_arda_hata, ertelenen: p.ertelenen, soguma: motor.soguma.boyut(),
+    son_tamam_an: p.son_tamam_an === null ? null : new Date(p.son_tamam_an).toISOString(), toplam_son: p.toplam_son,
+    uyari: [...p.uyari],
+  };
+}
+
+module.exports = { motoruBaslat, motoruDurdur, motorSagligi };

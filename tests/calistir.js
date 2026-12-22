@@ -37,6 +37,8 @@ const TAKIMLAR = [
   { ad: 'motor-kurallar', grup: 'motor', dosya: 'bildirimler/motor-kurallar.test.js', aciklama: 'K-52 zamanlama, gruplama, tercihler ve sablonlar' },
   { ad: 'sablon-sql', grup: 'motor', dosya: 'bildirimler/sablon-sql.test.mjs', aciklama: '099b ve 103: 120 sablon metni taslakla birebir' },
   { ad: 'motor-akis', grup: 'motor', dosya: 'bildirimler/motor-akis.test.js', aciklama: 'GNL kapilari, Worker sozlesmesi ve idempotent teslim' },
+  { ad: 'motor-soguma', grup: 'motor', dosya: 'bildirimler/motor-soguma.test.js', aciklama: 'AC-KALMA: kullanici basina yazma sogumasi, kismi sayac, uyari ve saglik (kimliksiz)' },
+  { ad: 'motor-tek-okuma', grup: 'motor', dosya: 'bildirimler/motor-tek-okuma.test.js', aciklama: 'AC-KALMA: dusen plan sayfasi limit=1 ile, 10 sn istek / 10 sn grup / turda 2 grup / 5 dk butce' },
   { ad: 'cekirdek', grup: 'lazyfetch', dosya: 'lazyfetch/cekirdek.test.js', aciklama: 'L1-L5: disk, tek-ucus, disiplin, SWR' },
   { ad: 'kopru', grup: 'lazyfetch', dosya: 'lazyfetch/trakt-koprusu.test.js', aciklama: 'M414: trakt-proxy beyaz listesi (arama acik, kapsam dar)' },
   { ad: 'supurucu', grup: 'lazyfetch', dosya: 'lazyfetch/supurucu.test.js', aciklama: 'L6: yalnizca cache/ silinir' },

@@ -60,20 +60,24 @@ function motorKur(t, fetch, { acik = false, kilit = true, durumAc } = {}) {
 
 test('502 sonrasında 30 saniyede tek planlama; beklerken ve uçuşta normal tur birleşir', async (t) => {
   const ikinci = Promise.withResolvers();
-  const motor = motorKur(t, (_, sira) => sira === 1 ? http(502) : ikinci.promise);
+  // AC-KALMA §2: düşen sayfa (1) aynı imleçten tekli okunur (2); o da düşünce tur kesilir.
+  const motor = motorKur(t, (_, sira) => sira <= 2 ? http(502) : ikinci.promise);
   await motor.planla();
-  assert.deepEqual(motor.uyarilar, ['[Bildirim] planla http_502 uc=planGirdisi sure=17 deneme=1 neden=-']);
+  assert.deepEqual(motor.uyarilar, [
+    '[Bildirim] planla http_502 uc=planGirdisi sure=17 deneme=1 neden=-',
+    '[Bildirim] UYARI planla tek_okuma_dusme=1',
+  ]);
   assert.equal(motor.unrefSayisi(), 1);
   await motor.ilerle(29_999);
   await motor.planla();
-  assert.equal(motor.yollar.length, 1);
+  assert.equal(motor.yollar.length, 2);
   const yeniden = motor.ilerle(1);
   await Promise.resolve();
-  assert.equal(motor.yollar.length, 2);
+  assert.equal(motor.yollar.length, 3);
   const normal = motor.planla();
   ikinci.resolve(bosSayfa());
   await Promise.all([yeniden, normal]);
-  assert.equal(motor.yollar.length, 2);
+  assert.equal(motor.yollar.length, 3);
   assert.equal(motor.sonuclar.length, 1);
   assert.equal(motor.bekleyenler.size, 0);
 });
@@ -86,14 +90,16 @@ test('Sürekli 502 alan tek kullanıcı sonraki kullanıcıları ve normal turla
     yazilanlar.push(girdi.user_id);
     return girdi.user_id === 'hatali' ? http(502) : planYazildi();
   });
+  // AC-KALMA §1: ikinci turda «hatali» soğumada (20 dk dolmadı): yazımı atlanır, ötekiler yazılır.
   for (let tur = 1; tur <= 2; tur++) {
     await motor.planla();
     assert.equal(motor.bekleyenler.size, 0);
     await motor.ilerle(30_000);
-    assert.equal(motor.yollar.length, tur * 4);
-    assert.match(motor.sonuclar[tur - 1], /"eklenen":2,.*"hata":1,"terk":1/);
+    assert.equal(motor.yollar.length, tur === 1 ? 4 : 7);
+    assert.match(motor.sonuclar[tur - 1], tur === 1 ? /"eklenen":2,.*"hata":1,"terk":1/ : /"eklenen":2,.*"hata":0,"terk":0/);
   }
-  assert.deepEqual(yazilanlar, [...kullanicilar, ...kullanicilar]);
+  assert.deepEqual(yazilanlar, [...kullanicilar, 'ikinci', 'ucuncu']);
+  assert.match(motor.turlar[1], / islenen=3 ertelenen=1 soguma=1 /);
   assert.deepEqual(motor.uyarilar, []);
 });
 
@@ -131,15 +137,12 @@ test('Sayfa sınırında art arda üç geçici yazma hatası turu keser ve 30 sa
   assert.equal(motor.yollar.length, 5);
   await motor.ilerle(1);
   await motor.ilerle(30_000);
-  assert.deepEqual(motor.uyarilar, [
-    '[Bildirim] planla http_524 uc=planYaz sure=17 deneme=1 neden=-',
-    '[Bildirim] planla http_524 uc=planYaz sure=17 deneme=2 neden=-',
-  ]);
-  assert.deepEqual(yazilanlar, ['bir', 'iki', 'uc', 'bir', 'iki', 'uc']);
-  assert.equal(motor.yollar.length, 10);
+  // AC-KALMA §1 (tasarımın düzelttiği davranış): deneme 2 soğumadaki üçünü atlar, «dort»a ulaşır.
+  assert.deepEqual(motor.uyarilar, ['[Bildirim] planla http_524 uc=planYaz sure=17 deneme=1 neden=-']);
+  assert.deepEqual(yazilanlar, ['bir', 'iki', 'uc', 'dort']);
+  assert.equal(motor.yollar.length, 8);
   assert.equal(motor.bekleyenler.size, 0);
-  await motor.planla();
-  assert.equal(motor.bekleyenler.size, 1);
+  assert.match(motor.turlar[1], /sonuc=tamam .* islenen=4 ertelenen=3 soguma=4 /);
 });
 
 for (const [ad, hata] of [
@@ -149,13 +152,15 @@ for (const [ad, hata] of [
 ]) {
   test(`${ad} ağ koduyla günlüğe yazılır ve planlama yeniden denenir`, async (t) => {
     const motor = motorKur(t, (_, sira) => {
-      if (sira === 1) throw hata;
+      if (sira <= 2) throw hata; // sayfa ve tekli okuma
       return bosSayfa();
     });
     await motor.planla();
     await motor.ilerle(30_000);
-    assert.deepEqual(motor.uyarilar, [`[Bildirim] planla ag_${ad} uc=planGirdisi sure=17 deneme=1 neden=-`]);
-    assert.equal(motor.yollar.length, 2);
+    assert.deepEqual(motor.uyarilar, [
+      `[Bildirim] planla ag_${ad} uc=planGirdisi sure=17 deneme=1 neden=-`, '[Bildirim] UYARI planla tek_okuma_dusme=1',
+    ]);
+    assert.equal(motor.yollar.length, 3);
     assert.equal(motor.sonuclar.length, 1);
   });
 }
@@ -200,7 +205,9 @@ for (const [ad, hata, neden] of [
   test(`Günlük neden alanı: ${ad}`, async (t) => {
     const motor = motorKur(t, () => { throw hata; });
     await motor.planla();
-    assert.deepEqual(motor.uyarilar, [`[Bildirim] planla ag_TypeError uc=planGirdisi sure=17 deneme=1 neden=${neden}`]);
+    assert.deepEqual(motor.uyarilar, [
+      `[Bildirim] planla ag_TypeError uc=planGirdisi sure=17 deneme=1 neden=${neden}`, '[Bildirim] UYARI planla tek_okuma_dusme=1',
+    ]);
   });
 }
 
@@ -230,7 +237,7 @@ for (const [ad, durdur] of [
     await durdur(motor);
     assert.equal(motor.bekleyenler.size, 0);
     await motor.ilerle(30_000);
-    assert.equal(motor.yollar.length, 1);
+    assert.equal(motor.yollar.length, 2); // sayfa + tekli okuma (AC-KALMA §2)
   });
 }
 

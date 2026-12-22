@@ -18,7 +18,8 @@ const plan = (ek = {}) => ({
 const aday = (id, ek = {}) => ({ id, plan_surumu: 1, plan: plan(ek), gonderilebilir: true, kutu_id: 'kutu-' + id,
   zaman_dilimi: 'UTC', dil: 'tr', tercihler: { tumu: true, yayin: true } });
 const bosSayfa = { satirlar: [], sonraki: null };
-const TUR = /^\[Bildirim\] tur ad=(planla|gonder) bas=(\S+) sure=(\d+) sonuc=(tamam|bos|hata|kilitsiz|durdu) atlanan=(\d+)( sayfa=(\d+) takvim_belirsiz=(\d+) takvim_belirsiz_gecmis=(\d+))? ic_hata=(\d+) deneme=(\d)$/;
+// planla satırı AC-KALMA §4/§8 alanlarını taşır (grup 12); gonder satırı değişmedi.
+const TUR = /^\[Bildirim\] tur ad=(planla|gonder) bas=(\S+) sure=(\d+) sonuc=(tamam|bos|hata|kilitsiz|durdu) atlanan=(\d+)( sayfa=(\d+) takvim_belirsiz=(\d+) takvim_belirsiz_gecmis=(\d+))?( islenen=\d+ ertelenen=\d+ soguma=\d+ tek_okuma=\d+ tek_okuma_dusme=\d+ tek_okuma_butce=\d+ tek_okuma_ms_encok=\d+ toplam_son=\d+)? ic_hata=(\d+) deneme=(\d)$/;
 
 function motorKur(t, worker, { kilit = true, gonder = true } = {}) {
   let an = BAS;
@@ -44,7 +45,7 @@ function motorKur(t, worker, { kilit = true, gonder = true } = {}) {
     const m = s.match(TUR);
     assert.ok(m, 'tur satırı biçimi: ' + s);
     return { ad: m[1], bas: m[2], sure: +m[3], sonuc: m[4], atlanan: +m[5], sayfa: m[7] && +m[7],
-      takvim_belirsiz: m[8] && +m[8], takvim_belirsiz_gecmis: m[9] && +m[9], ic_hata: +m[10], deneme: +m[11], satir: s };
+      takvim_belirsiz: m[8] && +m[8], takvim_belirsiz_gecmis: m[9] && +m[9], planlaAlanlari: m[10], ic_hata: +m[11], deneme: +m[12], satir: s };
   });
   return {
     ortam, loglar, uyarilar, turlar, bekleyenler,
@@ -84,8 +85,10 @@ test('tur satırı beş sonuçta yazılır; bas/sure/deneme doğru, mevcut planl
   // hata: dış .catch; mevcut uyarı satırı aynen kalır, 30 sn sonraki yeniden deneme deneme=2 ile kendi satırını alır.
   worker.planGirdisi = async () => { m.ilerle(40); throw Object.assign(new Error('x'), { status: 502, uc: 'planGirdisi' }); };
   await m.planla();
-  assert.match(m.uyarilar.at(-1), /^\[Bildirim\] planla http_502 uc=planGirdisi sure=40 deneme=1 neden=-$/);
-  assert.deepEqual(m.turlar().at(-1), { ...m.turlar().at(-1), sonuc: 'hata', sure: 40, deneme: 1 });
+  // AC-KALMA §2: düşen sayfa tekli okunur (2 × 40 ms); tekli de düşünce tur kesilir ve UYARI satırı yazılır.
+  assert.match(m.uyarilar.at(-2), /^\[Bildirim\] planla http_502 uc=planGirdisi sure=80 deneme=1 neden=-$/);
+  assert.equal(m.uyarilar.at(-1), '[Bildirim] UYARI planla tek_okuma_dusme=1');
+  assert.deepEqual(m.turlar().at(-1), { ...m.turlar().at(-1), sonuc: 'hata', sure: 80, deneme: 1 });
   worker.planGirdisi = async () => planGirdisi([]);
   await m.zamanAsimlari(30_000);
   assert.deepEqual([m.turlar().at(-1).sonuc, m.turlar().at(-1).deneme], ['bos', 2]);

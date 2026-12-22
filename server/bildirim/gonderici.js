@@ -3,6 +3,7 @@ const { iso, gecerliDilim, sessizSaatSonu } = require('./zaman');
 const { duyuruMu, birimAcik } = require('./planlayici');
 const { kutuMetni } = require('./sablon');
 const { sayfalariOku } = require('./worker');
+const { kismiSayacEkle } = require('./kismiSayac');
 
 function gonderimKarari(aday, simdi, takvimNedeni, motorBaslangic = -Infinity) {
   const { plan, tercihler } = aday;
@@ -42,12 +43,6 @@ function hedef(plan) {
   if (plan.kategori === 'gunluk_ozet') return { rota: 'yaklasanlar' };
   const { tur, trakt_id } = plan.icerikler[0];
   return { rota: tur === 'movie' ? 'film' : 'dizi', trakt_id };
-}
-
-// Hata nesnesine sayaçların kopyası numaralandırılamaz alan olarak eklenir (loglara ve JSON'a sızmaz).
-function kismiSayacEkle(hata, sayac) {
-  if (hata === null || typeof hata !== 'object') return;
-  try { Object.defineProperty(hata, 'kismiSayac', { value: { ...sayac }, configurable: true }); } catch { /* donmuş hata nesnesi */ }
 }
 
 async function gonderimTuru({ worker, takvimiDogrula, sablonlar, saat, dur, motorBaslangic }) {
