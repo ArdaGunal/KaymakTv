@@ -108,7 +108,7 @@ function geciciWorkerHatasi(hata) {
   return Number.isInteger(hata?.status) ? GECICI_DURUMLAR.has(hata.status) : Boolean(hata?.ag);
 }
 
-// sinirMs (isteğe bağlı, yalnız planGirdisi tekli okuması): 45 sn toplam sınırın yanında daha kısa bir sınır.
+// sinirMs (isteğe bağlı, yalnız planGirdisi tekli okuması): 45 sn toplam sınırın YERİNE daha kısa sınır (10 sn).
 // Zaman aşımı TimeoutError ağ hatasıdır, geçici sayılır. zamanSinyali yalnız test için değiştirilir.
 function workerIstemcisi({
   workerUrl, motorSir, pushSir, fetch = globalThis.fetch, saat = Date.now, zamanSinyali = (ms) => AbortSignal.timeout(ms),
@@ -120,7 +120,7 @@ function workerIstemcisi({
       const adres = new URL(yol, workerUrl);
       const secenekler = {
         method, redirect: 'error',
-        signal: sinirMs ? AbortSignal.any([saglayiciSecenekleri().signal, zamanSinyali(sinirMs)]) : saglayiciSecenekleri().signal,
+        signal: sinirMs ? zamanSinyali(sinirMs) : saglayiciSecenekleri().signal,
         headers: { 'x-kaymak-sync-secret': ad === 'push' ? pushSir : motorSir, 'Content-Type': 'application/json' },
         body: girdi === undefined ? undefined : JSON.stringify(girdi),
       };

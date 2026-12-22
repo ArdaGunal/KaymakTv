@@ -101,10 +101,10 @@ test('T3b · kalıcı yazma hatası (400, plan_yaniti) soğumaya sokmaz; çakı�
   assert.deepEqual([s.turlar()[2].soguma, s.turlar()[2].ic_hata], [0, 2]);
   durum = 'gecici';
   await s.planla();
-  assert.equal(motorSagligi().soguma, 1);
+  assert.equal(motorSagligi().soguma, true);
   await motoruDurdur();
   const yeni = sahne(t, { kullanicilar: ['p'] });
-  assert.equal(motorSagligi().soguma, 0);
+  assert.equal(motorSagligi().soguma, false);
   await yeni.planla();
   assert.deepEqual(yeni.yazilanlar, ['p']);
 });
@@ -151,7 +151,11 @@ test('Uyarılar ve sağlık: art arda 2 hata, kalıcı soğuma, 1 sa tam tur yok
   cokus = false;
   for (let y = 0; y < 9; y++) await s.yuva();
   const saglik = motorSagligi();
-  assert.deepEqual([saglik.son_sonuc, saglik.art_arda_hata, saglik.toplam_son], ['tamam', 0, 4]);
+  assert.deepEqual([saglik.son_sonuc, saglik.art_arda_hata, saglik.ertelenen, saglik.soguma], ['tamam', 0, true, true]); // bozuk kullanıcı son turda soğumada
+  // /api/health herkese açık: kullanıcı toplamı yok, ertelenen/soğuma yalnız var/yok; toplam yalnız tur satırında.
+  assert.deepEqual(Object.keys(saglik).sort(), ['art_arda_hata', 'ertelenen', 'soguma', 'son_sonuc', 'son_tamam_an', 'uyari']);
+  assert.ok(!('toplam_son' in saglik) && !JSON.stringify(saglik).includes('toplam'));
+  assert.equal(s.turlar().at(-1).toplam_son, 4);
   assert.ok(s.uyarilar.some((u) => /^\[Bildirim\] UYARI planla kalici_soguma=1$/.test(u)), s.uyarilar.join('\n'));
   await motoruDurdur();
 

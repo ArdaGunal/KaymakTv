@@ -110,13 +110,15 @@ test('T11 · beş tekli de 7,9 sn: grupta 2 tekli, grup ≤ 20 sn, tur sürer, h
 test('T12 · asılı kalan tekli 10 sn sınırıyla kesilir; zaman aşımı geçici ağ hatasıdır; sınırsız çağrıda kısa sınır yok', async () => {
   const sinirlar = [];
   let denetleyici;
+  let giden;
   const zamanSinyali = (ms) => { sinirlar.push(ms); denetleyici = new AbortController(); return denetleyici.signal; };
   const asili = workerIstemcisi({
     workerUrl: 'https://worker.invalid', motorSir: 'm'.repeat(32), saat: () => 0, zamanSinyali,
-    fetch: (_, { signal }) => new Promise((_, red) => signal.addEventListener('abort', () => red(signal.reason))),
+    fetch: (_, { signal }) => { giden = signal; return new Promise((_, red) => signal.addEventListener('abort', () => red(signal.reason))); },
   });
   const istek = asili.planGirdisi({ limit: 1 }, { sinirMs: TEK_ISTEK_SINIRI_MS });
   assert.deepEqual(sinirlar, [10_000]);
+  assert.equal(giden, denetleyici.signal); // 10 sn sinyali doğrudan; AbortSignal.any yok (Node ≥ 20.3 koşulu kalktı)
   denetleyici.abort(new DOMException('Süre doldu', 'TimeoutError'));
   await assert.rejects(istek, (h) => h.ag === 'ag_TimeoutError' && h.uc === 'planGirdisi' && geciciWorkerHatasi(h));
 

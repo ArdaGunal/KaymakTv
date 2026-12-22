@@ -194,14 +194,16 @@ async function motoruDurdur() {
   }
 }
 
-/** Sağlık ucu için plan turu durumu (kimliksiz); motor kapalıysa null. */
+/**
+ * Sağlık ucu için plan turu durumu; motor kapalıysa null. /api/health herkese açık ve girişsiz olduğundan
+ * kullanıcı sayısı vermez: toplam yalnız tur satırında (sunucu günlüğü), ertelenen ve soğuma var/yok.
+ */
 function motorSagligi() {
   if (!motor?.planla) return null;
   const p = motor.planla;
   return {
-    son_sonuc: p.son_sonuc, art_arda_hata: p.art_arda_hata, ertelenen: p.ertelenen, soguma: motor.soguma.boyut(),
-    son_tamam_an: p.son_tamam_an === null ? null : new Date(p.son_tamam_an).toISOString(), toplam_son: p.toplam_son,
-    uyari: [...p.uyari],
+    son_sonuc: p.son_sonuc, art_arda_hata: p.art_arda_hata, ertelenen: p.ertelenen > 0, soguma: motor.soguma.boyut() > 0,
+    son_tamam_an: p.son_tamam_an === null ? null : new Date(p.son_tamam_an).toISOString(), uyari: [...p.uyari],
   };
 }
 
