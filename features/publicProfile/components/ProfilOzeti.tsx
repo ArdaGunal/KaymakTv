@@ -59,6 +59,8 @@ export default function ProfilOzeti({ izledikleri, listeRafi, onOrtaklar, misafi
         />
       )}
       {misafir && <MisafirNotu konu="misafirIzledikleri" />}
+      {/* İzledikleri (ya da türlerden biri) okunamadı: eksik raf «yok» sanılmasın. */}
+      {!misafir && hata && <ProfilBosNotu metin={t('izledikleriOkunamadi')} onTekrar={yenile} />}
     </>
   );
 }

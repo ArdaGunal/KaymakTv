@@ -106,12 +106,11 @@ export default function ProfilSayfalari<K extends string>({
     onKaydirma?.(suruyor);
   }, [otekileriHizala, onKaydirma]);
 
-  const sec = useCallback((sekme: K) => {
-    otekileriHizala();
-    onSec(sekme);
-  }, [otekileriHizala, onSec]);
-
-  const sayfa = (sekme: K, genislik: number, { scrollX, ilerleme }: SayfaKonumu) => {
+  const sayfa = (sekme: K, genislik: number, { scrollX, ilerleme, sec: sayfayiSec }: SayfaKonumu<K>) => {
+    const sec = (hedef: K) => {
+      otekileriHizala();
+      sayfayiSec(hedef);
+    };
     const sira = sekmeler.findIndex((s) => s.key === sekme);
     const etkin = sira === etkinSira;
     const { icerik, liste, onScroll } = sayfalar[sekme];
@@ -152,8 +151,6 @@ export default function ProfilSayfalari<K extends string>({
       <View
         style={styles.sayfa}
         onLayout={(e) => setSayfaYuksekligi(e.nativeEvent.layout.height)}
-        importantForAccessibility={etkin ? 'auto' : 'no-hide-descendants'}
-        accessibilityElementsHidden={!etkin}
       >
         {liste ? (
           <FlatList

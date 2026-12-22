@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
 
-  // Mobildeki SegmentedTabControl ile aynı modern dil: cam yüzey + dolu mavi hap
+  // Masaüstü seçicisi: cam yüzey + dolu mavi hap
   segmentedControlContainer: {
     flexDirection: 'row',
     backgroundColor: nativeColor('surface', 'rgba(255,255,255,0.06)'),

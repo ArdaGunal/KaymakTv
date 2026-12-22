@@ -87,6 +87,7 @@ const TAKIMLAR = [
   { ad: 'isim-davranis', grup: 'arayuz', dosya: 'arayuz/isim-davranis.test.mjs', aciklama: '1.0.1 Dal 1 denetim: oneri yalniz guncel girdi+oturuma ait (bayat oneri yok), gorunen ad penceresi gorunmezle adi silmez (hook davranisi, sahte zaman + kontrollu ag)' },
   { ad: 'ayar-okunamadi', grup: 'arayuz', dosya: 'arayuz/ayar-okunamadi.test.mjs', aciklama: 'Okunamayan ayar varsayilan degeriyle gosterilmez, baglanti gelince yeniden okunur' },
   { ad: 'ilk-takip', grup: 'arayuz', dosya: 'arayuz/ilk-takip.test.mjs', aciklama: 'Ilk takip notu hesap basina bir kez; tek dolu bolum acilir, kullanici tercihi korunur' },
+  { ad: 'oz-denetim', grup: 'arayuz', dosya: 'arayuz/oz-denetim.test.mjs', aciklama: 'v1.0.4 oz-denetim: takipci ekrani kimligi, cift basma, engel bilgisi beklenir, web rotasi tek istek, okunamadi metinleri' },
   { ad: 'baskasinin-profili', grup: 'arayuz', dosya: 'arayuz/baskasinin-profili.test.mjs', aciklama: 'v1.0.4: Ozet/Aktiviteler/Izledikleri, ortak yapim hesabi, gizlilik ve sessiz tazeleme' },
   { ad: 'kaydirmali-sekmeler', grup: 'arayuz', dosya: 'arayuz/kaydirmali-sekmeler.test.mjs', aciklama: 'v1.0.4: seciciye art arda basma, parmakla kaydirma, yutulan dokunus' },
   { ad: 'profil-basligi', grup: 'arayuz', dosya: 'arayuz/profil-basligi.test.mjs', aciklama: '1.0.1 Dal 2: profil basligi sade (ad tekrari yok, @ad dokununca kopyalanir, paylas eylem dugmesi yaninda, Kaymak ID Profilim de)' },

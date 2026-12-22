@@ -11,12 +11,11 @@ import CompletionProgressBar from './CompletionProgressBar';
 
 interface AnalizSayfasiProps {
   sekme: StatsTab;
-  etkin: boolean;
   altBosluk: number;
 }
 
 /** Detaylı Analiz'in tek sayfası (Diziler ya da Filmler); kaydırma yerini ve seçimlerini kendisi tutar. */
-function AnalizSayfasi({ sekme, etkin, altBosluk }: AnalizSayfasiProps) {
+function AnalizSayfasi({ sekme, altBosluk }: AnalizSayfasiProps) {
   const { t } = useTranslation('media');
   const { summary, completion, genres, monthly, monthlyStatus, ratings, hasStats, hasContent } =
     useProfileStatistics(sekme);
@@ -26,8 +25,6 @@ function AnalizSayfasi({ sekme, etkin, altBosluk }: AnalizSayfasiProps) {
       style={styles.scroll}
       contentContainerStyle={[styles.content, { paddingBottom: altBosluk }]}
       showsVerticalScrollIndicator={false}
-      importantForAccessibility={etkin ? 'auto' : 'no-hide-descendants'}
-      accessibilityElementsHidden={!etkin}
     >
       {hasStats && <StatsSummaryRow summary={summary} activeTab={sekme} />}
 

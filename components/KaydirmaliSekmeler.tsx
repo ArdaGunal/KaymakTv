@@ -29,16 +29,18 @@ import SekmeSecici, { type SekmeSecenegi } from './SekmeSecici';
 //   üstünde başlayan kaydırma şeridindir, sayfayı değiştirmez.
 
 /** Sayfanın yatay konumu: sabit duran üst blok ve sayfa içi seçici için (Profil). */
-export interface SayfaKonumu {
+export interface SayfaKonumu<K extends string = string> {
   scrollX: Animated.Value;
   ilerleme: Animated.AnimatedInterpolation<number> | undefined;
+  /** Kendi seçicisini çizen ekran basışı BUNUNLA iletir (`onSec`'e doğrudan değil). */
+  sec: (key: K) => void;
 }
 
 interface KaydirmaliSekmelerProps<K extends string> {
   secenekler: readonly SekmeSecenegi<K>[];
   secili: K;
   onSec: (key: K) => void;
-  renderSayfa: (key: K, genislik: number, konum: SayfaKonumu) => React.ReactElement;
+  renderSayfa: (key: K, genislik: number, konum: SayfaKonumu<K>) => React.ReactElement;
   seciciStyle?: StyleProp<ViewStyle>;
   /** Sayfaların üstünde süzülen katman (ör. «yeni güncellemeler»); yer kaplamaz. */
   ustKatman?: React.ReactNode;
@@ -48,7 +50,7 @@ interface KaydirmaliSekmelerProps<K extends string> {
    * Ortak `SekmeSecici` yerine ekranın kendi seçicisi (Detaylı Analiz'in hapı).
    * `null`: burada seçici yok, sayfalar kendi içinde çizer (Profil).
    */
-  secici?: ((ilerleme: SayfaKonumu['ilerleme']) => React.ReactElement) | null;
+  secici?: ((ilerleme: SayfaKonumu['ilerleme'], sec: (key: K) => void) => React.ReactElement) | null;
   /** Parmak kaydırmaya başlayınca `true`, sayfa oturunca `false`. */
   onKaydirma?: (suruyor: boolean) => void;
 }
@@ -80,6 +82,19 @@ export default function KaydirmaliSekmeler<K extends string>({
       pagerRef.current?.scrollTo({ x: hedef * genislik, animated: true });
     }
   }, [hedef, genislik]);
+
+  // Fırlatılan sayfa otururken HÂLÂ seçili sekmeye basılırsa seçim değişmez, yukarıdaki etki
+  // çalışmaz ve öteki sayfa açılırdı. Son basış kazanır: sayfa geri çağrılır.
+  const sec = useCallback((key: K) => {
+    const sira = anahtarlar.indexOf(key);
+    if (parmak.current === 'birakti' && key === secili && sira >= 0 && genislik > 0) {
+      oturan.current = sira;
+      parmak.current = 'yok';
+      sonGecis.current = Date.now();
+      pagerRef.current?.scrollTo({ x: sira * genislik, animated: true });
+    }
+    onSec(key);
+  }, [anahtarlar, secili, genislik, onSec]);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
@@ -134,8 +149,8 @@ export default function KaydirmaliSekmeler<K extends string>({
 
   return (
     <View style={styles.kok}>
-      {secici !== undefined ? secici?.(ilerleme) : (
-        <SekmeSecici style={seciciStyle} secenekler={secenekler} secili={secili} onSec={onSec} ilerleme={ilerleme} />
+      {secici !== undefined ? secici?.(ilerleme, sec) : (
+        <SekmeSecici style={seciciStyle} secenekler={secenekler} secili={secili} onSec={sec} ilerleme={ilerleme} />
       )}
       {seciciAlti}
       <View style={styles.kok} onLayout={onLayout}>
@@ -159,9 +174,17 @@ export default function KaydirmaliSekmeler<K extends string>({
             onContentSizeChange={onContentSizeChange}
             keyboardShouldPersistTaps="handled"
           >
+            {/* Görünmeyen sayfayı ekran okuyucu okumaz. `collapsable`: bu özellikler değişince
+                Android kutuyu ekleyip çıkarmasın (içindeki listenin kaydırma yeri sıfırlanırdı). */}
             {anahtarlar.map((key) => (
-              <View key={key} style={[styles.sayfa, { width: genislik }]}>
-                {renderSayfa(key, genislik, { scrollX, ilerleme })}
+              <View
+                key={key}
+                style={[styles.sayfa, { width: genislik }]}
+                collapsable={false}
+                importantForAccessibility={key === secili ? 'auto' : 'no-hide-descendants'}
+                accessibilityElementsHidden={key !== secili}
+              >
+                {renderSayfa(key, genislik, { scrollX, ilerleme, sec })}
               </View>
             ))}
           </Animated.ScrollView>

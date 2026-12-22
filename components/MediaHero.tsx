@@ -28,6 +28,7 @@ import type { Fragman } from '../utils/fragmanSec';
 import { turAdlari } from '../utils/turAdi';
 import { MOBILE_PALETTE } from '../constants/mobilePalette';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
+import { tekIslem, yapimKilidi } from '../utils/tekIslem';
 import IkincilBaslik from './hero/IkincilBaslik';
 import HeroListeDugmesi from './hero/HeroListeDugmesi';
 import { useKaymakUyelikleri } from '../hooks/useKaymakListeleri';
@@ -48,14 +49,15 @@ interface MediaHeroProps {
    *  `resolveFollowAction` "addToWatchlist"/"removeFromWatchlist" dediğinde
    *  çağırır — izleme geçmişi olan yapımlarda doğru karşılık `Bırak`tır
    *  (bkz. utils/followStatus.ts). */
-  onToggleWatchlist: () => void;
-  onToggleFavorite?: () => void;
+  onToggleWatchlist: () => unknown;
+  /** Üç eylem de söz (promise) dönmeli: `tekIslem` kilidi o söz bitince açılır. */
+  onToggleFavorite?: () => unknown;
   /** "Bırak" eylemi — Trakt'ta "İlerlemeyi Gizle/Göster", `isHidden` durumuna
    * göre iki yöne de çalışan bir toggle. Diziler için `hiddenShowIds`, filmler
    * için `hiddenMovieIds` üzerinden gelir — ilgili ekran hangisini besleyeceğini
    * bilir. */
   isHidden?: boolean;
-  onHideFromProgress?: () => void;
+  onHideFromProgress?: () => unknown;
   onDeleteFromHistory?: () => void;
   onRewatch?: () => void;
   /** Üç nokta menüsündeki «İnceleme Yaz»; yazılamıyorsa verilmez. */
@@ -132,9 +134,7 @@ export default function MediaHero({
       setOptionsModalVisible(false);
       return;
     }
-    if (onToggleFavorite) {
-      onToggleFavorite();
-    }
+    if (onToggleFavorite) void tekIslem(yapimKilidi('favori', type, mediaId), onToggleFavorite);
     setOptionsModalVisible(false);
   };
 
@@ -153,6 +153,8 @@ export default function MediaHero({
   // "..." menüsünde gizli duran İzleme Listesi satırı kaldırılıp buraya,
   // rozet satırına taşındı — Favori butonuyla birebir aynı desen (bkz. plan:
   // C:\Users\ardag\.claude\plans\iterative-sparking-hippo.md).
+  const takipKilidi = yapimKilidi('takip', type, mediaId);
+  const birakYaDaDevam = onHideFromProgress && (() => tekIslem(takipKilidi, onHideFromProgress));
   const handleToggleFollow = () => {
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
@@ -167,10 +169,10 @@ export default function MediaHero({
       // vitrin listelerinden çıkar. `onHideFromProgress` verilmemişse (ör.
       // eski bir çağıran) sessizce hiçbir şey yapmak yerine watchlist'e
       // düşmüyoruz: yanlış eylem yapmaktansa hiç yapmamak doğrudur.
-      onHideFromProgress?.();
+      void birakYaDaDevam?.();
       return;
     }
-    onToggleWatchlist();
+    void tekIslem(takipKilidi, onToggleWatchlist);
   };
 
   // Misafir kontrolü + modal açma tek yerde kalsın diye küçük sarmalayıcılar
@@ -340,8 +342,6 @@ export default function MediaHero({
         </View>
       )}
 
-      {/* TRAILER */}
-
       </>
       )}
 
@@ -362,7 +362,7 @@ export default function MediaHero({
         data={data}
         // İlerleme de izleme kaydıdır: iki dilim anlık ayrışırsa «sil» satırı kaybolmasın.
         durum={deriveFollowStatus({ isWatchlisted, isWatched: isWatched || !!hasProgress, isDropped: isHidden })}
-        onHideFromProgress={onHideFromProgress}
+        onHideFromProgress={birakYaDaDevam}
         onDeleteFromHistory={onDeleteFromHistory}
         onRewatch={onRewatch}
         onFragman={fragman ? () => fragmanAc(fragman, gorunenBaslik(data, i18n.language)) : undefined}

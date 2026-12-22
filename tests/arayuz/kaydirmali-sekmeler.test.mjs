@@ -73,6 +73,9 @@ function kur() {
   tazele();
   return {
     bas: (key) => { secili = key; tazele(); bosalt(); },
+    /** Seçicinin kendi basışı: seçim değişmese de sayfalara haber gider. */
+    seciciBas: (key) => { bul(agac, 'SekmeSecici').ozellik.onSec(key); tazele(); bosalt(); },
+    gizliler: () => hepsi(agac, 'View').filter((v) => v.ozellik.importantForAccessibility).map((v) => [v.ozellik.importantForAccessibility, v.ozellik.accessibilityElementsHidden, v.ozellik.collapsable]),
     ilerle: (yer) => { x = yer; },
     bitir: () => { if (gecis !== null) { x = gecis; gecis = null; oturdu(); } bosalt(); },
     tut: () => { k().onScrollBeginDrag(); if (gecis !== null) { gecis = null; oturdu(); } bosalt(); },
@@ -111,6 +114,23 @@ T.H('Parmakla kaydirma');
   const p = kur();
   p.ekranOkuyucu(G); p.bitir();
   T.ok('Ekran okuyucuyla cevrilen sayfa da secilir', p.secili === 'b');
+}
+
+{
+  const p = kur();
+  p.tut(); p.ilerle(250); p.birak(G); p.ilerle(300); p.seciciBas('a'); p.bitir();
+  T.ok('Firlatilan sayfa otururken HALA secili sekmeye basilirsa geri donulur', p.secili === 'a' && p.x === 0);
+  p.tut(); p.ilerle(250); p.birak(G); p.bitir();
+  T.ok('Sonraki kaydirma yine calisir', p.secili === 'b' && p.x === G);
+}
+
+T.H('Ekran okuyucu yalniz gorunen sayfayi okur');
+{
+  const p = kur();
+  const beklenen = (sira) => JSON.stringify([0, 1, 2].map((i) => (i === sira ? ['auto', false, false] : ['no-hide-descendants', true, false])));
+  T.ok('Ilk acilis', JSON.stringify(p.gizliler()) === beklenen(0));
+  p.bas('c'); p.bitir();
+  T.ok('Secim degisince', JSON.stringify(p.gizliler()) === beklenen(2));
 }
 
 T.H('Kayan sayfadaki secici (Profil): basis yutulsa da gecer');

@@ -57,6 +57,7 @@ export default function ProfileScreen() {
   }));
 
   const listeRafi = useKaymakListeleri();
+  const { yenile: listeleriYenile } = listeRafi;
   const lists = listeRafi.veri?.listeler ?? [];
   const listeBolumuBilgi = listeBolumu(lists, t('myLists'));
   const isListsLoading = listeRafi.yukleniyor;
@@ -73,20 +74,20 @@ export default function ProfileScreen() {
     setActiveTab(sekme);
   }, []);
 
-  // Pull-to-refresh: bu ekran İKİ ayrı kaynaktan okuyor — Trakt profili
+  // Pull-to-refresh: bu ekran ayrı kaynaklardan okuyor — Trakt profili
   // (`refetchProfile`, zaten odak-tazeleme için vardı) ve kütüphane verisi
-  // (`refreshLibrary`, MoviesMobile/LibraryMobile ile AYNI kaynak). İkisi de
+  // (`refreshLibrary`, MoviesMobile/LibraryMobile ile AYNI kaynak), listeler ve aktivite. Hepsi
   // tazelenmezse "yenile" jesti yarım bir tazeleme olurdu.
   const { refreshLibrary } = useLibraryActions();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([refetchProfile(), refreshLibrary(), aktiviteler.refresh()]);
+      await Promise.all([refetchProfile(), refreshLibrary(), listeleriYenile(), aktiviteler.refresh()]);
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchProfile, refreshLibrary, aktiviteler.refresh]);
+  }, [refetchProfile, refreshLibrary, listeleriYenile, aktiviteler.refresh]);
 
   // Ekran her odağa geldiğinde profili tazeler — kullanıcı Trakt.tv'de
   // adını/bio'sunu değiştirip uygulamaya döndüğünde (bkz. docs/HISTORY.md

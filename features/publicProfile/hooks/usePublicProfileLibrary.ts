@@ -83,9 +83,10 @@ function useIzlenenParcasi(tur: Tur, slug: string | null) {
   };
 }
 
-export function usePublicProfileLibrary(slug: string | null) {
-  const diziler = useIzlenenParcasi('show', slug);
-  const filmler = useIzlenenParcasi('movie', slug);
+/** `yalniz`: ekran tek türü gösteriyorsa (masaüstü sekmeleri) öteki tür hiç istenmez. */
+export function usePublicProfileLibrary(slug: string | null, yalniz?: Tur) {
+  const diziler = useIzlenenParcasi('show', yalniz === 'movie' ? null : slug);
+  const filmler = useIzlenenParcasi('movie', yalniz === 'show' ? null : slug);
   const { yenile: dizileriYenile } = diziler;
   const { yenile: filmleriYenile } = filmler;
   return {

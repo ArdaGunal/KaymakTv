@@ -94,23 +94,23 @@ export default function PublicProfileMobile() {
   // `isBlockedEitherWay` true ise sekmeler yerine kilit ekranı gösterilir.
   const { accessToken, isGuest } = useAuth();
   const { misafir, girisIste } = useMisafirProfil();
-  const { isBlockedEitherWay } = useBlockState(hedefUserId);
+  const { isBlockedEitherWay, okundu: engelOkundu } = useBlockState(hedefUserId);
   // Kendi profilimde düğme YOK — `kendisi` sunucudan geliyor (eskiden iki slug
   // karşılaştırılıyordu; Google-only'de ikisi de yoktu, düğme hiç çıkmıyordu).
   const canShowBlockButton = !!accessToken && !isGuest && !!kaymakProfil && !kaymakProfil.kendisi;
-  // 🔒 §C29 (M409): gizli + takipçi değilse (ya da engel varsa) izleme, liste ve
-  // aktivite için HİÇ istek atılmaz (Trakt'ın açık API'si bizim gizliliği bilmiyor).
-  const kilitli = gizliKilitli || isBlockedEitherWay;
+  // 🔒 §C29 (M409): gizli + takipçi değilse, engel varsa ya da engel bilgisi HENÜZ okunmadıysa
+  // izleme, liste ve aktivite için HİÇ istek atılmaz (Trakt'ın açık API'si bizim gizliliği bilmiyor).
+  const kilitli = gizliKilitli || isBlockedEitherWay || !engelOkundu;
   const izledikleri = useBaskasininIzledikleri(kilitli ? null : traktSlug);
   const listeRafi = useKaymakListeleri(hedefUserId, !kilitli);
 
   // Açılış sekmesi: gösterecek özet varsa Özet. Trakt'ı bağlı olmayan kişide özet
   // yalnız listelerden oluşur; onu bekleyip karar veririz ki sekme sonradan zıplamasın.
-  const listeBekleniyor = !traktSlug && !listeRafi.veri && listeRafi.yukleniyor;
+  const icerikBekleniyor = !engelOkundu || (!traktSlug && !listeRafi.veri && listeRafi.yukleniyor);
   const ozetBos = !traktSlug && !listeRafi.hata && !listeRafi.veri?.listeler?.length;
   const secili: ProfilSekmesi = secim ?? (ozetBos ? 'activity' : 'summary');
 
-  const aktiviteAcik = (aktiviteIstendi || secili === 'activity') && !listeBekleniyor;
+  const aktiviteAcik = (aktiviteIstendi || secili === 'activity') && !icerikBekleniyor;
   const aktiviteler = useAkisSayfasi(aktiviteAcik && !kilitli && hedefUserId ? { yazar: hedefUserId } : null);
   const { data: activityData, isLoading: isActivityLoading, hasError: isActivityError, refresh: refreshActivity } = aktiviteler;
   // Parmak kaydırmaya başlayınca aktiviteler istenir: sayfa oturduğunda hazır olsun.
@@ -204,11 +204,9 @@ export default function PublicProfileMobile() {
         <MisafirNotu konu="misafirProfil" />
       ) : error || !profile ? (
         <View style={styles.errorState}>
-          <Text style={styles.errorText}>
-            {error === 'not_found'
-              ? t('feed:publicProfileNotFound', 'Bu kullanıcı bulunamadı.')
-              : t('feed:publicProfileLoadError', 'Profil yüklenemedi. Lütfen tekrar deneyin.')}
-          </Text>
+          {error === 'not_found'
+            ? <Text style={styles.errorText}>{t('feed:publicProfileNotFound', 'Bu kullanıcı bulunamadı.')}</Text>
+            : <ProfilBosNotu metin={t('feed:publicProfileLoadError', 'Profil yüklenemedi. Lütfen tekrar deneyin.')} onTekrar={kimligiYenile} />}
         </View>
       ) : isBlockedEitherWay ? (
         <BlockedProfileLock />
@@ -220,7 +218,7 @@ export default function PublicProfileMobile() {
           {profilBasligi}
           <PrivateProfileLock />
         </ScrollView>
-      ) : listeBekleniyor ? (
+      ) : icerikBekleniyor ? (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.bekleme}>
           {profilBasligi}
           <RafIskeleti />

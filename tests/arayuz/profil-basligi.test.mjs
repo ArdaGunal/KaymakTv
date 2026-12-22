@@ -31,7 +31,7 @@ const ekranlar = {
   'mobil baslik': 'components/profile/ProfileHeader.tsx',
   // 1.0.1 Dal 5: masaüstü başlığı 400 satır kuralı için ekrandan ayrı bileşene taşındı.
   'web kendi profilim': 'components/profile/DesktopProfileHeader.tsx',
-  'web baskasinin profili': 'app/(protected)/user/[slug].web.tsx',
+  'web baskasinin profili': 'screens/PublicProfileDesktop.tsx',
 };
 for (const [ad, dosya] of Object.entries(ekranlar)) {
   const k = oku(dosya);
@@ -59,7 +59,7 @@ T.ok('tek satirda baslik, iki satirda @satir dokununca kopyalar', /profilAdSatir
 T.H('4 · Sag ust «⋮» menusu: Profili bildir + Engelle (kullanici karari 2026-11-15)');
 // Google Play UGC: uygulama ici bildirme + engelleme yolu sart, ayri dugme sart degil.
 const mobil = oku('screens/PublicProfileMobile.tsx');
-const web = oku('app/(protected)/user/[slug].web.tsx');
+const web = oku('screens/PublicProfileDesktop.tsx');
 for (const [ad, k] of [['mobil', mobil], ['web', web]]) {
   T.ok(`${ad}: menu users.id ile, bildir modalini acar`, /<ProfilMenusu targetUserId=\{hedefUserId\} onReport=\{\(\) => setBioRaporAcik\(true\)\} \/>/.test(k));
   T.ok(`${ad}: ayri «Profili bildir» baglantisi ve tek engelle simgesi kalmadi`, !/reportProfile/.test(k) && !/BlockUserButton/.test(k));

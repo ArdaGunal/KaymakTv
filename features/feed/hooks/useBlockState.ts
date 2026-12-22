@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -12,6 +12,12 @@ import { invalidateFeedCache } from '../services/feedApi';
 
 export interface UseBlockStateResult {
   isLoading: boolean;
+  /**
+   * BU hedef için engel bilgisi bir kez okundu mu? İçerik istekleri bunu bekler (öz-denetim A5).
+   * `isLoading` yetmez: hedef `null` iken `false`'tur, kimlik geldiği ilk çizimde istek kaçardı.
+   * Okuma düşerse de `true` olur (ekran kilitli kalmaz) ve sonraki okumalarda `false`'a dönmez.
+   */
+  okundu: boolean;
   /** Ben mi onu engelledim, yoksa o mu beni — akış/profil görünürlüğü HER
    *  İKİ durumda da kilitlenir (bkz. docs/design/FEED_SOCIAL_PLAN.md §4.3). */
   isBlockedEitherWay: boolean;
@@ -38,14 +44,17 @@ export function useBlockState(targetUserId: string | null): UseBlockStateResult 
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   const [isLoading, setIsLoading] = useState(true);
   const [didIBlockThem, setDidIBlockThem] = useState(false);
-  const [isBlockedEitherWay, setIsBlockedEitherWay] = useState(false);
+  /** Ortak engel listesinin sonucu, okunduğu hedefle birlikte: başka kişinin sonucu ona sayılmaz. */
+  const [sonuc, setSonuc] = useState<{ hedef: string; engelli: boolean } | null>(null);
+  const sonHedef = useRef(targetUserId);
+  sonHedef.current = targetUserId;
   const [isMutating, setIsMutating] = useState(false);
 
   const refresh = useCallback(async () => {
-    const guncel = oturumKorumasiniAl();
+    const oturum = oturumKorumasiniAl();
+    const guncel = () => oturum() && sonHedef.current === targetUserId;
     if (!targetUserId || !accessToken || isGuest) {
       setDidIBlockThem(false);
-      setIsBlockedEitherWay(false);
       setIsLoading(false);
       return;
     }
@@ -55,15 +64,24 @@ export function useBlockState(targetUserId: string | null): UseBlockStateResult 
       if (!guncel()) return;
       if (!myId || myId === targetUserId) {
         setDidIBlockThem(false);
-        setIsBlockedEitherWay(false);
+        setSonuc({ hedef: targetUserId, engelli: false });
         return;
       }
-      const [blockedSet, iBlockThem] = await Promise.all([getBlockedUserIds(), amIBlocking(myId, targetUserId)]);
+      // İçerik yalnız önbellekli ortak listeyi bekler; menünün yönlü sorusu ayrı sürer.
+      const yon = amIBlocking(myId, targetUserId).catch((error) => {
+        console.warn('[Feed] Engelin yönü okunamadı:', error);
+        return null;
+      });
+      const kume = await getBlockedUserIds();
       if (!guncel()) return;
-      setDidIBlockThem(iBlockThem);
-      setIsBlockedEitherWay(blockedSet.has(targetUserId));
+      setSonuc({ hedef: targetUserId, engelli: kume.has(targetUserId) });
+      const benEngelledim = await yon;
+      if (guncel() && benEngelledim !== null) setDidIBlockThem(benEngelledim);
     } catch (error) {
-      if (guncel()) console.warn('[Feed] Engel durumu okunamadı:', error);
+      if (!guncel()) return;
+      console.warn('[Feed] Engel durumu okunamadı:', error);
+      // Okunamayan engel «yok» sayılır; daha önce okunmuş sonuç ise korunur.
+      setSonuc((onceki) => (onceki?.hedef === targetUserId ? onceki : { hedef: targetUserId, engelli: false }));
     } finally {
       if (guncel()) setIsLoading(false);
     }
@@ -71,7 +89,7 @@ export function useBlockState(targetUserId: string | null): UseBlockStateResult 
 
   useEffect(() => {
     setDidIBlockThem(false);
-    setIsBlockedEitherWay(false);
+    setSonuc(null);
     setIsMutating(false);
   }, [epoch]);
 
@@ -102,5 +120,9 @@ export function useBlockState(targetUserId: string | null): UseBlockStateResult 
     }
   }, [targetUserId, accessToken, isGuest, didIBlockThem, isMutating, refresh]);
 
-  return { isLoading, isBlockedEitherWay, didIBlockThem, isMutating, toggleBlock };
+  const bu = targetUserId && sonuc?.hedef === targetUserId ? sonuc : null;
+  return {
+    isLoading, isBlockedEitherWay: !!bu?.engelli, didIBlockThem, isMutating, toggleBlock,
+    okundu: !targetUserId || !accessToken || isGuest || !!bu,
+  };
 }

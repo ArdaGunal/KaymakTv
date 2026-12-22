@@ -43,8 +43,8 @@ export default function PublicProfileLibraryMobile() {
 
   const { kaymakProfil, traktSlug, gizliKilitli, isLoading, error, yenile: kimligiYenile } = usePublicProfileIdentity(username);
   const { misafir } = useMisafirProfil();
-  const { isBlockedEitherWay } = useBlockState(kaymakProfil?.profile.userId ?? null);
-  const izledikleri = useBaskasininIzledikleri(gizliKilitli || isBlockedEitherWay ? null : traktSlug);
+  const { isBlockedEitherWay, okundu: engelOkundu } = useBlockState(kaymakProfil?.profile.userId ?? null);
+  const izledikleri = useBaskasininIzledikleri(gizliKilitli || isBlockedEitherWay || !engelOkundu ? null : traktSlug);
   const { yenile: izledikleriniYenile } = izledikleri;
   const kaynak = tur === 'ortak'
     ? { kartlar: izledikleri.ortaklar, yukleniyor: izledikleri.yukleniyor, hata: izledikleri.hata }
@@ -89,7 +89,7 @@ export default function PublicProfileLibraryMobile() {
 
   const govde = misafir ? (
     <MisafirNotu konu="misafirIzledikleri" />
-  ) : isLoading || kaynak.yukleniyor ? (
+  ) : isLoading || !engelOkundu || kaynak.yukleniyor ? (
     <View style={styles.izgara}>
       <PosterGridSkeleton columns={SUTUN} cardWidth={olcu.kartG} cardHeight={olcu.kartY} paddingHorizontal={BOSLUK} gap={BOSLUK} />
     </View>
@@ -102,7 +102,7 @@ export default function PublicProfileLibraryMobile() {
   ) : kartlar.length === 0 ? (
     kaynak.hata
       ? <ProfilBosNotu metin={t('media:izledikleriOkunamadi')} onTekrar={yenile} />
-      : <ProfilBosNotu konu="izleme" metin={t(izledikleri.kapali ? 'media:izledikleriKapali' : 'media:izledikleriBos')} />
+      : <ProfilBosNotu konu="izleme" metin={t(izledikleri.kapali ? 'media:izledikleriKapali' : tur === 'ortak' ? 'media:ortakYapimYok' : 'media:izledikleriBos')} />
   ) : (
     <FlatList
       data={kartlar}
@@ -136,7 +136,7 @@ export default function PublicProfileLibraryMobile() {
   );
 }
 
-// Üst satır ve sayaç kendi «Tümünü Gör» ekranımla (`LibraryMobile`) aynı ölçülerde.
+// Üst satır kendi «Tümünü Gör» ekranımla (`LibraryMobile`) aynı ölçülerde.
 const styles = StyleSheet.create({
   ekran: { flex: 1, backgroundColor: nativeColor('background', '#0a0a0a') },
   ustSatir: {

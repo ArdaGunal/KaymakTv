@@ -134,11 +134,11 @@ T.H('Ekran sozlesmesi');
 const ekran = oku('screens/PublicProfileMobile.tsx');
 T.ok('Uc sekme sirasi: Ozet, Aktiviteler, Izledikleri', /key: 'summary'[\s\S]*key: 'activity'[\s\S]*key: 'watched'/.test(ekran));
 T.ok('Gizli ya da engelliyse izleme, liste ve aktivite istenmez',
-  /const kilitli = gizliKilitli \|\| isBlockedEitherWay;/.test(ekran) && /useBaskasininIzledikleri\(kilitli \? null : traktSlug\)/.test(ekran)
+  /const kilitli = gizliKilitli \|\| isBlockedEitherWay \|\| !engelOkundu;/.test(ekran) && /useBaskasininIzledikleri\(kilitli \? null : traktSlug\)/.test(ekran)
   && /useKaymakListeleri\(hedefUserId, !kilitli\)/.test(ekran) && /aktiviteAcik && !kilitli && hedefUserId/.test(ekran));
 T.ok('Baskasinin aktivitesi silinemez', !/onDelete=/.test(ekran));
 const tumu = oku('screens/PublicProfileLibraryMobile.tsx');
-T.ok('Tumunu Gor adresi gizliligi kendisi sorar', /useBaskasininIzledikleri\(gizliKilitli \|\| isBlockedEitherWay \? null : traktSlug\)/.test(tumu) && /<PrivateProfileLock \/>/.test(tumu) && /<BlockedProfileLock \/>/.test(tumu));
+T.ok('Tumunu Gor adresi gizliligi kendisi sorar', /useBaskasininIzledikleri\(gizliKilitli \|\| isBlockedEitherWay \|\| !engelOkundu \? null : traktSlug\)/.test(tumu) && /<PrivateProfileLock \/>/.test(tumu) && /<BlockedProfileLock \/>/.test(tumu));
 T.ok('Web: sayfa boyu ekranla sinirli (liste kendi kayar)', /sayfa: Platform\.OS === 'web' \? \{ flex: 1 \} : \{\}/.test(oku('components/KaydirmaliSekmeler.tsx')));
 T.ok('Web: gizlenip donen sayfada cizgi ve profil blogu yerine oturur', /Platform\.OS === 'web'[\s\S]{0,160}scrollX\.setValue\(oturan\.current \* w\)/.test(oku('components/KaydirmaliSekmeler.tsx')));
 T.ok('Iki profil ayni sayfa bilesenini kullanir', [ekran, oku('screens/ProfileMobile.tsx')].every((k) => /<ProfilSayfalari/.test(k)));
@@ -152,10 +152,10 @@ T.ok('Dizi/film sayisi yazilmaz (raf ve izgara)', !/sayi=|kartlar\.length\}/.tes
 T.H('Kimse kendini takip edemez');
 T.ok('Takipci listesinde kendi satirimda dugme yok', /\{benim \? null : <TouchableOpacity/.test(oku('features/publicProfile/components/NetworkUserCard.tsx'))
   && /benim=\{!!benimId && item\.userId === benimId\}/.test(oku('app/(protected)/user/[slug]/network.tsx')));
-T.ok('Kendi adresimde yonlenene kadar iskelet (iki ekran)', [ekran, oku('app/(protected)/user/[slug].web.tsx')].every((k) => /isProfileLoading \|\| kaymakProfil\?\.kendisi \?/.test(k)));
+T.ok('Kendi adresimde yonlenene kadar iskelet (iki ekran)', [ekran, oku('screens/PublicProfileDesktop.tsx')].every((k) => /isProfileLoading \|\| kaymakProfil\?\.kendisi \?/.test(k)));
 
 T.H('Misafire kapali yerler giris ister');
-const masaustu = oku('app/(protected)/user/[slug].web.tsx');
+const masaustu = oku('screens/PublicProfileDesktop.tsx');
 T.ok('Takip ve kisi listeleri giris ister (iki ekran)', [ekran, masaustu].every((k) => /girisIste\(toggleFollow, 'misafirTakip'\)/.test(k) && (k.match(/'misafirAg'\)/g) || []).length === 2));
 T.ok('Izledikleri giris ister (sekme, masaustu, Tumunu Gor)', [ekran, masaustu, tumu].every((k) => /misafir \? [\s\S]{0,20}<MisafirNotu konu="misafirIzledikleri"/.test(k)));
 T.bitir();

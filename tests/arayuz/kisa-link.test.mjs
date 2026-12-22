@@ -22,7 +22,7 @@ T.ok('Girisli → /user/<ad> (gizlilik kurallari orada)', /router\.replace\(`\/u
 T.ok('Yok / goruntulenemez ayri metin (engel sizmaz: ad yok)', /setDurum\(sonuc\)/.test(kanca));
 
 T.ok('🔴 Kendi numaram → herkese acik ekran degil, kendi Profil sekmem (canli bulgu M522: «Follow» cikiyordu)',
-  ['screens/PublicProfileMobile.tsx', 'app/(protected)/user/[slug].web.tsx'].every((f) => /useKendiProfilineYonlendir\(kaymakProfil\?\.kendisi\)/.test(oku(f))) &&
+  ['screens/PublicProfileMobile.tsx', 'screens/PublicProfileDesktop.tsx'].every((f) => /useKendiProfilineYonlendir\(kaymakProfil\?\.kendisi\)/.test(oku(f))) &&
   /if \(kendisi\) router\.replace\('\/\(protected\)\/\(tabs\)\/profile'\)/.test(oku('hooks/useKendiProfilineYonlendir.ts')));
 
 T.H('Paylasim + App Links');

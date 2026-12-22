@@ -10,8 +10,6 @@ export const styles = StyleSheet.create({
   stillImage: { width: '100%', height: '100%' },
   stillPlaceholder: { width: '100%', height: '100%', backgroundColor: MOBILE_PALETTE.background },
   gradientOverlay: { ...StyleSheet.absoluteFillObject },
-  // `top`/`left`/`right` BİLİNÇLİ OLARAK burada YOK — güvenli alana göre
-  // render sırasında veriliyor (bkz. yukarıdaki insets notu).
   headerContent: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 16, zIndex: 5 },
   // Sade breadcrumb: arka plan/kenarlık yok, sadece küçük soluk metin + ok — göze batmaz, isteyen fark edip kullanır.
   showNameRow: {

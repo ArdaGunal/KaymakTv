@@ -17,7 +17,8 @@ interface BosKutuphaneProps {
  * Diziler ve Filmler'in boş hali (v1.0.4 UI, 2026-12-22): ne yapılacağını söyler.
  *
  * İki ayrı durum karışmaz: hiç takip yoksa Keşfet'e götüren düğme çıkar; takip varsa yalnız neden boş olduğu
- * yazılır (dizi bitmiş, arada ya da tarihi açıklanmamış olabilir), düğme çıkmaz.
+ * yazılır (dizi bitmiş, arada ya da tarihi açıklanmamış; film henüz çıkmamış olabilir), düğme çıkmaz.
+ * Bırakılan yapım takip sayılmaz: izleme listesinde de görünmez.
  * Trakt aktarımı sürerken ya da yarım kaldıysa «takip etmiyorsun» DENMEZ (§C33).
  */
 export default function BosKutuphane({ tur, sekme }: BosKutuphaneProps) {
@@ -26,7 +27,10 @@ export default function BosKutuphane({ tur, sekme }: BosKutuphaneProps) {
   const aktarim = useAktarimGorunumu();
   const ertelendi = useAktarimStore((s) => s.faz === 'ertelendi');
   const takipVar = useLibrarySelector((s) => {
-    if (tur === 'film') return s.watchlistMovies.length > 0;
+    if (tur === 'film') {
+      const birakilanFilm = new Set(s.hiddenMovieIds);
+      return s.watchlistMovies.some((o: any) => !birakilanFilm.has(o?.movie?.ids?.trakt));
+    }
     const birakilan = new Set(s.hiddenShowIds);
     return [...s.watchedShows, ...s.watchlistShows].some((o: any) => !birakilan.has(o?.show?.ids?.trakt));
   });
@@ -44,7 +48,7 @@ export default function BosKutuphane({ tur, sekme }: BosKutuphaneProps) {
   const [baslik, metin] = takipVar
     ? dizi
       ? yaklasan ? [t('bosYaklasanDizi'), t('bosYaklasanDiziMetin')] : [t('bosIzlenecekDizi'), t('bosIzlenecekDiziMetin')]
-      : yaklasan ? [t('bosYaklasanFilm'), t('bosYaklasanFilmMetin')] : [t('bosFilm'), t('bosFilmMetin')]
+      : yaklasan ? [t('bosYaklasanFilm'), t('bosYaklasanFilmMetin')] : [t('bosIzlenecekFilm'), t('bosIzlenecekFilmMetin')]
     : dizi
       ? [t('bosDizi'), t(yaklasan ? 'bosDiziYaklasanMetin' : 'bosDiziMetin')]
       : [t('bosFilm'), t(yaklasan ? 'bosFilmYaklasanMetin' : 'bosFilmMetin')];

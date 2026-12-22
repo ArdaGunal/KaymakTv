@@ -1,5 +1,5 @@
 import { nativeColor } from '../../../../constants/mobilePalette';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useAppBack } from '../../../../hooks/useAppBack';
@@ -10,10 +10,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useMyUserId } from '../../../../features/feed/hooks/useMyUserId';
 import MisafirNotu from '../../../../features/publicProfile/components/MisafirNotu';
 import { useMisafirProfil } from '../../../../features/publicProfile/hooks/useMisafirProfil';
+import ProfilBosNotu from '../../../../features/publicProfile/components/ProfilBosNotu';
 import NetworkUserCard from '../../../../features/publicProfile/components/NetworkUserCard';
 import UserSearchButton from '../../../../features/feed/components/UserSearchButton';
 import { useNetworkList } from '../../../../hooks/useNetworkList';
-import { fetchKaymakProfile } from '../../../../services/api/kaymakSocial';
+import { useAgHedefi } from '../../../../hooks/useAgHedefi';
 import type { NetworkUser } from '../../../../hooks/useNetworkList';
 
 export default function NetworkScreen() {
@@ -27,33 +28,12 @@ export default function NetworkScreen() {
 
   const [activeTab, setActiveTab] = useState<'followers' | 'following'>(initialType);
 
-  // 🪪 Rota parametresi ARTIK USERNAME ("EVRENSEL KAYMAK KİMLİĞİ"). Graf ucu
-  // ise `users.id` istiyor — çeviri burada, BİR KEZ yapılıyor.
-  // ⚠️ `me` özel değeri: kendi ağım. O durumda çeviriye gerek yok, hedef
-  // `null` bırakılır ve `useNetworkList` kendi grafımı çeker.
-  const [hedefUserId, setHedefUserId] = useState<string | null>(null);
-  const [kimlikCozuluyor, setKimlikCozuluyor] = useState(slug !== 'me' && !!slug);
-
-  useEffect(() => {
-    if (!slug || slug === 'me') {
-      setHedefUserId(null);
-      setKimlikCozuluyor(false);
-      return;
-    }
-    let cancelled = false;
-    setKimlikCozuluyor(true);
-    fetchKaymakProfile(slug)
-      .then((p) => { if (!cancelled) setHedefUserId(p.profile.userId); })
-      // 🔴 Sessiz kalmıyor: kimlik çözülemezse liste boş görünür ve sebebi
-      // hiçbir yerde yazmazdı.
-      .catch((e) => { if (!cancelled) console.warn('[network] Kimlik çözülemedi:', e); })
-      .finally(() => { if (!cancelled) setKimlikCozuluyor(false); });
-    return () => { cancelled = true; };
-  }, [slug]);
-
-  const benimId = useMyUserId();
+  // 🪪 Rota parametresi USERNAME, graf ucu `users.id` ister: çeviri `useAgHedefi`'nde.
+  // `me` = kendi ağım. Misafir kişi listelerini görmez (K-39): hiç istek atılmaz.
   const { misafir } = useMisafirProfil();
-  const { data, isLoading, hata, gizli } = useNetworkList(hedefUserId, activeTab);
+  const { hedef, hata: kimlikHatasi, yenidenDene: kimligiYenidenDene } = useAgHedefi(slug, !misafir);
+  const benimId = useMyUserId();
+  const { data, isLoading, hata, gizli, yenidenDene } = useNetworkList(hedef, activeTab);
 
   // Not: connectionState burada store'dan OKUNMUYOR — bu ekran zaten
   // `isStoreLoading` bitene kadar (yani followStore.fetchFollowingSlugs
@@ -100,7 +80,11 @@ export default function NetworkScreen() {
           </TouchableOpacity>
         </View>
 
-        {isLoading || kimlikCozuluyor ? (
+        {misafir ? (
+          <MisafirNotu konu="misafirAg" />
+        ) : kimlikHatasi || hata ? (
+          <ProfilBosNotu metin={t('feed:networkError', 'Liste yüklenemedi, tekrar dene.')} onTekrar={kimlikHatasi ? kimligiYenidenDene : yenidenDene} />
+        ) : isLoading ? (
           <ActivityIndicator size="large" color={nativeColor('steel', "#3b82f6")} style={{ marginTop: 40 }} />
         ) : (
           <FlatList
@@ -109,14 +93,12 @@ export default function NetworkScreen() {
             renderItem={renderItem}
             contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
             showsVerticalScrollIndicator={false}
-            ListEmptyComponent={misafir ? <MisafirNotu konu="misafirAg" /> :
+            ListEmptyComponent={
               <View style={styles.emptyState}>
                 <Text style={styles.emptyText}>
-                  {hata
-                    ? t('feed:networkError', 'Liste yüklenemedi, tekrar dene.')
-                    : gizli
-                      ? t('feed:privateNetwork', 'Bu hesabın ağı gizli.')
-                      : t('feed:noUsersFound', 'Bu listede kimse yok.')}
+                  {gizli
+                    ? t('feed:privateNetwork', 'Bu hesabın ağı gizli.')
+                    : t('feed:noUsersFound', 'Bu listede kimse yok.')}
                 </Text>
               </View>
             }

@@ -43,10 +43,10 @@ export default function ProfileStatisticsScreen() {
         secili={activeTab}
         onSec={sec}
         onKaydirma={kaydirma}
-        secici={(ilerleme) => <AnalizSekmeleri secili={activeTab} onSec={sec} ilerleme={ilerleme} />}
+        secici={(ilerleme, sayfayiSec) => <AnalizSekmeleri secili={activeTab} onSec={sayfayiSec} ilerleme={ilerleme} />}
         renderSayfa={(sekme) => (
           sekme === 'shows' || filmlerIstendi
-            ? <AnalizSayfasi sekme={sekme} etkin={sekme === activeTab} altBosluk={insets.bottom + 40} />
+            ? <AnalizSayfasi sekme={sekme} altBosluk={insets.bottom + 40} />
             : <View />
         )}
       />
