@@ -85,6 +85,15 @@ const tazeGrafNesli = nesil();
 store.getState().applyGraf(graf([], [kisi]), tazeGrafNesli);
 T.ok('Daha yeni sunucu grafinin pending sonucu uygulanir', store.getState().connectionStates[kisi] === 'pending');
 
+T.H('«Seni takip ediyor»: takipci listesi ayni graf yanitindan (ek istek yok)');
+store.getState().applyGraf({ ...graf([], [kisi]), followers: [{ userId: 'hayran' }] }, nesil());
+T.ok('Beni takip eden isaretlendi, etmeyen isaretlenmedi', store.getState().takipciler.hayran === true && !store.getState().takipciler[kisi]);
+store.getState().setOptimisticState('hayran', 'following');
+await flush();
+T.ok('Diske yazildi, takip eylemi silmedi', JSON.parse(disk.get('kaymak-follow-storage-v2')).takipciler.hayran === true);
+store.getState().applyGraf(graf([], [kisi]), nesil());
+T.ok('Takipten cikan kisi bir sonraki grafta duser', !store.getState().takipciler.hayran);
+
 T.H('Kullanici eylemi ve oturum degisimi korunur');
 const eskiProfilNesli = nesil();
 store.getState().setOptimisticState(kisi, 'none');
@@ -167,7 +176,7 @@ let appListener;
 let kaldirildi = false;
 let profilOkuma = 0;
 const identity = yukle('features/publicProfile/hooks/usePublicProfileIdentity.ts', {
-  react: { useCallback: (f) => f, useState: (v) => [v, () => {}] },
+  react: { useCallback: (f) => f, useState: (v) => [v, () => {}], useRef: (v) => ({ current: v }) },
   'react-native': { AppState: {
     currentState: 'active',
     addEventListener: (_ad, listener) => {
@@ -184,6 +193,7 @@ const identity = yukle('features/publicProfile/hooks/usePublicProfileIdentity.ts
     KaymakAramaHatasi: class extends Error {},
   },
   './usePublicProfile': { usePublicProfile: () => ({ profile: null, isLoading: false }) },
+  '../../../context/AuthContext': { useAuth: () => ({ isGuest: false }) },
   '../../../store/followStore': moduleStore,
 });
 identity.usePublicProfileIdentity('test');

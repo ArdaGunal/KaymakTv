@@ -1,3 +1,4 @@
+import { prettifySlug } from '../utils/turAdi';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLibrarySelector } from '../context/LibraryContext';
@@ -249,12 +250,4 @@ export function useProfileStatistics(activeTab: StatsTab) {
     // Trakt önbelleği; Google'lı ve yeni hesapta özet kutuları hiç çizilmiyordu.
     hasStats: !!gosterilen,
   };
-}
-
-/** Çevirisi olmayan tür kodları için okunabilir yedek: 'game-show' → 'Game Show'. */
-function prettifySlug(slug: string): string {
-  return slug
-    .split('-')
-    .map((part) => (part ? part[0].toLocaleUpperCase() + part.slice(1) : part))
-    .join(' ');
 }

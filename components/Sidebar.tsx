@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { usePathname, Link } from 'expo-router';
-import { Tv, Film, Compass, User, Settings, Rss } from './icons';
+import { Tv, Film, Compass, User, Settings, Users } from './icons';
 import { useTranslation } from 'react-i18next';
 import { MOBILE_PALETTE } from '../constants/mobilePalette';
 
@@ -13,7 +13,7 @@ export default function Sidebar() {
   const menuItems = [
     { name: t('shows'), icon: Tv, path: '/shows' },
     { name: t('movies'), icon: Film, path: '/movies' },
-    { name: t('feed'), icon: Rss, path: '/feed' },
+    { name: t('feed'), icon: Users, path: '/feed' },
     { name: t('explore'), icon: Compass, path: '/explore' },
     { name: t('profile'), icon: User, path: '/profile' },
   ];

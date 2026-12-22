@@ -4,7 +4,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, useWindowD
 import Avatar from '../../../components/Avatar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAppBack } from '../../../hooks/useAppBack';
-import { ChevronLeft, Rss, Check, Clock, UserPlus, Lock, WifiOff } from '../../../components/icons';
+import { ChevronLeft, Rss, Users, Check, Clock, UserPlus, Lock, WifiOff } from '../../../components/icons';
 import { useTranslation } from 'react-i18next';
 import { gosterilenTakipci } from '../../../utils/gosterilenTakipci';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +20,8 @@ import AkisKartSatiri from '../../../features/feed/components/AkisKartSatiri';
 import FeedSkeleton from '../../../features/feed/components/FeedSkeleton';
 import SkeletonLoader from '../../../components/SkeletonLoader';
 import ProfilMenusu from '../../../features/publicProfile/components/ProfilMenusu';
+import MisafirNotu from '../../../features/publicProfile/components/MisafirNotu';
+import { useMisafirProfil } from '../../../features/publicProfile/hooks/useMisafirProfil';
 import BlockedProfileLock from '../../../features/feed/components/BlockedProfileLock';
 import PrivateProfileLock from '../../../features/publicProfile/components/PrivateProfileLock';
 import ReportContentModal from '../../../features/feed/components/ReportContentModal';
@@ -81,6 +83,7 @@ export default function PublicProfileScreenWeb() {
   // Engelleme (bkz. docs/design/FEED_SOCIAL_PLAN.md §4) — KaymakTV'ye özel.
   // `isBlockedEitherWay` true ise sekmeler yerine kilit ekranı gösterilir.
   const { accessToken, isGuest } = useAuth();
+  const { misafir, girisIste } = useMisafirProfil();
   const { isBlockedEitherWay } = useBlockState(hedefUserId);
   // Kendi profilimde düğme YOK — `kendisi` sunucudan geliyor (eskiden iki slug
   // karşılaştırılıyordu; Google-only'de ikisi de yoktu, düğme hiç çıkmıyordu).
@@ -130,7 +133,7 @@ export default function PublicProfileScreenWeb() {
           )}
         </View>
 
-        {isProfileLoading ? (
+        {isProfileLoading || kaymakProfil?.kendisi ? (
           <View style={styles.headerCard}>
             <SkeletonLoader width={88} height={88} borderRadius={44} />
             <View style={styles.skeletonIdentity}>
@@ -138,6 +141,8 @@ export default function PublicProfileScreenWeb() {
               <SkeletonLoader width={110} height={14} borderRadius={4} />
             </View>
           </View>
+        ) : error === 'giris_gerekli' ? (
+          <MisafirNotu konu="misafirProfil" />
         ) : error || !profile ? (
           <View style={styles.errorState}>
             <Text style={styles.errorText}>
@@ -171,7 +176,7 @@ export default function PublicProfileScreenWeb() {
                   <TouchableOpacity 
                     style={styles.statItem} 
                     activeOpacity={0.7}
-                    onPress={() => router.push({ pathname: `/user/${profile.username}/network`, params: { type: 'followers' } })}
+                    onPress={girisIste(() => router.push({ pathname: `/user/${profile.username}/network`, params: { type: 'followers' } }), 'misafirAg')}
                   >
                     <Text style={styles.statValue}>{followersCount}</Text>
                     <Text style={styles.statLabel}>{t('media:profileFollowers', 'Takipçi')}</Text>
@@ -180,7 +185,7 @@ export default function PublicProfileScreenWeb() {
                   <TouchableOpacity 
                     style={styles.statItem} 
                     activeOpacity={0.7}
-                    onPress={() => router.push({ pathname: `/user/${profile.username}/network`, params: { type: 'following' } })}
+                    onPress={girisIste(() => router.push({ pathname: `/user/${profile.username}/network`, params: { type: 'following' } }), 'misafirAg')}
                   >
                     <Text style={styles.statValue}>{followingCount}</Text>
                     <Text style={styles.statLabel}>{t('media:profileFollowing', 'Takip Edilen')}</Text>
@@ -196,7 +201,7 @@ export default function PublicProfileScreenWeb() {
                   connectionState === 'following' && styles.followingBtn,
                   connectionState === 'pending' && styles.pendingBtn,
                 ]}
-                onPress={toggleFollow}
+                onPress={girisIste(toggleFollow, 'misafirTakip')}
                 disabled={isFollowBusy}
                 activeOpacity={0.85}
               >
@@ -260,9 +265,11 @@ export default function PublicProfileScreenWeb() {
                       <Text style={styles.retryButtonText}>{t('common:retry')}</Text>
                     </TouchableOpacity>
                   </View>
+                ) : misafir && activityData.length === 0 ? (
+                  <MisafirNotu konu="misafirAktivite" />
                 ) : activityData.length === 0 ? (
                   <View style={styles.emptyState}>
-                    <Rss size={36} color={MOBILE_PALETTE.mutedDeep} />
+                    <Users size={36} color={MOBILE_PALETTE.mutedDeep} />
                     <Text style={styles.emptyTitle}>{t('feed:publicProfileEmptyTitle', 'Henüz aktivite yok')}</Text>
                     <Text style={styles.emptyText}>
                       {t('feed:publicProfileEmptyText', 'Bu kullanıcı henüz bir şey izlemedi veya puanlamadı.')}
@@ -277,6 +284,8 @@ export default function PublicProfileScreenWeb() {
                   hasMore={aktiviteler.hasMore} hasData={activityData.length > 0} onRetryLoadMore={aktiviteler.retryLoadMore} />
               </>
               </View>
+            ) : misafir ? (
+              <MisafirNotu konu="misafirIzledikleri" />
             ) : (
               <View style={styles.gridContainer}>
                 {((activeTab === 'shows' && isLoadingShows) || (activeTab === 'movies' && isLoadingMovies)) ? (

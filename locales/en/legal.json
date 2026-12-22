@@ -1,6 +1,6 @@
 {
   "title": "Terms of Use",
-  "updatedAt": "Last updated: November 12, 2026",
+  "updatedAt": "Last updated: December 22, 2026",
   "sections": [
     {
       "heading": "1. Scope and Acceptance",
@@ -63,7 +63,7 @@
     },
     {
       "heading": "6. Services that process the data",
-      "text": "Your data is processed through the following service providers; their servers may be outside Türkiye:\n\nSupabase: database (your account, watch data and shared content are stored here).\nCloudflare: the app's server side and network security.\nGoogle: Google sign-in and delivery of Android notifications.\nExpo: delivery of notifications to your device.\nTrakt: if you connect your account, your watch, rating and list actions are also written to and read from your Trakt account.\nTMDB: TV show and movie information and images. Images load directly from TMDB's servers, so TMDB can see your IP address.\nDiscord: feedback, automatic error reports and new-report alerts are delivered to the developer's private channel. The text of reported content is not sent to Discord.\nYouTube: if you open a trailer you are taken to YouTube.\n\nOnly the data these services need to do their job is passed to them. We do not share your data with anyone else unless the law requires it."
+      "text": "Your data is processed through the following service providers; their servers may be outside Türkiye:\n\nSupabase: database (your account, watch data and shared content are stored here).\nCloudflare: the app's server side and network security.\nGoogle: Google sign-in and delivery of Android notifications.\nExpo: delivery of notifications to your device.\nTrakt: if you connect your account, your watch, rating and list actions are also written to and read from your Trakt account.\nTMDB: TV show and movie information and images. Images load directly from TMDB's servers, so TMDB can see your IP address.\nDiscord: feedback, automatic error reports and new-report alerts are delivered to the developer's private channel. The text of reported content is not sent to Discord.\nYouTube (Google): trailer cover images load directly from YouTube's servers, so YouTube can see your IP address. When you open a trailer, the video plays inside the mobile app in YouTube's player; on the web you are taken to YouTube. When the player opens, YouTube may process your IP address, device information and viewing interactions, and may use cookies and similar technologies. This is subject to Google's own privacy policy. The player is not loaded unless you open a trailer.\n\nOnly the data these services need to do their job is passed to them. We do not share your data with anyone else unless the law requires it."
     },
     {
       "heading": "7. How long we keep it",

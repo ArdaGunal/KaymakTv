@@ -119,7 +119,7 @@ export default function DeveloperPanelScreen() {
         activeOpacity={0.8}
         accessibilityLabel={t('settings:devPanelSendReport', 'Teşhis Raporu Gönder')}
       >
-        <Bug size={15} color="#fb923c" />
+        <Bug size={15} color={nativeColor('text', '#ffffff')} />
         <Text style={styles.sendReportBtnTextWeb}>
           {t('settings:devPanelSendReport', 'Teşhis Raporu Gönder')}
         </Text>
@@ -276,7 +276,7 @@ export default function DeveloperPanelScreen() {
             onPress={() => setSendModalVisible(true)}
             activeOpacity={0.85}
           >
-            <Bug size={16} color="#fb923c" />
+            <Bug size={16} color={nativeColor('text', '#ffffff')} />
             <Text style={styles.mobileReportBtnText}>
               {t('settings:devPanelSendReportMobile', 'Hata & Teşhis Raporu Gönder')}
             </Text>
@@ -339,15 +339,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(249, 115, 22, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(249, 115, 22, 0.3)',
+    backgroundColor: nativeColor('primary', '#0F4A80'),
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
   },
   sendReportBtnTextWeb: {
-    color: '#fb923c',
+    color: nativeColor('text', '#ffffff'),
     fontSize: 12,
     fontWeight: '700',
   },
@@ -357,9 +355,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: nativeColor('raised', '#1D2C3A'),
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: nativeColor('border', '#263B4F'),
   },
   headerIconBtnMobile: {
     width: 36,
@@ -388,11 +386,11 @@ const styles = StyleSheet.create({
   },
   tabRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(27, 32, 42, 0.75)',
+    backgroundColor: nativeColor('surface', '#15222E'),
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: nativeColor('border', '#263B4F'),
     marginBottom: 10,
     gap: 3,
   },
@@ -422,25 +420,23 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(14, 19, 29, 0.95)',
+    backgroundColor: nativeColor('background', '#0C1D2B'),
     paddingTop: 8,
     paddingHorizontal: 16,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    borderTopColor: nativeColor('border', '#263B4F'),
   },
   mobileReportBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: 'rgba(249, 115, 22, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(249, 115, 22, 0.3)',
+    backgroundColor: nativeColor('primary', '#0F4A80'),
     borderRadius: 12,
     paddingVertical: 11,
   },
   mobileReportBtnText: {
-    color: '#fb923c',
+    color: nativeColor('text', '#ffffff'),
     fontSize: 13.5,
     fontWeight: '700',
   },

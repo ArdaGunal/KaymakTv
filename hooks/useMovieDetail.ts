@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMovieSummary, getRelatedMovies } from '../services/traktApi';
-import { getMovieBackdrop, getMovieTrailer, getMoviePoster, getTmdbCast } from '../services/tmdbApi';
+import { getMovieBackdrop, getMoviePoster, getTmdbCast } from '../services/tmdbApi';
+import { useFragman } from './useFragman';
 import { invalidateMovieDetailCache } from '../services/library/mutations/invalidation';
 
 export function useMovieDetail(traktIdNum: number, tmdbIdStr: string | string[] | undefined) {
@@ -14,8 +15,7 @@ export function useMovieDetail(traktIdNum: number, tmdbIdStr: string | string[] 
   const [images, setImages] = useState<{
     backdrop: string | null;
     poster: string | null;
-    trailerId: string | null;
-  }>({ backdrop: null, poster: null, trailerId: null });
+  }>({ backdrop: null, poster: null });
 
   const [isLoading, setIsLoading] = useState(true);
   // Y17: hata ile "veri yok" ayrımı. Bu alan olmadan ekran, Trakt
@@ -30,6 +30,10 @@ export function useMovieDetail(traktIdNum: number, tmdbIdStr: string | string[] 
   const tmdbIdNum = tmdbIdStr ? parseInt(tmdbIdStr as string, 10) : null;
   const safeTmdbId = tmdbIdNum && !isNaN(tmdbIdNum) ? tmdbIdNum : null;
 
+  // Fragman ayrı: uygulama dilini izler, sayfanın geri kalanını yeniden çektirmez.
+  const [deneme, setDeneme] = useState(0);
+  const fragman = useFragman('movie', safeTmdbId || mediaData.summary?.ids?.tmdb, deneme);
+
   const fetchDetails = useCallback(async (isMountedRef?: { current: boolean }) => {
     if (!traktIdNum) return;
     const alive = () => !isMountedRef || isMountedRef.current;
@@ -39,10 +43,9 @@ export function useMovieDetail(traktIdNum: number, tmdbIdStr: string | string[] 
     const fetchImagesInBackground = (finalTmdbId: number) => {
       Promise.all([
         getMovieBackdrop(finalTmdbId),
-        getMovieTrailer(finalTmdbId),
         getMoviePoster(finalTmdbId),
-      ]).then(([bd, tr, pst]) => {
-        if (alive()) setImages({ backdrop: bd, trailerId: tr, poster: pst });
+      ]).then(([bd, pst]) => {
+        if (alive()) setImages({ backdrop: bd, poster: pst });
       }).catch(() => {});
     };
 
@@ -178,8 +181,9 @@ export function useMovieDetail(traktIdNum: number, tmdbIdStr: string | string[] 
   // zorunda kalıyor — bkz. hooks/useShowDetail.ts'teki aynı düzeltme.
   const refreshData = async () => {
     await invalidateMovieDetailCache(traktIdNum);
+    setDeneme((n) => n + 1);
     fetchDetails();
   };
 
-  return { mediaData, images, isLoading, hasError, isCircuitBreakerError, refreshData };
+  return { mediaData, images, fragman, isLoading, hasError, isCircuitBreakerError, refreshData };
 }

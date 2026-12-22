@@ -14,6 +14,8 @@ interface ProfilAdBloguProps {
   altStili: StyleProp<TextStyle>;
   /** Başlığın sağında küçük öğe (ör. gizli hesap kilidi). */
   baslikSonu?: React.ReactNode;
+  /** Son satırın (@ad varsa onun, yoksa başlığın) sağında küçük öğe (ör. «Seni takip ediyor»). */
+  sonSatirEki?: React.ReactNode;
   /** Ad henüz yokken başlık («Profil»). */
   yedekBaslik?: string;
 }
@@ -24,7 +26,7 @@ interface ProfilAdBloguProps {
  * `@kullanıcı_adı` satırına (tek satırsa başlığa) dokununca `@kullanıcı_adı` panoya kopyalanır.
  * Mobil başlık, web masaüstü başlıkları ve «Profilim» ekranı bu bileşeni kullanır.
  */
-export default function ProfilAdBlogu({ name, username, baslikStili, altStili, baslikSonu, yedekBaslik }: ProfilAdBloguProps) {
+export default function ProfilAdBlogu({ name, username, baslikStili, altStili, baslikSonu, sonSatirEki, yedekBaslik }: ProfilAdBloguProps) {
   const { t } = useTranslation('common');
   const { baslik, altSatir } = profilAdSatirlari(name, username);
   const { kopyala, kopyalandi } = useKullaniciAdiKopyala(username);
@@ -48,6 +50,7 @@ export default function ProfilAdBlogu({ name, username, baslikStili, altStili, b
           <View style={styles.esnek}>{baslikMetni}</View>
         )}
         {baslikSonu}
+        {altSatir === null && sonSatirEki}
         {altSatir === null && bildirim}
       </View>
       {altSatir !== null && (
@@ -55,6 +58,7 @@ export default function ProfilAdBlogu({ name, username, baslikStili, altStili, b
           <TouchableOpacity onPress={kopyala} activeOpacity={0.7} style={styles.esnek} hitSlop={{ top: 4, bottom: 4 }} {...erisim}>
             <Text style={altStili} numberOfLines={1}>{altSatir}</Text>
           </TouchableOpacity>
+          {sonSatirEki}
           {bildirim}
         </View>
       )}

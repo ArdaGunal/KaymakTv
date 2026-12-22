@@ -29,6 +29,7 @@ import { MOBILE_PALETTE, nativeColor, nativeTint } from '../../constants/mobileP
 interface MediaCommentsSectionProps {
   /** Dizi/film native detayında buton yerine yazı alanı görünümü. */
   writeActionVariant?: 'default' | 'input';
+  bolumSayfasi?: boolean;
   // ⚠️ Veri kaynağı (F12/Y6, Madde 244): `useMediaReviews` ekranda
   // (`app/{show,movie,episode}/[id].tsx`) bir kez çağrılıp buraya geçilir.
   reviewsState: UseMediaReviewsResult & { canSubmit: boolean };
@@ -38,17 +39,29 @@ interface MediaCommentsSectionProps {
   focusReviewId?: string | null;
   /** Vurgulanan satır çizilince çağrılır — sayfa oraya kaydırır. */
   onFocusTarget?: (node: View) => void;
+  /** Üç nokta menüsünden «İnceleme Yaz» istendi (bkz. aynı kanca). */
+  yazma?: { istek: boolean; acildi: () => void; yayinlandi: (bolum: View | null) => void };
 }
 
 export default function MediaCommentsSection({
   reviewsState,
   focusReviewId,
   onFocusTarget,
+  yazma,
   writeActionVariant = 'default',
+  bolumSayfasi,
 }: MediaCommentsSectionProps) {
   const { t } = useTranslation(['media', 'common']);
   const { isGuest } = useAuth();
   const [sheetVisible, setSheetVisible] = useState(false);
+  const bolumRef = useRef<View>(null);
+  const menuden = useRef(false);
+  useEffect(() => {
+    if (!yazma?.istek) return;
+    menuden.current = true;
+    setSheetVisible(true);
+    yazma.acildi();
+  }, [yazma]);
   const inputAppearance = writeActionVariant === 'input';
   // C4 · Vurgu birkaç saniye sonra söner (kalıcı bir çerçeve dikkat dağıtırdı).
   const [vurguAcik, setVurguAcik] = useState(!!focusReviewId);
@@ -96,7 +109,11 @@ export default function MediaCommentsSection({
   // listesi `useMediaReviews` içinde zaten `load(true)` ile tazeleniyor.
   // Kalan tek etkisi, ekranın özet/sezon/benzer yapımları GEREKSİZ yere
   // yeniden çekmesiydi (bkz. MASTER_PLAN "SONRADAN BULUNANLAR" Y1).
-  const handleSubmit = submitReview;
+  const handleSubmit: typeof submitReview = async (body, spoiler) => {
+    const sonuc = await submitReview(body, spoiler);
+    if (sonuc.ok && menuden.current) yazma?.yayinlandi(bolumRef.current);
+    return sonuc;
+  };
 
   const handleDelete = async () => {
     const result = await removeReview();
@@ -192,7 +209,7 @@ export default function MediaCommentsSection({
   };
 
   return (
-    <View style={styles.section}>
+    <View ref={bolumRef} style={styles.section}>
       <View style={styles.headerRow}>
         <Text style={styles.sectionTitle}>
           {t('kaymakReviewsTitle', 'KaymakTV İncelemeleri')}
@@ -215,10 +232,11 @@ export default function MediaCommentsSection({
       {/* Mevcut metin BİZİM satırımızdan geliyor (v2). */}
       <WriteReviewSheet
         visible={sheetVisible}
-        onClose={() => setSheetVisible(false)}
+        onClose={() => { menuden.current = false; setSheetVisible(false); }}
         isSubmitting={isSubmitting}
         initialBody={myReview?.note ?? undefined}
         initialSpoiler={myReview?.noteSpoiler}
+        bolumSayfasi={bolumSayfasi}
         onSubmit={handleSubmit}
       />
     </View>

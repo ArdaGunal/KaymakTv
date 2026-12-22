@@ -20,18 +20,24 @@ export default function ListeAktarimScreen() {
       void baslat();
     }
   }, [uygun, durum, baslat]);
+  const calisiyor = !!durum?.calisiyor;
+  const satirlar = durum?.kayit?.satirlar ?? [];
+  const dugmeAdi = calisiyor ? 'media:listeAktarSuruyor'
+    : satirlar.some((s) => s.durum !== 'bitti') ? 'media:listeAktarYeniden'
+      : satirlar.length ? 'media:listeAktarYeniBak' : 'media:listeAktarBaslat';
   return (
     <SafeAreaView style={styles.arka}>
-      <SettingsHeader title={t('media:listeAktarBaslik')} isDesktop={false} onBack={geri} />
+      <SettingsHeader title={t('media:listeAktarEkran')} isDesktop={false} onBack={geri} />
       <ScrollView contentContainerStyle={styles.govde}>
         {!uygun ? <Text style={styles.metin}>{t('media:listeAktarYetki')}</Text> : <>
-          <Text style={styles.metin}>{t('media:listeAktarDavet')}</Text>
-          <Pressable accessibilityRole="button" style={styles.satir} disabled={durum?.calisiyor}
+          <Text style={styles.metin}>{t('media:listeAktarAciklama')}</Text>
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled: calisiyor, busy: calisiyor }}
+            style={[styles.dugme, calisiyor && styles.dugmePasif]} disabled={calisiyor}
             onPress={() => { devamEdildi.current = true; void baslat(); }}>
-            <Text style={styles.metin}>{t(durum?.kayit?.satirlar.length ? 'media:listeAktarYeniden' : 'media:listeAktarBaslat')}</Text>
+            {calisiyor && <ActivityIndicator size="small" color={nativeColor('text', '#fff')} />}
+            <Text style={styles.dugmeMetin}>{t(dugmeAdi)}</Text>
           </Pressable>
-          {durum?.calisiyor && <ActivityIndicator />}
-          {!!durum?.hata && <Text accessibilityRole="alert" style={styles.metin}>{listeHataMetni(t, durum.hata)}</Text>}
+          {!!durum?.hata && <Text accessibilityRole="alert" style={styles.hata}>{listeHataMetni(t, durum.hata)}</Text>}
           {durum?.kayit && <ListeAktarimSonuclari kayit={durum.kayit} />}
         </>}
       </ScrollView>
@@ -41,6 +47,12 @@ export default function ListeAktarimScreen() {
 const styles = StyleSheet.create({
   arka: { flex: 1, backgroundColor: nativeColor('background', '#0b1220') },
   govde: { width: '100%', maxWidth: 720, alignSelf: 'center', padding: 16, gap: 12 },
-  satir: { backgroundColor: nativeColor('surface', '#172033'), borderRadius: 8, padding: 12 },
-  metin: { color: nativeColor('text', '#fff') },
+  metin: { color: nativeColor('muted', '#8c90a0'), fontSize: 13.5, lineHeight: 19 },
+  hata: { color: '#fca5a5', fontSize: 13.5, lineHeight: 19 },
+  dugme: {
+    minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    backgroundColor: nativeColor('primary', '#2563eb'), borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10,
+  },
+  dugmePasif: { backgroundColor: nativeColor('raised', '#1D2C3A') },
+  dugmeMetin: { color: nativeColor('text', '#fff'), fontSize: 15, fontWeight: '700' },
 });

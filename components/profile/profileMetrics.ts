@@ -19,6 +19,10 @@ export const POSTER_CARD_HEIGHT = Math.round(POSTER_CARD_WIDTH * 1.5);
 export const CARD_GAP = 12;
 export const SECTION_PADDING_H = 16;
 
+/** Bu kadar kart ekrana sığmıyor mu? Sığan şerit kaymaz: yana kaydırma sayfanındır (Profil). */
+export const seritKayar = (kartSayisi: number, kartGenisligi: number = POSTER_CARD_WIDTH): boolean =>
+  kartSayisi * (kartGenisligi + CARD_GAP) - CARD_GAP + SECTION_PADDING_H * 2 > width;
+
 /** Şeritler arası dikey boşluk. */
 export const SECTION_SPACING = 26;
 

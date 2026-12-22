@@ -3,6 +3,7 @@ import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { useTranslation } from 'react-i18next';
 import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
 import { useAuth } from '../../../context/AuthContext';
+import { useOneGelince } from './useOneGelince';
 import { akisGorunurlugunuYenile } from '../services/feedApi';
 import { getFeedPrivacySettings, updateFeedPrivacy, FeedPrivacySettings } from '../services/feedPrivacy';
 
@@ -19,6 +20,9 @@ export function useFeedPrivacy() {
   const { accessToken, isGuest } = useAuth();
   const [settings, setSettings] = useState<FeedPrivacySettings>(DEFAULT_SETTINGS);
   const [isLoading, setIsLoading] = useState(true);
+  /** Sunucudan bir kez okundu mu? Okunmadan eldeki değer yalnız varsayılandır, gerçek ayar diye gösterilmez. */
+  const [okundu, setOkundu] = useState(false);
+  const [deneme, setDeneme] = useState(0);
   const [savingKey, setSavingKey] = useState<SavingKey>(null);
   /**
    * Y18: kaydetme başarısız olduğunda kullanıcıya GÖSTERİLECEK mesaj.
@@ -44,7 +48,10 @@ export function useFeedPrivacy() {
         // kimlik `resolveCaller` tarafında doğrulanıyor, ayrıca slug çözmeye
         // gerek yok (bkz. features/feed/services/feedPrivacy.ts).
         const current = await getFeedPrivacySettings(accessToken);
-        if (!cancelled && epoch === oturumKusagi()) setSettings(current);
+        if (!cancelled && epoch === oturumKusagi()) {
+          setSettings(current);
+          setOkundu(true);
+        }
       } catch (error) {
         console.warn('[Feed] Gizlilik ayarları okunamadı:', error);
       } finally {
@@ -54,7 +61,14 @@ export function useFeedPrivacy() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isGuest]);
+  }, [accessToken, isGuest, deneme]);
+
+  const okunamadi = !isLoading && !okundu && !!accessToken && !isGuest;
+  const yenidenDene = useCallback(() => {
+    setIsLoading(true);
+    setDeneme((n) => n + 1);
+  }, []);
+  useOneGelince(yenidenDene, okunamadi);
 
   // Tek bir alanı (İzlediklerimi Paylaş / Puanlarımı Paylaş) günceller.
   const update = useCallback(
@@ -125,5 +139,5 @@ export function useFeedPrivacy() {
   const hideAll =
     !settings.publishWatches && !settings.publishRatings && !settings.publishManual;
 
-  return { settings, hideAll, isLoading, savingKey, saveError, update, setHideAll };
+  return { settings, hideAll, isLoading, okunamadi, yenidenDene, savingKey, saveError, update, setHideAll };
 }

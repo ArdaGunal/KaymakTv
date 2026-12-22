@@ -1,61 +1,68 @@
 import { nativeColor } from '../../constants/mobilePalette';
 import React from 'react';
 import { View, Text, StyleSheet, Switch, ActivityIndicator } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
 interface SettingsSwitchRowProps {
   icon: React.ReactNode;
   label: string;
   hint?: string;
-  tintColor?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
   isLoading?: boolean;
+  /** Değer sunucudan okunamadı: anahtar yerine «—» (varsayılan, gerçek ayar gibi gösterilmez). */
+  okunamadi?: boolean;
 }
 
 export default function SettingsSwitchRow({
   icon,
   label,
   hint,
-  tintColor,
   value,
   onValueChange,
   disabled = false,
   isLoading = false,
+  okunamadi = false,
 }: SettingsSwitchRowProps) {
+  const { t } = useTranslation('settings');
+  const anahtarGizli = isLoading || okunamadi;
   return (
     <View style={[styles.row, disabled && styles.rowDisabled]}>
-      <View
-        style={[
-          styles.iconSlot,
-          { backgroundColor: tintColor ? tintColor + '18' : 'rgba(92, 140, 245, 0.12)' },
-        ]}
-      >
-        {icon}
-      </View>
+      <View style={styles.iconSlot}>{icon}</View>
 
       <View style={styles.textWrap}>
         <Text style={styles.label} numberOfLines={1}>
           {label}
         </Text>
         {hint ? (
-          <Text style={styles.hint} numberOfLines={2}>
+          <Text style={styles.hint}>
             {hint}
           </Text>
         ) : null}
       </View>
 
-      {isLoading ? (
-        <ActivityIndicator size="small" color={nativeColor('steel', "#5c8cf5")} />
-      ) : (
+      {/* Yüklenirken anahtar görünmez ama yerini tutar: dar gösterge metni
+          başka yerden böler, anahtar gelince satır boyu değişirdi. */}
+      <View>
         <Switch
+          style={anahtarGizli && styles.gizli}
+          importantForAccessibility={anahtarGizli ? 'no-hide-descendants' : 'auto'}
           value={value}
           onValueChange={onValueChange}
-          disabled={disabled}
-          trackColor={{ false: '#263044', true: nativeColor('primary', '#3b82f6') }}
+          disabled={disabled || anahtarGizli}
+          trackColor={{ false: nativeColor('border', '#263044'), true: nativeColor('primary', '#3b82f6') }}
           thumbColor={nativeColor('text', "#ffffff")}
         />
-      )}
+        {isLoading && (
+          <ActivityIndicator style={StyleSheet.absoluteFill} size="small" color={nativeColor('steel', "#5c8cf5")} />
+        )}
+        {!isLoading && okunamadi && (
+          <View style={[StyleSheet.absoluteFill, styles.bilinmiyor]}>
+            <Text style={styles.bilinmiyorMetin} accessibilityLabel={t('settings:okunamadi')}>—</Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -69,13 +76,22 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 14,
   },
+  gizli: {
+    opacity: 0,
+  },
+  bilinmiyor: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bilinmiyorMetin: {
+    color: nativeColor('muted', '#8c90a0'),
+    fontSize: 16,
+  },
   rowDisabled: {
     opacity: 0.45,
   },
   iconSlot: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 24,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

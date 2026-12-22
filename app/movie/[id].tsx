@@ -16,7 +16,10 @@ import { useMediaReviews } from '../../hooks/useMediaReviews';
 import { useLibrarySelector, useLibraryActions } from '../../context/LibraryContext';
 import { parseMediaSlug } from '../../utils/slugHelper';
 import { eylemHatasiGoster } from '../../utils/eylemHatasi';
+import { ilkTakipNotuyla } from '../../utils/ilkTakip';
 import MediaHero from '../../components/MediaHero';
+import DetayKaydirma from '../../components/detail/DetayKaydirma';
+import IncelemeNotu from '../../components/reviews/IncelemeNotu';
 import { useAppBack } from '../../hooks/useAppBack';
 import { useDetailLayout } from '../../hooks/useDetailLayout';
 import DetailWebLayout from '../../components/detail/DetailWebLayout';
@@ -82,7 +85,7 @@ export default function MovieDetailScreen() {
   const { traktId: traktIdNum } = parseMediaSlug(idStr as string);
 
   // `refreshData` → `LoadFailedState.onRetry` (bkz. app/show/[id].tsx'teki aynı not).
-  const { mediaData, images, isLoading, hasError, isCircuitBreakerError, refreshData } = useMovieDetail(traktIdNum, tmdbId as string);
+  const { mediaData, images, fragman, isLoading, hasError, isCircuitBreakerError, refreshData } = useMovieDetail(traktIdNum, tmdbId as string);
   const movieData = useTmdbBasliklari(mediaData.summary, 'movie');
   const castData = mediaData.cast;
   const relatedMovies = mediaData.related;
@@ -99,7 +102,6 @@ export default function MovieDetailScreen() {
 
   const backdrop = images.backdrop;
   const poster = images.poster;
-  const trailerId = images.trailerId;
 
   // Kullanıcının puanını bul
   const userRatingObj = userRatingsMovies?.find((r: any) => r.movie?.ids?.trakt === traktIdNum);
@@ -240,14 +242,15 @@ export default function MovieDetailScreen() {
         data={movieData}
         backdrop={backdrop}
         poster={poster}
-        trailerId={trailerId}
+        fragman={fragman}
+        inceleme={reviewsState.canSubmit ? { ac: yorumOdagi.yazmayiAc, duzenle: !!reviewsState.myReview } : undefined}
         userRating={userRating}
         isWatched={isWatched}
         isWatchlisted={isWatchlisted}
         isFavorited={isFavorited}
         onRate={handleRate}
         onRemoveRating={handleRemoveRating}
-        onToggleWatchlist={() => eylemHatasiGoster(toggleWatchlistStatus(traktIdNum, 'movie', isWatchlisted, movieData))}
+        onToggleWatchlist={() => eylemHatasiGoster(ilkTakipNotuyla('movie', !isWatchlisted, () => toggleWatchlistStatus(traktIdNum, 'movie', isWatchlisted, movieData)))}
         onToggleFavorite={() => eylemHatasiGoster(toggleFavoriteStatus(traktIdNum, 'movie', isFavorited, movieData))}
         onDeleteFromHistory={() => eylemHatasiGoster(deleteMediaFromHistory(traktIdNum, 'movie'))}
         onRewatch={handleRewatch}
@@ -264,6 +267,7 @@ export default function MovieDetailScreen() {
       reviewsState={reviewsState}
       focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
+      yazma={yorumOdagi.yazma}
     />
   );
 
@@ -287,6 +291,7 @@ export default function MovieDetailScreen() {
         onDismiss={() => setRewatchSnackbarVisible(false)}
         duration={2500}
       />
+      <IncelemeNotu not={yorumOdagi.yayinNotu} />
     </>
   );
 
@@ -320,12 +325,8 @@ export default function MovieDetailScreen() {
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView ref={yorumOdagi.scrollRef} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        
-        {/* Y20: bkz. app/show/[id].tsx'teki aynı sınır ve gerekçesi.
-            Bu ekranda EKSİKTİ — show/ tarafı F15'te korunmuştu ama film
-            ekranı hiç sarılmamıştı (AI_RULES §2.5'in "kopyalar sessizce
-            ıraksar" uyarısının canlı örneği). */}
+      <DetayKaydirma scrollRef={yorumOdagi.scrollRef}>
+        {/* Y20: bkz. app/show/[id].tsx'teki aynı sınır ve gerekçesi. */}
         {hero}
 
         <View style={styles.contentArea}>
@@ -335,12 +336,12 @@ export default function MovieDetailScreen() {
               bkz. app/show/[id].tsx'teki aynı blok ve docs/design/REVIEWS_PLAN.md §4.2. */}
           <View style={styles.section}>{commentsSection}</View>
 
-          <MediaTrailer trailerId={trailerId} noPadding />
+          <MediaTrailer fragman={fragman} yapimAdi={gorunenBaslik(movieData, i18n.language)} />
 
           {relatedSection}
         </View>
 
-      </ScrollView>
+      </DetayKaydirma>
 
       {overlays}
     </View>

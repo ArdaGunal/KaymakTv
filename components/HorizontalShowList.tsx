@@ -11,12 +11,14 @@ import { getProgressBarColor } from '../utils/progressBarColor';
 import { useLibrarySelector } from '../context/LibraryContext';
 import { useShowProgressStatuses } from '../hooks/useTrackingShows';
 import SectionHeader from './profile/SectionHeader';
+import SendeVarRozeti from './profile/SendeVarRozeti';
 import {
   POSTER_CARD_WIDTH as CARD_WIDTH,
   POSTER_CARD_HEIGHT as CARD_HEIGHT,
   CARD_GAP as GAP,
   SECTION_PADDING_H,
   SECTION_SPACING,
+  seritKayar,
 } from './profile/profileMetrics';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
 
@@ -26,8 +28,11 @@ interface HorizontalShowListProps {
   /** Başlık rozetinin rengi — `titleIcon` verildiğinde onunla uyumlu olmalı. */
   titleTint?: string;
   data: any[];
+  /** Başkasının profilinde `false`: çubuk BENİM ilerlememdir, onunki sanılırdı. */
+  ilerlemeGoster?: boolean;
   onShowAll?: () => void;
   seeAllLabel?: string;
+  /** Rafın türü; karışık rafta kart kendi türünü taşır (`item.tur`). */
   type?: 'show' | 'movie' | 'list';
 }
 
@@ -58,6 +63,7 @@ const HorizontalShowList = memo(({
   titleIcon,
   titleTint,
   data,
+  ilerlemeGoster = true,
   onShowAll,
   seeAllLabel,
   type = 'show',
@@ -65,7 +71,7 @@ const HorizontalShowList = memo(({
   const router = useRouter();
   const { t, i18n } = useTranslation('media');
   const { showProgressMap, hiddenShowIds } = useLibrarySelector(ilerlemeSecici);
-  const progressStatuses = useShowProgressStatuses(type === 'show');
+  const progressStatuses = useShowProgressStatuses(ilerlemeGoster && type === 'show');
 
   const handleCardPress = useCallback((item: any) => {
     const traktId = item.rawTraktId || item.id || item.show?.ids?.trakt || item.movie?.ids?.trakt;
@@ -77,7 +83,7 @@ const HorizontalShowList = memo(({
       router.push(`/list/${traktId}?name=${encodeURIComponent(item.title)}`);
     } else if (traktId) {
       const slug = generateMediaSlug(traktId, itemSlug, itemTitle);
-      router.push(`/${type}/${slug}?tmdbId=${tmdbId}`);
+      router.push(`/${item.tur ?? type}/${slug}?tmdbId=${tmdbId}`);
     }
   }, [type, router]);
 
@@ -91,7 +97,7 @@ const HorizontalShowList = memo(({
     // Kaynağa göre kimlik farklı yerde durabiliyor (`handleCardPress`'in
     // aynı savunması) — hepsini dene, bulamazsan çubuk hiç çizilmez.
     const traktId = item.rawTraktId ?? item.show?.ids?.trakt ?? item.ids?.trakt ?? item.traktId ?? item.id;
-    const ilerleme = type === 'show' && traktId ? showProgressMap?.[traktId] : null;
+    const ilerleme = ilerlemeGoster && type === 'show' && traktId ? showProgressMap?.[traktId] : null;
     const varMi = !!ilerleme && ilerleme.aired > 0 && ilerleme.completed > 0;
     const yuzde = varMi ? (ilerleme.completed / ilerleme.aired) * 100 : 0;
     const bitti = varMi && ilerleme.completed >= ilerleme.aired;
@@ -112,11 +118,12 @@ const HorizontalShowList = memo(({
         ) : (
           <MediaPoster
             tmdbId={item.tmdbId || item.show?.ids?.tmdb || item.movie?.ids?.tmdb}
-            type={type as 'show' | 'movie'}
+            type={(item.tur ?? type) as 'show' | 'movie'}
             title={gorunenBaslik(item.show || item.movie || item, i18n.language)}
             style={styles.poster}
           />
         )}
+        {item.sendeVar && <SendeVarRozeti />}
         {varMi && (
           <ProgressBar
             percentage={yuzde}
@@ -126,7 +133,7 @@ const HorizontalShowList = memo(({
         )}
       </TouchableOpacity>
     );
-  }, [type, handleCardPress, showProgressMap, hiddenShowIds, progressStatuses]);
+  }, [type, ilerlemeGoster, handleCardPress, showProgressMap, hiddenShowIds, progressStatuses, i18n.language]);
 
   if (!data || data.length === 0) {
     return null; // Eğer veri yoksa kategoriyi hiç gösterme
@@ -147,6 +154,7 @@ const HorizontalShowList = memo(({
         data={data}
         keyExtractor={keyExtractor}
         horizontal
+        nestedScrollEnabled={seritKayar(data.length)}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
         renderItem={renderCard}

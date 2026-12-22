@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Platform } from 'react-native';
 import { notify } from '../utils/confirmDialog';
 import { Image } from 'expo-image';
-import { ChevronLeft, Star, Home, MoreVertical, Heart, Bookmark } from './icons';
+import { Star, Heart, Bookmark } from './icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -17,12 +17,15 @@ import ProgressBar from './ProgressBar';
 import { useLibrary } from '../context/LibraryContext';
 import { getProgressBarColor } from '../utils/progressBarColor';
 import { useAppBack, useAppHome } from '../hooks/useAppBack';
+import { useFragmanAc } from '../hooks/useFragmanAc';
 import { useDetailLayout } from '../hooks/useDetailLayout';
 import MediaHeroWebView from './hero/MediaHeroWebView';
 import { deriveFollowStatus, resolveFollowAction } from '../utils/followStatus';
 import { styles, nativeStyles } from './MediaHero.styles';
+import { useSecenekPenceresi } from './detail/DetayKaydirma';
 import ExpandableText from './ExpandableText';
-import MediaTrailer from './detail/MediaTrailer';
+import type { Fragman } from '../utils/fragmanSec';
+import { turAdlari } from '../utils/turAdi';
 import { MOBILE_PALETTE } from '../constants/mobilePalette';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
 import IkincilBaslik from './hero/IkincilBaslik';
@@ -34,7 +37,7 @@ interface MediaHeroProps {
   data: any;
   backdrop: string | null;
   poster: string | null;
-  trailerId: string | null;
+  fragman: Fragman | null;
   userRating: number | null;
   isWatchlisted?: boolean;
   isFavorited?: boolean;
@@ -55,6 +58,8 @@ interface MediaHeroProps {
   onHideFromProgress?: () => void;
   onDeleteFromHistory?: () => void;
   onRewatch?: () => void;
+  /** Üç nokta menüsündeki «İnceleme Yaz»; yazılamıyorsa verilmez. */
+  inceleme?: { ac: () => void; duzenle: boolean };
   /** Mobil yerleşimde (native ve dar web) film izleme eylemi takip eyleminin yanında gösterilir. */
   movieWatchAction?: React.ReactNode;
 }
@@ -64,7 +69,7 @@ export default function MediaHero({
   data,
   backdrop,
   poster,
-  trailerId,
+  fragman,
   userRating,
   isWatchlisted,
   isFavorited,
@@ -77,6 +82,7 @@ export default function MediaHero({
   onHideFromProgress,
   onDeleteFromHistory,
   onRewatch,
+  inceleme,
   movieWatchAction,
 }: MediaHeroProps) {
   const insets = useSafeAreaInsets();
@@ -85,7 +91,7 @@ export default function MediaHero({
   const { showProgressMap } = useLibrary();
   const { isDesktopWeb } = useDetailLayout();
   const [ratingModalVisible, setRatingModalVisible] = useState(false);
-  const [optionsModalVisible, setOptionsModalVisible] = useState(false);
+  const [optionsModalVisible, setOptionsModalVisible] = useSecenekPenceresi();
   const [listModalVisible, setListModalVisible] = useState(false);
   const mediaId = Number(data?.ids?.trakt);
   const uyelik = useKaymakUyelikleri(mediaId, type, !isGuest);
@@ -111,6 +117,7 @@ export default function MediaHero({
   // karşılama/vitrin ekranında mahsur kalıyordu).
   const handleBack = useAppBack();
   const handleHome = useAppHome();
+  const fragmanAc = useFragmanAc();
   // Masaüstü web'de hero TAMAMEN farklı bir düzende çiziliyor (bkz.
   // hooks/useDetailLayout.ts). Native'de `isDesktopWeb` HER ZAMAN false —
   // aşağıdaki mobil ağaç bit bit aynı kalır.
@@ -190,7 +197,7 @@ export default function MediaHero({
           type={type}
           data={data}
           poster={poster}
-          trailerId={trailerId}
+          fragman={fragman}
           userRating={userRating}
           isFavorited={isFavorited}
           hasProgress={!!hasProgress}
@@ -220,27 +227,7 @@ export default function MediaHero({
           colors={['transparent', 'rgba(12,29,43,0.8)', MOBILE_PALETTE.background]}
           style={styles.gradientOverlay}
         />
-        <TouchableOpacity
-          style={[styles.backButton, { top: insets.top + 10, left: insets.left + 20 }]}
-          onPress={handleBack}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <ChevronLeft color="#fff" size={32} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.homeButton, { top: insets.top + 10, right: insets.right + 64 }]}
-          onPress={handleHome}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Home color="#fff" size={24} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.optionsButton, { top: insets.top + 10, right: insets.right + 16 }]}
-          onPress={() => setOptionsModalVisible(true)}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <MoreVertical color="#fff" size={24} />
-        </TouchableOpacity>
+        {/* Geri, ev ve üç nokta: detail/DetayKaydirma.tsx (sayfa kayınca yerinde kalır). */}
       </View>
 
       {/* FOREGROUND CONTENT */}
@@ -262,7 +249,7 @@ export default function MediaHero({
           </Text>
 
           <Text style={[styles.genres, useMobileStyles && nativeStyles.muted]} numberOfLines={1}>
-            {data.genres?.join(', ')}
+            {turAdlari(data.genres, t)}
           </Text>
 
           {/* RATINGS ROW */}
@@ -354,7 +341,6 @@ export default function MediaHero({
       )}
 
       {/* TRAILER */}
-      {!native && <MediaTrailer trailerId={trailerId} />}
 
       </>
       )}
@@ -374,11 +360,14 @@ export default function MediaHero({
         onClose={() => setOptionsModalVisible(false)}
         type={type}
         data={data}
-        isWatched={isWatched}
-        isHidden={isHidden}
+        // İlerleme de izleme kaydıdır: iki dilim anlık ayrışırsa «sil» satırı kaybolmasın.
+        durum={deriveFollowStatus({ isWatchlisted, isWatched: isWatched || !!hasProgress, isDropped: isHidden })}
         onHideFromProgress={onHideFromProgress}
         onDeleteFromHistory={onDeleteFromHistory}
         onRewatch={onRewatch}
+        onFragman={fragman ? () => fragmanAc(fragman, gorunenBaslik(data, i18n.language)) : undefined}
+        inceleme={inceleme}
+        liste={{ ac: openList, listede }}
       />
 
       {/* Modal da koşullu: rozeti gizleyip modalı bırakmak, `openList`e

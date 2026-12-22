@@ -7,6 +7,9 @@ import { ChevronLeft } from '../../../../components/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useMyUserId } from '../../../../features/feed/hooks/useMyUserId';
+import MisafirNotu from '../../../../features/publicProfile/components/MisafirNotu';
+import { useMisafirProfil } from '../../../../features/publicProfile/hooks/useMisafirProfil';
 import NetworkUserCard from '../../../../features/publicProfile/components/NetworkUserCard';
 import UserSearchButton from '../../../../features/feed/components/UserSearchButton';
 import { useNetworkList } from '../../../../hooks/useNetworkList';
@@ -48,6 +51,8 @@ export default function NetworkScreen() {
     return () => { cancelled = true; };
   }, [slug]);
 
+  const benimId = useMyUserId();
+  const { misafir } = useMisafirProfil();
   const { data, isLoading, hata, gizli } = useNetworkList(hedefUserId, activeTab);
 
   // Not: connectionState burada store'dan OKUNMUYOR — bu ekran zaten
@@ -58,7 +63,9 @@ export default function NetworkScreen() {
   // olmak, listedeki HERHANGİ bir kullanıcının takip durumu değiştiğinde bu
   // ekranın (ve dolayısıyla FlatList'in) gereksiz yere yeniden render
   // olmasına yol açardı — kalabalık takipçi listelerinde performans sorunu.
-  const renderItem = ({ item }: { item: NetworkUser }) => <NetworkUserCard user={item} />;
+  const renderItem = ({ item }: { item: NetworkUser }) => (
+    <NetworkUserCard user={item} benim={!!benimId && item.userId === benimId} />
+  );
 
   return (
     <LinearGradient colors={[nativeColor('surface', '#0F172A'), nativeColor('background', '#0B1120')]} style={styles.container}>
@@ -102,7 +109,7 @@ export default function NetworkScreen() {
             renderItem={renderItem}
             contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 40 }]}
             showsVerticalScrollIndicator={false}
-            ListEmptyComponent={
+            ListEmptyComponent={misafir ? <MisafirNotu konu="misafirAg" /> :
               <View style={styles.emptyState}>
                 <Text style={styles.emptyText}>
                   {hata

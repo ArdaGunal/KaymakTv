@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo } from 'react';
 import { View, Text, StyleSheet, Platform, StyleProp, ViewStyle } from 'react-native';
 
@@ -56,10 +57,10 @@ export default StatCard;
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(27, 32, 42, 0.75)',
+    backgroundColor: nativeColor('surface', 'rgba(27, 32, 42, 0.75)'),
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: nativeColor('border', 'rgba(255, 255, 255, 0.07)'),
     paddingVertical: 8,
     paddingHorizontal: 10,
     alignItems: 'center',
@@ -74,10 +75,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   valueNeutral: {
-    color: '#f1f5f9',
+    color: nativeColor('text', '#f1f5f9'),
   },
   label: {
-    color: '#8c90a0',
+    color: nativeColor('muted', '#8c90a0'),
     fontSize: 10.5,
     fontWeight: '600',
     textAlign: 'center',

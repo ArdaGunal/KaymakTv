@@ -10,6 +10,8 @@ import type { NetworkUser } from '../../../hooks/useNetworkList';
 import { profilAdSatirlari } from '../../../utils/profilAdi';
 
 interface NetworkUserCardProps {
+  /** Bu satır benim: takip düğmesi çizilmez. */
+  benim?: boolean;
   user: NetworkUser;
 }
 
@@ -25,7 +27,7 @@ interface NetworkUserCardProps {
  * `userId` ile çalışıyor — ikisi AYRI: biri kullanıcıya görünen adres, öbürü
  * iç kimlik.
  */
-export default function NetworkUserCard({ user }: NetworkUserCardProps) {
+export default function NetworkUserCard({ user, benim = false }: NetworkUserCardProps) {
   const { t } = useTranslation('feed');
   const router = useRouter();
 
@@ -60,7 +62,7 @@ export default function NetworkUserCard({ user }: NetworkUserCardProps) {
     }
     return (
       <>
-        <UserPlus size={14} color={nativeColor('background', "#0b1120")} />
+        <UserPlus size={14} color="#fff" />
         <Text style={styles.dugmeMetni}>
           {/* 🔒 Gizli hesapta düğme "İstek Gönder" demeli — basınca doğrudan
               takip KURULMUYOR, sunucu bir istek satırı açıyor. "Takip Et"
@@ -93,14 +95,15 @@ export default function NetworkUserCard({ user }: NetworkUserCardProps) {
         </View>
       </TouchableOpacity>
 
-      <TouchableOpacity
+      {/* Kimse kendini takip edemez (sunucu da reddeder): kendi satırımda düğme yok. */}
+      {benim ? null : <TouchableOpacity
         style={[styles.dugme, takipEdiliyor && styles.dugmePasif]}
         onPress={toggleFollow}
         disabled={isFollowPending || isLoadingConnection}
         activeOpacity={0.8}
       >
         {dugmeIcerigi()}
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </View>
   );
 }
@@ -153,7 +156,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.07)',
   },
   dugmeMetni: {
-    color: nativeColor('background', '#0b1120'),
+    // Profildeki «Takip Et» ile aynı: koyu mavi zeminde beyaz.
+    color: '#fff',
     fontSize: 13,
     fontWeight: '700',
   },

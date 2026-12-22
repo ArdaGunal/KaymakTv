@@ -33,6 +33,8 @@ interface ProfileHeaderProps {
   /** İlk bağlantı durumu kontrolü sürüyor — aynı şekilde spinner gösterir,
    *  aksi halde buton kısa süreliğine yanlış bir "Takip Et" gösterebilirdi. */
   isLoadingConnection?: boolean;
+  /** Bu kişi beni takip ediyor: ad satırında etiket, takip etmiyorsam düğmede «Sen de Takip Et». */
+  beniTakipEdiyor?: boolean;
   onPressFollowers?: () => void;
   onPressFollowing?: () => void;
   onPressAction?: () => void;
@@ -50,6 +52,7 @@ export default function ProfileHeader({
   connectionState = 'none',
   isFollowPending = false,
   isLoadingConnection = false,
+  beniTakipEdiyor = false,
   onPressFollowers,
   onPressFollowing,
   onPressAction,
@@ -117,7 +120,7 @@ export default function ProfileHeader({
                   ? t('followingAction', 'Takip Ediliyor')
                   : connectionState === 'pending'
                   ? t('pendingAction', 'Onay Bekleniyor')
-                  : t('followAction', 'Takip Et')}
+                  : beniTakipEdiyor ? t('senDeTakipEt') : t('followAction', 'Takip Et')}
               </Text>
             )}
           </TouchableOpacity>
@@ -135,6 +138,11 @@ export default function ProfileHeader({
           baslikStili={styles.name}
           altStili={styles.handle}
           yedekBaslik={t('profileTitle', 'Profil')}
+          sonSatirEki={!isOwnProfile && beniTakipEdiyor ? (
+            <View style={styles.takipEtiketi}>
+              <Text style={styles.takipEtiketiMetin} numberOfLines={1}>{t('seniTakipEdiyor')}</Text>
+            </View>
+          ) : undefined}
         />
         {!!profile.about && (
           <Text style={styles.bio} numberOfLines={3}>
@@ -239,6 +247,17 @@ const styles = StyleSheet.create({
     color: nativeColor('mutedDeep', '#64748b'),
     fontSize: 12.5,
     fontWeight: '500',
+  },
+  takipEtiketi: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: nativeColor('raised', '#1e293b'),
+  },
+  takipEtiketiMetin: {
+    color: nativeColor('body', '#cbd5e1'),
+    fontSize: 11,
+    fontWeight: '600',
   },
   // 1.0.1 Dal 2: ad bloğundan net ayrım (eskiden 6, ada yapışık görünüyordu).
   bio: {

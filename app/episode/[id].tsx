@@ -33,6 +33,7 @@ import SeasonsRailWeb from '../../components/detail/SeasonsRailWeb';
 import { sezonEvreniKur } from '../../utils/sezonEvreni';
 import EpisodeHeroWeb from '../../components/detail/EpisodeHeroWeb';
 import EpisodeHeroMobile from '../../components/detail/EpisodeHeroMobile';
+import DetayKaydirma from '../../components/detail/DetayKaydirma';
 import { styles } from '../../components/detail/episodeDetail.styles';
 
 export default function EpisodeDetailScreen() {
@@ -172,6 +173,7 @@ export default function EpisodeDetailScreen() {
   // ── Her iki duzenin PAYLASTIGI parcalar ───────────────────────────────
   const commentsSection = (
     <MediaCommentsSection
+      bolumSayfasi
       reviewsState={reviewsState}
       focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
@@ -281,7 +283,7 @@ export default function EpisodeDetailScreen() {
   // ── MOBIL (ve dar web) — YERLESIM DEGISTIRILMEDI ──────────────────────
   return (
     <View style={styles.container}>
-      <ScrollView ref={yorumOdagi.scrollRef} bounces={false} showsVerticalScrollIndicator={false}>
+      <DetayKaydirma scrollRef={yorumOdagi.scrollRef} paylas={actions.share} bounces={false}>
         <EpisodeHeroMobile
           stillUrl={stillUrl}
           showName={showName}
@@ -299,8 +301,6 @@ export default function EpisodeDetailScreen() {
           hasShowProgress={!!hasShowProgress}
           showProgressPercentage={showProgressPercentage}
           showProgressColor={showProgressColor}
-          handleBack={handleBack}
-          handleShare={actions.share}
           handleShowPress={handleShowPress}
           openRating={openRating}
           onToggleWatched={actions.toggleWatched}
@@ -325,7 +325,7 @@ export default function EpisodeDetailScreen() {
               doldurmasın (bkz. docs/design/REVIEWS_PLAN.md §8). */}
           <View style={styles.section}>{commentsSection}</View>
         </View>
-      </ScrollView>
+      </DetayKaydirma>
 
       {overlays}
     </View>

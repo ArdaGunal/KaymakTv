@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { nativeColor, nativeTint } from '../../constants/mobilePalette';
@@ -46,23 +46,23 @@ export default function NotificationSettingsScreen() {
             {permissionError && <Text style={styles.body} accessibilityRole="alert">{t('permission.requestError')}</Text>}
           </View>
         )}
-        {prefs && (
+        {/* Satırlar tercihler gelmeden çizilir (anahtar yerinde gösterge); ekran sonradan dolmaz. */}
+        {(prefs || (authenticated && !error)) && (
           <SettingsSection>
             {PREFERENCE_KEYS.map((key, index) => {
               const Icon = ICONS[key];
               return (
                 <React.Fragment key={key}>
                   {index > 0 && <SettingsSectionDivider />}
-                  <SettingsSwitchRow icon={<Icon size={18} color={tint} />} tintColor={tint}
-                    label={t(`preferences.${key}`)} value={prefs[key]}
-                    disabled={saving || (key !== 'tumu' && !prefs.tumu)}
+                  <SettingsSwitchRow icon={<Icon size={20} color={tint} />}
+                    label={t(`preferences.${key}`)} value={prefs?.[key] ?? false} isLoading={!prefs}
+                    disabled={!!prefs && (saving || (key !== 'tumu' && !prefs.tumu))}
                     onValueChange={(enabled) => void toggle(key, enabled)} />
                 </React.Fragment>
               );
             })}
           </SettingsSection>
         )}
-        {!prefs && authenticated && !error && <ActivityIndicator color={tint} />}
         {!authenticated && <Text style={styles.body}>{t('preferences.signIn')}</Text>}
         {error && (
           <View style={styles.noticeContent}>

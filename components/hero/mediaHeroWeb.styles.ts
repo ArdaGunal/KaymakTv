@@ -202,6 +202,7 @@ export const webHeroStyles = StyleSheet.create({
     marginBottom: 12,
   },
   trailerSection: { marginTop: 28 },
+  trailerBaslik: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   // 🔴 `aspectRatio: 16/9` ZORUNLU: eskiden sabit `height: 180` idi, yani
   // masaüstünde 760x180'lik bir şeride kırpılıyordu.
   // 🔴 620 -> 380 (kullanıcı geri bildirimi: "fragman çok fazla yer

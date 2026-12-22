@@ -1,26 +1,30 @@
 import { nativeColor } from '../constants/mobilePalette';
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, StatusBar } from 'react-native';
 import { useAppBack } from '../hooks/useAppBack';
-import { ChevronLeft, Tv, Film } from '../components/icons';
+import { ChevronLeft } from '../components/icons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useProfileStatistics, StatsTab } from '../hooks/useProfileStatistics';
-import StatsSummaryRow from '../components/profile/stats/StatsSummaryRow';
-import GenreDonutChart from '../components/profile/stats/GenreDonutChart';
-import MonthlyFrequencyChart from '../components/profile/stats/MonthlyFrequencyChart';
-import RatingDistributionChart from '../components/profile/stats/RatingDistributionChart';
-import CompletionProgressBar from '../components/profile/stats/CompletionProgressBar';
+import type { StatsTab } from '../hooks/useProfileStatistics';
+import KaydirmaliSekmeler from '../components/KaydirmaliSekmeler';
+import AnalizSekmeleri, { useAnalizSekmeleri } from '../components/profile/stats/AnalizSekmeleri';
+import AnalizSayfasi from '../components/profile/stats/AnalizSayfasi';
 
 export default function ProfileStatisticsScreen() {
   const handleBack = useAppBack();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation('media');
+  const sekmeler = useAnalizSekmeleri();
   const [activeTab, setActiveTab] = useState<StatsTab>('shows');
-
-  const { summary, completion, genres, monthly, monthlyStatus, ratings, hasStats, hasContent } =
-    useProfileStatistics(activeTab);
+  // Filmler sayfası ilk istendiğinde (dokunma ya da kaydırmaya başlama) kurulur
+  // ve sonra bağlı kalır: her sayfa aylık veriyi ayrı ister, bakılmayacaksa istenmesin.
+  const [filmlerIstendi, setFilmlerIstendi] = useState(false);
+  const kaydirma = useCallback((suruyor: boolean) => { if (suruyor) setFilmlerIstendi(true); }, []);
+  const sec = useCallback((sekme: StatsTab) => {
+    if (sekme === 'movies') setFilmlerIstendi(true);
+    setActiveTab(sekme);
+  }, []);
 
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
@@ -34,56 +38,18 @@ export default function ProfileStatisticsScreen() {
         <View style={{ width: 26 }} />
       </View>
 
-      <View style={styles.tabsWrap}>
-        <View style={styles.tabsContainer}>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'shows' && styles.tabActive]}
-            onPress={() => setActiveTab('shows')}
-            activeOpacity={0.85}
-          >
-            <Tv size={13} color={activeTab === 'shows' ? nativeColor('text', '#2563EB') : nativeColor('muted', '#94a3b8')} />
-            <Text style={[styles.tabText, activeTab === 'shows' && styles.tabTextActive]}>
-              {t('statsShowsTab', 'Diziler')}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'movies' && styles.tabActive]}
-            onPress={() => setActiveTab('movies')}
-            activeOpacity={0.85}
-          >
-            <Film size={13} color={activeTab === 'movies' ? nativeColor('text', '#2563EB') : nativeColor('muted', '#94a3b8')} />
-            <Text style={[styles.tabText, activeTab === 'movies' && styles.tabTextActive]}>
-              {t('statsMoviesTab', 'Filmler')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        {hasStats && <StatsSummaryRow summary={summary} activeTab={activeTab} />}
-
-        {hasContent ? (
-          <>
-            <GenreDonutChart data={genres} />
-            <MonthlyFrequencyChart data={monthly} activeTab={activeTab} status={monthlyStatus} />
-            <RatingDistributionChart ratings={ratings} />
-            <CompletionProgressBar completion={completion} activeTab={activeTab} />
-          </>
-        ) : (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>
-              {t('statsEmptyTitle', 'Henüz analiz edilecek veri yok')}
-            </Text>
-            <Text style={styles.emptyText}>
-              {t('statsEmptyText', 'Dizi ve film izledikçe burada kişisel istatistiklerin oluşacak.')}
-            </Text>
-          </View>
+      <KaydirmaliSekmeler<StatsTab>
+        secenekler={sekmeler}
+        secili={activeTab}
+        onSec={sec}
+        onKaydirma={kaydirma}
+        secici={(ilerleme) => <AnalizSekmeleri secili={activeTab} onSec={sec} ilerleme={ilerleme} />}
+        renderSayfa={(sekme) => (
+          sekme === 'shows' || filmlerIstendi
+            ? <AnalizSayfasi sekme={sekme} etkin={sekme === activeTab} altBosluk={insets.bottom + 40} />
+            : <View />
         )}
-      </ScrollView>
+      />
     </View>
   );
 }
@@ -108,68 +74,5 @@ const styles = StyleSheet.create({
     color: nativeColor('text', '#ffffff'),
     fontSize: 18,
     fontWeight: '700',
-  },
-  tabsWrap: {
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 22,
-    padding: 4,
-  },
-  tab: {
-    flexDirection: 'row',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18,
-  },
-  tabActive: {
-    backgroundColor: nativeColor('primary', 'rgba(37,99,235,0.16)'),
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: nativeColor('muted', '#94a3b8'),
-  },
-  tabTextActive: {
-    color: nativeColor('text', '#2563EB'),
-    fontWeight: '700',
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    paddingTop: 12,
-  },
-  emptyState: {
-    marginHorizontal: 16,
-    marginTop: 8,
-    padding: 24,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
-    alignItems: 'center',
-  },
-  emptyTitle: {
-    color: nativeColor('text', '#e2e8f0'),
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  emptyText: {
-    color: nativeColor('muted', '#94a3b8'),
-    fontSize: 12.5,
-    lineHeight: 18,
-    textAlign: 'center',
   },
 });

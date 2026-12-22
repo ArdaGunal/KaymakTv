@@ -84,10 +84,6 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
 
   return {
     data: etkin ? durum.kartlar : [], kilitli, deleteActivity, onScroll,
-    ayril: () => {
-      etkinListe.current = null;
-      if (anahtar) akisIsteginiBirak(anahtar, istekSahibi);
-    },
     isLoading: isLoading || etkin && durum.kaynak === 'yok' && !durum.hata,
     isRefreshing: durum.istek === 'ilk',
     isLoadingMore: durum.istek === 'devam',

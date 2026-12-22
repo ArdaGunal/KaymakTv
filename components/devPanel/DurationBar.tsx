@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { BAR_MAX_MS } from '../../utils/perfLog';
@@ -27,7 +28,7 @@ const styles = StyleSheet.create({
   track: {
     height: 3,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: nativeColor('raised', 'rgba(255,255,255,0.06)'),
     overflow: 'hidden',
     marginTop: 8,
   },

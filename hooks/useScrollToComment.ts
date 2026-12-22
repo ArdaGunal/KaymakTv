@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
@@ -43,5 +43,31 @@ export function useScrollToComment() {
     [focusId]
   );
 
-  return { scrollRef, focusId, onFocusTarget };
+  // Üç nokta menüsündeki «İnceleme Yaz»: menü üst blokta, yazma penceresi inceleme bölümünde.
+  // Sayfa YERİNDE kalır (kullanıcı, 2026-12-22); yayınlanınca not çıkar, isteyen «Göster»le iner.
+  const [istek, setIstek] = useState(false);
+  const [notGorunur, setNotGorunur] = useState(false);
+  const bolumRef = useRef<View | null>(null);
+  const yazmayiAc = useCallback(() => setIstek(true), []);
+  const acildi = useCallback(() => setIstek(false), []);
+  const yayinlandi = useCallback((bolum: View | null) => {
+    bolumRef.current = bolum;
+    setNotGorunur(true);
+  }, []);
+  const kapat = useCallback(() => setNotGorunur(false), []);
+  const goster = useCallback(() => {
+    const kap = scrollRef.current;
+    if (!bolumRef.current || !kap) return;
+    bolumRef.current.measureLayout(
+      kap as unknown as View,
+      (_x, y) => kap.scrollTo({ y: Math.max(0, y - UST_PAY), animated: true }),
+      () => {}
+    );
+  }, []);
+
+  return {
+    scrollRef, focusId, onFocusTarget, yazmayiAc,
+    yazma: { istek, acildi, yayinlandi },
+    yayinNotu: { gorunur: notGorunur, goster, kapat },
+  };
 }

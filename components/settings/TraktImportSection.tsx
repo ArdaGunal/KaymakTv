@@ -1,329 +1,185 @@
 import { nativeColor } from '../../constants/mobilePalette';
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
 
-import { SettingsSection } from './SettingsSection';
+import SettingsRow from './SettingsRow';
+import { SettingsSection, SettingsSectionDivider } from './SettingsSection';
 import { useTraktImport } from '../../hooks/useTraktImport';
 import { aktarimMotoru } from '../../services/import/aktarimBaglanti';
 import { useAktarimStore } from '../../store/aktarimStore';
-import { Download } from '../icons';
-
-/**
- * Ayarlar → Hesap Ayarları → "Trakt Verilerim" (Faz T · T5.4).
- *
- * 📍 KONUM (kullanıcı kararı, 2026-09-12): ana Ayarlar'da DEĞİL, Hesap
- * Ayarları'nda — Trakt hesabı bölümünün hemen altında. Düzen bilinçli SADE:
- * ince buton, dar satır aralığı.
- *
- * ==========================================================================
- * 🤖 SORU KALKTI — AKTARIM OTOMATİK (§C33, kullanıcı kararı 2026-09-28)
- * ==========================================================================
- * Eskiden ilk girişte *"senkronize edilsin mi?"* sorusu vardı ve aktarım
- * yalnızca "Evet"le başlıyordu. T6.3'ten beri kütüphane YALNIZCA bizden
- * okunduğu için o soruyu görmeyen kullanıcı (27 Eylül, DalekCan) iki hafta
- * boyunca boş kütüphane gördü. Artık `useOtomatikAktarim` her Trakt oturumunda
- * eksik aileleri kendisi tamamlıyor — daha önce "Hayır" diyenler DAHİL.
- *
- * Bu bölüm artık yalnızca:
- *   • motor sürerken DURUMU gösterir (düğme yok — ikinci döngü açılmasın)
- *   • ertelenmiş aktarımı ELLE yeniden denetir
- *   • tamamlanmış kullanıcıya GERÇEK bir fark turu + K3 süpürmesi sunar
- */
+import { List, RefreshCw } from '../icons';
 
 /** Motorun "şu an aktarıyor" fazları — bu sırada elle düğme GÖSTERİLMEZ. */
 const MOTOR_SURUYOR = new Set(['kontrol', 'suruyor', 'ag_bekleniyor', 'baska_cihaz']);
+const ACIKLAMA_SATIRI = 17;
 
+/**
+ * Hesap Ayarları → "Trakt Verilerim": iki satır (v1.0.4, kullanıcı kararı 2026-12-22).
+ *
+ * • İzleme geçmişi: son 30 günü `/feed/sync` açılışta kendiliğinden getirir. "Karşılaştır" bütün geçmişi okuyan
+ *   kapanış turudur: eksikleri ekler, Trakt'ta silinen `source='trakt'` satırları kaldırır (K-34).
+ * • Trakt listelerim: özel listelerin bir kezlik kopyası (`/liste-aktar`).
+ *
+ * "Yeniden Senkronize Et" kalktı: istediği aileler K-58'den beri tek seferlik, sunucu isteği 400 ile reddediyordu.
+ * Yalnız Trakt oturumunda çizilir; başka oturumda iki satır da iş görmez.
+ */
 export default function TraktImportSection() {
-  const { t } = useTranslation(['settings', 'common']);
-  const { uygun, durum, son, hata, yuzde, aile, aileler, atlanan, silinen, supurmeSorunu, zararsizAtlamalar, baslat, farkTuru, kapanisTuru, durdur } = useTraktImport();
+  const { t } = useTranslation(['settings', 'common', 'media']);
+  const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
+  const { uygun, durum, hata, yuzde, son, aile, aileler, atlanan, silinen, supurmeSorunu, baslat, kapanisTuru, durdur } = useTraktImport();
   const motor = useAktarimStore();
 
   if (!uygun) return null;
 
   const suruyor = durum === 'suruyor';
   const bitti = durum === 'bitti';
-  // 🔄 §D15: daha önce tamamlamış kullanıcı. Bölüm artık kaybolmuyor ama
-  // %100'lük bir çubuk ve "0/0 kayıt" göstermek yanıltıcı olurdu — tek satır
-  // + "yeniden senkronize et" yeter.
   const tamamlanmis = durum === 'bos' && (motor.faz === 'tamam' || motor.faz === 'bitti');
-  // 🤖 Otomatik motor sürüyor: elle tur AÇILMAZ (kilit zaten reddederdi —
-  // düğmeyi göstermek "bastım, bir şey olmadı" yalanı olurdu).
   const motorSuruyor = durum === 'bos' && MOTOR_SURUYOR.has(motor.faz);
   const motorErtelendi = durum === 'bos' && motor.faz === 'ertelendi';
-  const motorYuzde = motor.yuzde;
+  const hatali = durum === 'hata' || (bitti && !!supurmeSorunu);
+  // Tek aileli tur yalnız kapanış turudur (`KAPANIS_AILELERI`).
+  const karsilastiriyor = suruyor && aileler.toplam === 1;
 
-  // 🔴 "YENİDEN SENKRONİZE ET" ARTIK GERÇEKTEN ÇEKİYOR (§C33). Eskiden tam
-  // turu `yenile` OLMADAN çağırıyordu: tamamlanmış her aile sunucuda anında
-  // `bitti` dönüyor, ekran "tamamlandı" diyor ama HİÇBİR ŞEY çekilmiyordu.
-  // Doğrusu fark turu (§D15) — görünür modda.
-  const dugmeEylemi = () => {
-    if (suruyor) return durdur();
-    if (motorErtelendi) return void aktarimMotoru().baslat();
-    if (tamamlanmis) return void farkTuru(false);
-    return void baslat();
-  };
-
-  // Aile adları kullanıcıya GÖRÜNÜR: "Senkronize ediliyor…" 12 aile boyunca
-  // donmuş bir metin olurdu ve kullanıcı takıldığını sanardı.
   const aileEtiketi = (a: typeof aile) => {
     switch (a) {
-      case 'gecmis': return t('settings:importFamHistory', 'izleme geçmişi');
-      case 'puan_dizi': case 'puan_sezon': case 'puan_bolum': case 'puan_film':
-        return t('settings:importFamRatings', 'puanlar');
-      case 'liste_dizi': case 'liste_film':
-        return t('settings:importFamWatchlist', 'izleme listesi');
-      case 'favori_trakt_dizi': case 'favori_trakt_film':
-        return t('settings:importFamFavorites', 'favoriler');
-      case 'gizli_dizi': case 'gizli_film':
-        return t('settings:importFamHidden', 'gizlenenler');
-      case 'birakilan': return t('settings:importFamDropped', 'bırakılanlar');
+      case 'gecmis': return t('settings:importFamHistory');
+      case 'puan_dizi': case 'puan_sezon': case 'puan_bolum': case 'puan_film': return t('settings:importFamRatings');
+      case 'liste_dizi': case 'liste_film': return t('settings:importFamWatchlist');
+      case 'favori_trakt_dizi': case 'favori_trakt_film': return t('settings:importFamFavorites');
+      case 'gizli_dizi': case 'gizli_film': return t('settings:importFamHidden');
+      case 'birakilan': return t('settings:importFamDropped');
       default: return '';
     }
   };
 
   const durumMetni = () => {
-    // 🧹 K3: silme YAPILDIYSA sayıyı söyle — sessiz silme yok.
-    if (bitti && silinen !== null) {
-      // 🔴 SESSİZ BAŞARISIZLIK YOK: süpürme koşamadıysa bunu "silinecek bir
-      // şey yoktu" diye göstermek YALAN olur. Canlıda tam bu yaşandı.
-      if (supurmeSorunu) {
-        return t('settings:importSweepFailed',
-          "Yeni kayıtlar eşitlendi, ama Trakt'ta silinenler kontrol edilemedi. Tekrar deneyebilirsin.");
-      }
-      // 🟢 TASARIM GEREĞİ atlanan liste sayısı (§D15). Arıza değil, ama
-      // söylenmezse "silinmiş kayıt bulunamadı" eksik bir cevap olur:
-      // kullanıcı listelerinin KONTROL EDİLDİĞİNİ mi yoksa BOŞ olduğunu mu
-      // gördüğümüzü bilemez. Bilgi Worker'ın yanıtında M370'ten beri vardı.
-      const bosSayisi = zararsizAtlamalar.bos_liste ?? 0;
-      const ek = bosSayisi > 0
-        ? ' ' + t('settings:importSweptEmptyLists', {
-            sayi: bosSayisi,
-            defaultValue: "({{sayi}} listen Trakt'ta zaten boştu.)",
-          })
-        : '';
-      return (silinen > 0
-        ? t('settings:importSwept', {
-            sayi: silinen,
-            defaultValue: "Eşitlendi. Trakt'ta silinmiş {{sayi}} kayıt buradan da kaldırıldı.",
-          })
-        : t('settings:importSweptNone', "Eşitlendi. Trakt'ta silinmiş kayıt bulunamadı.")) + ek;
+    if (bitti) {
+      // "0 silindi" ile "silinenler kontrol edilemedi" ayrı şeyler; ikincisi başarı gibi gösterilmez.
+      const sonuc = silinen === null ? t('settings:importDone')
+        : supurmeSorunu ? t('settings:importSweepFailed')
+          : silinen > 0 ? t('settings:importSwept', { sayi: silinen }) : t('settings:importSweptNone');
+      return son && son.bekleyen > 0 ? `${sonuc} ${t('settings:importPending', { sayi: son.bekleyen })}` : sonuc;
     }
-    if (bitti) return t('settings:importDone', 'Senkronizasyon tamamlandı.');
     if (durum === 'hata') {
-      // 🔴 Atlanan aile varsa aktarım EKSİKTİR — "tamamlandı" demek yalan olurdu.
-      if (atlanan.length) {
-        return t('settings:importPartial', {
-          bolumler: [...new Set(atlanan.map(aileEtiketi))].join(', '),
-          defaultValue: 'Senkronizasyon bitti ama şunlar alınamadı: {{bolumler}}. Tekrar deneyebilirsin.',
-        });
-      }
-      // M490: servis/Worker metni (`hata.mesaj`, Türkçe) gösterilmez — tür eşlenir.
-      if (hata?.tur === 'yetki') return t('settings:importErrAuth', "Trakt oturumun geçersiz — aktarım için Trakt'a yeniden giriş yapmalısın.");
-      if (hata?.tur === 'trakt_gerekli') return t('settings:importErrTraktRequired', 'Bu işlem için Trakt hesabının bağlı olması gerekiyor.');
-      return t('settings:importError', 'Senkronizasyon durdu.');
+      if (atlanan.length) return t('settings:importPartial', { bolumler: [...new Set(atlanan.map(aileEtiketi))].join(', ') });
+      // M490: servis metni (`hata.mesaj`) gösterilmez — tür eşlenir.
+      if (hata?.tur === 'yetki') return t('settings:importErrAuth');
+      if (hata?.tur === 'trakt_gerekli') return t('settings:importErrTraktRequired');
+      return t('settings:importError');
     }
-    if (durum === 'duraklatildi') return t('settings:importPaused', 'Duraklatıldı — kaldığı yerden devam eder.');
-    if (motorSuruyor) {
-      if (motor.faz === 'ag_bekleniyor') {
-        return t('settings:importAutoWaitingNet', 'İnternet bağlantısı bekleniyor — kaldığı yerden devam edecek.');
-      }
-      if (motor.faz === 'baska_cihaz') {
-        return t('settings:importAutoOtherDevice', 'Aktarım başka bir cihazında sürüyor.');
-      }
-      return t('settings:importAuto', 'Senkronize ediliyor — lütfen uygulamayı kapatmayın.');
-    }
-    if (motorErtelendi) {
-      return t('settings:importAutoDeferred',
-        'Trakt verilerinin bir kısmı henüz aktarılamadı. Uygulamaya her döndüğünde otomatik yeniden denenir.');
-    }
-    if (tamamlanmis) {
-      return t('settings:importSynced',
-        "Trakt verilerin senkronize. Trakt'ta yaptığın yeni eklemeler arka planda otomatik gelir.");
-    }
+    if (durum === 'duraklatildi') return t('settings:importPaused');
+    if (karsilastiriyor) return t('settings:importComparing');
     if (suruyor) {
-      return t('settings:importRunningFamily', {
-        bolum: aileEtiketi(aile),
-        sira: aileler.biten + 1,
-        toplam: aileler.toplam,
-        defaultValue: '{{bolum}} senkronize ediliyor… ({{sira}}/{{toplam}})',
-      });
+      return t('settings:importRunningFamily', { bolum: aileEtiketi(aile), sira: aileler.biten + 1, toplam: aileler.toplam });
     }
-    return t('settings:importIdle', 'Trakt geçmişin KaymakTV ile senkronize edilir. Trakt hesabına dokunulmaz.');
+    if (motorSuruyor) {
+      if (motor.faz === 'ag_bekleniyor') return t('settings:importAutoWaitingNet');
+      if (motor.faz === 'baska_cihaz') return t('settings:importAutoOtherDevice');
+      return t('settings:importAuto');
+    }
+    if (motorErtelendi) return t('settings:importAutoDeferred');
+    return t(tamamlanmis ? 'settings:importRest' : 'settings:importIdle');
   };
 
+  const eylem = suruyor ? { ad: t('settings:importStop'), yap: durdur }
+    : motorSuruyor ? null
+      : motorErtelendi ? { ad: t('common:retry'), yap: () => void aktarimMotoru().baslat() }
+        : tamamlanmis || bitti ? { ad: t('settings:importCompare'), yap: () => void kapanisTuru() }
+          : { ad: t('settings:importResume'), yap: () => void baslat() };
+
+  const cubuk = suruyor ? yuzde ?? 0 : motorSuruyor ? motor.yuzde ?? 0 : null;
+  const yuzdeMetni = cubuk ? t('common:importBannerPercent', { yuzde: cubuk }) : '';
+
   return (
-    <SettingsSection title={t('settings:importSection', 'Trakt Verilerim')}>
-      <View style={styles.govde}>
-        <View style={styles.baslikSatiri}>
-          <Text style={styles.baslik}>{t('settings:importTitle', 'Geçmişi Senkronize Et')}</Text>
-          {(suruyor || motorSuruyor) && <ActivityIndicator size="small" color={nativeColor('steel', "#60a5fa")} />}
+    <SettingsSection title={t('settings:importSection')} footerText={t('settings:importFooter')}>
+      <View style={styles.satir}>
+        <View style={styles.simge}>
+          <RefreshCw size={20} color={nativeColor('steel', '#60a5fa')} />
         </View>
-
-        <Text style={[styles.aciklama, (durum === 'hata' || !!supurmeSorunu) && styles.durumHata, bitti && !supurmeSorunu && styles.durumBitti]}>
-          {durumMetni()}
-        </Text>
-
-        {!tamamlanmis && !motorErtelendi && (
-          <View style={styles.cubukArka}>
-            <View style={[styles.cubukDolu, { width: `${(motorSuruyor ? motorYuzde : yuzde) ?? (bitti ? 100 : 3)}%` }]} />
+        <View style={styles.govde}>
+          <View style={styles.baslikSatiri}>
+            <Text style={styles.baslik} numberOfLines={1}>{t('settings:importTitle')}</Text>
+            {!!yuzdeMetni && <Text style={styles.yuzde}>{yuzdeMetni}</Text>}
+          </View>
+          {/* Telefonda iki satırlık yer baştan ayrılır: durum değişince altındaki satır oynamasın. */}
+          <View style={width < 768 && { minHeight: 2 * ACIKLAMA_SATIRI * fontScale }}>
+            <Text style={[styles.aciklama, hatali && styles.hata]} accessibilityLiveRegion="polite">{durumMetni()}</Text>
+          </View>
+        </View>
+        {eylem && (
+          <TouchableOpacity style={styles.dugme} onPress={eylem.yap} activeOpacity={0.7} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.dugmeMetni} numberOfLines={1}>{eylem.ad}</Text>
+          </TouchableOpacity>
+        )}
+        {/* Çubuk satırın alt kenarında, akışın dışında: yükseklik eklemez. */}
+        {cubuk !== null && (
+          <View style={styles.cubukArka} accessibilityRole="progressbar">
+            <View style={[styles.cubukDolu, { width: `${Math.max(cubuk, 3)}%` }]} />
           </View>
         )}
-
-        {motorSuruyor && motorYuzde !== null && (
-          <Text style={styles.sayac}>
-            {t('common:importBannerPercent', { yuzde: motorYuzde, defaultValue: '%{{yuzde}}' })}
-          </Text>
-        )}
-
-        {!!son && !tamamlanmis && (
-          <Text style={styles.sayac}>
-            {t('settings:importCounters', {
-              aktarilan: son.aktarilan,
-              toplam: son.toplam ?? '?',
-              defaultValue: '{{aktarilan}} / {{toplam}} kayıt',
-            })}
-            {son.bekleyen > 0
-              ? ` · ${t('settings:importPending', {
-                  sayi: son.bekleyen,
-                  defaultValue: '{{sayi}} kayıt arşive eklenmeyi bekliyor',
-                })}`
-              : ''}
-          </Text>
-        )}
-
-        {(!bitti || tamamlanmis) && !motorSuruyor && (
-          <TouchableOpacity
-            style={[styles.dugme, suruyor && styles.dugmeIkincil]}
-            activeOpacity={0.85}
-            onPress={dugmeEylemi}
-            accessibilityRole="button"
-          >
-            {!suruyor && <Download size={15} color="#fff" strokeWidth={2.2} />}
-            <Text style={[styles.dugmeMetin, suruyor && styles.dugmeMetinPasif]}>
-              {suruyor
-                ? t('settings:importStop', 'Duraklat')
-                : motorErtelendi
-                  ? t('settings:importRetryNow', 'Şimdi tekrar dene')
-                  : tamamlanmis
-                  ? t('settings:importResync', 'Yeniden Senkronize Et')
-                  : t('settings:importResume', 'Devam Et')}
-            </Text>
-          </TouchableOpacity>
-        )}
-        {/* 🧹 K3 KAPANIŞ TURU — ikincil, metin bağlantısı.
-            Kullanıcının gerçek sorusu: *"Trakt'tan sildiğim şey neden hâlâ
-            burada?"* Normal senkronizasyon yalnızca EKLER (§D15); silmeyi
-            yapan tur budur ve `'kaymak'` satırlara DOKUNMAZ (K4). */}
-        {/* 🔴 `bitti` DE DAHİL (kullanıcı raporu, 2026-09-15). Eskiden koşul
-            yalnızca `tamamlanmis` (= `onay==='bitti' && durum==='bos'`) idi;
-            normal senkron biter bitmez `durum` `'bitti'` olduğu için bu
-            bağlantı da üstündeki düğme de EKRANDAN KAYBOLUYORDU. Süpürmeye
-            basabilmek için Ayarlar'dan çıkıp yeniden girmek gerekiyordu —
-            kullanıcı bunu fark edemeyip "Yeniden Senkronize Et"e bastı ve
-            süpürme mesajı yerine *"Senkronizasyon tamamlandı"* gördü. */}
-        {(tamamlanmis || bitti) && (
-          <TouchableOpacity
-            style={styles.ikincil}
-            activeOpacity={0.7}
-            onPress={kapanisTuru}
-            accessibilityRole="button"
-          >
-            <Text style={styles.ikincilMetin}>
-              {t('settings:importSweep', "Trakt'tan silinenleri de eşitle")}
-            </Text>
-          </TouchableOpacity>
-        )}
       </View>
+      <SettingsSectionDivider />
+      <SettingsRow
+        icon={<List size={20} color={nativeColor('steel', '#60a5fa')} />}
+        label={t('media:listeAktarEkran')}
+        description={t('media:listeAktarSatir')}
+        showChevron
+        onPress={() => router.push('/liste-aktar')}
+      />
     </SettingsSection>
   );
 }
 
 const styles = StyleSheet.create({
-  ikincil: {
-    marginTop: 10,
-    paddingVertical: 6,
-    alignSelf: 'flex-start',
-  },
-  ikincilMetin: {
-    color: nativeColor('muted', '#94a3b8'),
-    fontSize: 12,
-    textDecorationLine: 'underline',
-  },
-  govde: {
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    gap: 8,
-  },
-  baslikSatiri: {
+  // Ölçüler `SettingsRow` ile aynı.
+  satir: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    minHeight: 56,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 14,
   },
+  simge: { width: 24, alignItems: 'center' },
+  govde: { flex: 1, gap: 2 },
+  baslikSatiri: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   baslik: {
-    flex: 1,
-    color: nativeColor('text', '#f8fafc'),
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  soru: {
-    color: nativeColor('text', '#f8fafc'),
-    fontSize: 14,
-    fontWeight: '700',
-    lineHeight: 19,
+    flexShrink: 1,
+    color: nativeColor('text', '#f1f5f9'),
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: -0.2,
   },
   aciklama: {
-    color: nativeColor('muted', '#94a3b8'),
+    color: nativeColor('muted', '#8c90a0'),
     fontSize: 12.5,
-    lineHeight: 17,
+    lineHeight: ACIKLAMA_SATIRI,
   },
-  durumHata: {
-    color: '#fca5a5',
-  },
-  durumBitti: {
-    color: '#4ade80',
-  },
-  cubukArka: {
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    overflow: 'hidden',
-  },
-  cubukDolu: {
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: nativeColor('primary', '#3b82f6'),
-  },
-  sayac: {
-    color: nativeColor('mutedDeep', '#64748b'),
-    fontSize: 12,
-  },
-  dugmeSatiri: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 2,
-  },
+  hata: { color: '#fca5a5' },
+  yuzde: { color: nativeColor('muted', '#8c90a0'), fontSize: 12.5, fontVariant: ['tabular-nums'] },
+  // Profildeki "Profili Düzenle" düğmesinin biçimi. En az genişlik: eylem adı değişince metin sütunu oynamasın.
   dugme: {
-    flexDirection: 'row',
+    minWidth: 90,
+    minHeight: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    alignSelf: 'flex-start',
-    backgroundColor: nativeColor('primary', '#2563eb'),
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-    borderRadius: 9,
-    marginTop: 2,
+    paddingHorizontal: 8,
   },
-  dugmeIkincil: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+  dugmeMetni: { color: nativeColor('text', '#f1f5f9'), fontSize: 13, fontWeight: '700' },
+  cubukArka: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: nativeColor('border', '#263B4F'),
   },
-  dugmeMetin: {
-    color: '#fff',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  dugmeMetinPasif: {
-    color: nativeColor('muted', '#94a3b8'),
-  },
+  cubukDolu: { height: 3, backgroundColor: nativeColor('steel', '#3b82f6') },
 });

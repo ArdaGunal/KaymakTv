@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import IncelemeNotu from '../reviews/IncelemeNotu';
 import EpisodeOptionsModal from '../modals/EpisodeOptionsModal';
 import EpisodeRatingModal from '../modals/EpisodeRatingModal';
 import Snackbar from '../Snackbar';
@@ -14,6 +15,7 @@ export interface SelectedEpisode {
 }
 
 interface ShowDetailOverlaysProps {
+  incelemeNotu: React.ComponentProps<typeof IncelemeNotu>['not'];
   selectedEpisode: SelectedEpisode | null;
   onCloseEpisodeOptions: () => void;
   loadingOption: any;
@@ -65,6 +67,7 @@ export default function ShowDetailOverlays({
   onDismissUnwatchSnackbar,
   rewatchSnackbarVisible,
   onDismissRewatchSnackbar,
+  incelemeNotu,
 }: ShowDetailOverlaysProps) {
   const { t } = useTranslation('media');
 
@@ -108,6 +111,8 @@ export default function ShowDetailOverlays({
         onDismiss={onDismissRewatchSnackbar}
         duration={2500}
       />
+
+      <IncelemeNotu not={incelemeNotu} />
     </>
   );
 }

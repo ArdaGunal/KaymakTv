@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo, useEffect, useRef } from 'react';
 import { Animated, Text, View, Switch, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -34,15 +35,15 @@ const LiveModeToggle = memo(({ enabled, onToggle }: LiveModeToggleProps) => {
   return (
     <View style={styles.row}>
       <View style={styles.labelWrap}>
-        <Animated.View style={[styles.dot, { opacity: enabled ? pulse : 0.3, backgroundColor: enabled ? '#22c55e' : '#475569' }]} />
+        <Animated.View style={[styles.dot, { opacity: enabled ? pulse : 0.3, backgroundColor: enabled ? '#22c55e' : nativeColor('mutedDeep', '#475569') }]} />
         <Text style={styles.label}>{t('devPanelLiveMode', 'Canlı İzleme')}</Text>
         <Text style={styles.hint}>{t('devPanelLiveModeHint', '(4sn\'de bir tazeler)')}</Text>
       </View>
       <Switch
         value={enabled}
         onValueChange={onToggle}
-        trackColor={{ false: '#334155', true: '#3b82f6' }}
-        thumbColor="#f8fafc"
+        trackColor={{ false: nativeColor('border', '#334155'), true: nativeColor('primary', '#3b82f6') }}
+        thumbColor={nativeColor('text', '#f8fafc')}
       />
     </View>
   );
@@ -55,10 +56,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: nativeColor('surface', 'rgba(255,255,255,0.03)'),
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: nativeColor('border', 'rgba(255,255,255,0.06)'),
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginBottom: 14,
@@ -74,12 +75,12 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   label: {
-    color: '#e2e8f0',
+    color: nativeColor('text', '#e2e8f0'),
     fontSize: 13,
     fontWeight: '600',
   },
   hint: {
-    color: '#64748b',
+    color: nativeColor('mutedDeep', '#64748b'),
     fontSize: 11,
   },
 });

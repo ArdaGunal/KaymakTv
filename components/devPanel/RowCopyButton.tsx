@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo, useState } from 'react';
 import { TouchableOpacity, StyleSheet } from 'react-native';
 import { Copy, Check } from '../icons';
@@ -38,7 +39,7 @@ const RowCopyButton = memo(({ value }: RowCopyButtonProps) => {
       activeOpacity={0.6}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
     >
-      {copied ? <Check size={14} color="#4ade80" /> : <Copy size={14} color="#64748b" />}
+      {copied ? <Check size={14} color="#4ade80" /> : <Copy size={14} color={nativeColor('mutedDeep', '#64748b')} />}
     </TouchableOpacity>
   );
 });

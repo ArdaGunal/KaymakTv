@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo } from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import type { PerfMark } from '../../utils/perfLog';
@@ -53,10 +54,10 @@ export default PerfEntryRow;
 
 const styles = StyleSheet.create({
   row: {
-    backgroundColor: 'rgba(27, 32, 42, 0.75)',
+    backgroundColor: nativeColor('surface', 'rgba(27, 32, 42, 0.75)'),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: nativeColor('border', 'rgba(255, 255, 255, 0.07)'),
     padding: 14,
     gap: 8,
   },
@@ -75,7 +76,7 @@ const styles = StyleSheet.create({
   },
   name: {
     flex: 1,
-    color: '#f1f5f9',
+    color: nativeColor('text', '#f1f5f9'),
     fontSize: 14,
     fontWeight: '600',
   },
@@ -97,13 +98,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   category: {
-    color: '#8c90a0',
+    color: nativeColor('muted', '#8c90a0'),
     fontSize: 11,
     fontWeight: '600',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   timestamp: {
-    color: '#64748b',
+    color: nativeColor('mutedDeep', '#64748b'),
     fontSize: 11,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },

@@ -10,10 +10,10 @@ export function useUpcomingTab() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    if (tab !== 'yaklasan') return;
+    if (tab !== 'yaklasan' && tab !== 'izleme') return;
     clearTimeout(timer.current);
-    setActiveTab('yaklasan');
-    setRenderedTab('yaklasan');
+    setActiveTab(tab);
+    setRenderedTab(tab);
   }, [tab]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -21,7 +21,7 @@ export function useUpcomingTab() {
     clearTimeout(timer.current);
     setActiveTab(next);
     timer.current = setTimeout(() => setRenderedTab(next), 50);
-    if (tab === 'yaklasan' && next !== tab) router.setParams({ tab: undefined });
+    if (tab && next !== tab) router.setParams({ tab: undefined });
   };
   return { activeTab, renderedTab, handleTabChange };
 }

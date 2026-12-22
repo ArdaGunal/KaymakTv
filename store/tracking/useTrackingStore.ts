@@ -12,6 +12,11 @@ export type CollapsedMap = Record<TrackingCategoryKey, boolean>;
 interface TrackingUIState {
   collapsed: CollapsedMap;
   hydrated: boolean;
+  /** Kayıt okundu mu (`hydrated` okuma BAŞLARKEN true olur). */
+  okundu: boolean;
+  /** Kullanıcının elle açıp kapattığı bölümler; bunlara kendiliğinden dokunulmaz. */
+  elle: Partial<CollapsedMap>;
+  tekBolumuAc: (key: TrackingCategoryKey) => void;
   toggle: (key: TrackingCategoryKey) => void;
   hydrate: () => Promise<void>;
 }
@@ -31,6 +36,10 @@ const DEFAULT_COLLAPSED: CollapsedMap = {
   notStarted: true,
 };
 
+const kaydet = (collapsed: CollapsedMap, elle: Partial<CollapsedMap>) => {
+  SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify({ ...collapsed, elle })).catch(() => {});
+};
+
 /**
  * Arayüz (accordion aç/kapa) durumunu tutan izole Zustand store. Kategorizasyonun
  * geri kalanı (ilerleme durumu, "Bırak"/gizlenme durumu vs.) hâlâ ham kütüphane
@@ -48,11 +57,22 @@ const DEFAULT_COLLAPSED: CollapsedMap = {
 export const useTrackingStore = create<TrackingUIState>((set, get) => ({
   collapsed: DEFAULT_COLLAPSED,
   hydrated: false,
+  okundu: false,
+  elle: {},
 
   toggle: (key) => {
     const next = { ...get().collapsed, [key]: !get().collapsed[key] };
+    const elle = { ...get().elle, [key]: true };
+    set({ collapsed: next, elle });
+    kaydet(next, elle);
+  },
+
+  tekBolumuAc: (key) => {
+    const { okundu, elle, collapsed } = get();
+    if (!okundu || elle[key] || !collapsed[key]) return;
+    const next = { ...collapsed, [key]: false };
     set({ collapsed: next });
-    SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+    kaydet(next, elle);
   },
 
   hydrate: async () => {
@@ -63,11 +83,13 @@ export const useTrackingStore = create<TrackingUIState>((set, get) => ({
     try {
       const savedCollapsed = await SecureStore.getItemAsync(STORAGE_KEY);
       if (savedCollapsed) {
-        set({ collapsed: { ...DEFAULT_COLLAPSED, ...JSON.parse(savedCollapsed) } });
+        const { elle = {}, ...kayitli } = JSON.parse(savedCollapsed);
+        set({ collapsed: { ...DEFAULT_COLLAPSED, ...kayitli }, elle });
       }
     } catch {
       // Bozuk/okunamayan kayıt → varsayılanla devam.
     }
+    set({ okundu: true });
     // Ateşle-ve-unut: başarısız olsa bile hiçbir şeyi etkilemez (yalnızca ölü veri).
     LEGACY_DROPPED_KEYS.forEach((key) => {
       SecureStore.deleteItemAsync(key).catch(() => {});

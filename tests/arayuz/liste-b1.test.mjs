@@ -302,6 +302,10 @@ test('İçe alma 3 denemede bırakır; yeniden girdiğinde sürer ve sonuçlar R
   for (const key of ['listeAktarKararsiz', 'listeAktarCokBuyuk']) {
     assert.ok(dom.document.body.textContent.includes(i18n.t('media:' + key, { sinir: 5000 })));
   }
+  // Kopyalanmayanlar yalniz varsa yazilir: sayisi olan tur gorunur, sifir olan gorunmez.
+  assert.ok(dom.document.body.textContent.includes(i18n.t('media:listeAktarBolum', { sayi: 2 })));
+  assert.ok(!dom.document.body.textContent.includes(i18n.t('media:listeAktarDiger', { sayi: 0 })));
+  assert.ok(!dom.document.body.textContent.includes(i18n.t('media:listeAktarEslesmeyen', { sayi: 0 })));
 });
 
 test('İçe alma hesap değişince sonraki adıma geçmez ve B günlüğünü yazmaz', async t => {

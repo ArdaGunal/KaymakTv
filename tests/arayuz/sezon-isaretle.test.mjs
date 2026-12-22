@@ -194,7 +194,20 @@ T.ok('sezonu geri al KIRMIZI kalir (yikici)', /sezonuGeriAl[\s\S]{0,300}confirmA
 T.ok('engeli kaldir kirmizi degil (iki yer)', /\{ destructive: false \}/.test(oku('app/(protected)/blocked-users.tsx'))
   && /\{ destructive: !didIBlockThem \}/.test(oku('features/publicProfile/components/ProfilMenusu.tsx')));
 const tr = JSON.parse(oku('locales/tr/media.json')); const en = JSON.parse(oku('locales/en/media.json'));
-T.ok('film menusunde «Izlemeyi Birak» yok (yalniz dizi)', oku('components/modals/OptionsModal.tsx').includes("{type === 'show' && onHideFromProgress && ("));
+const secenek = oku('components/modals/OptionsModal.tsx');
+T.ok('uc nokta penceresi satirlari yapimMenusu kuralindan alir', ['{satirlar.birak && onHideFromProgress && (', '{satirlar.yenidenIzle && onRewatch && (', '{satirlar.gecmisiSil && onDeleteFromHistory && (', '{satirlar.fragman && onFragman && (', '{satirlar.inceleme && inceleme && ('].every((x) => secenek.includes(x)));
+const { deriveFollowStatus: durumu, yapimMenusu } = tsLoader(KOK)('utils/followStatus.ts');
+const menu = (tur, bayrak) => { const m = yapimMenusu(tur, durumu(bayrak)); return Object.keys(m).filter((k) => m[k]).join('+') ; };
+for (const [ad, tur, bayrak, beklenen] of [
+  ['eklenmemis dizi', 'show', {}, 'fragman'],
+  ['takipte, baslanmamis dizi', 'show', { isWatchlisted: true }, 'fragman'],
+  ['izlenen dizi', 'show', { isWatched: true }, 'birak+inceleme+gecmisiSil'],
+  ['birakilmis dizi (Devam Et)', 'show', { isWatched: true, isDropped: true }, 'birak+inceleme+gecmisiSil'],
+  ['baslanmadan birakilmis dizi', 'show', { isDropped: true }, 'fragman+birak'],
+  ['eklenmemis film', 'movie', {}, 'fragman'],
+  ['listedeki film', 'movie', { isWatchlisted: true }, 'fragman'],
+  ['izlenmis film', 'movie', { isWatched: true }, 'inceleme+yenidenIzle+gecmisiSil'],
+]) T.ok('menu: ' + ad + ' -> ' + beklenen, menu(tur, bayrak) === beklenen, menu(tur, bayrak));
 T.ok('yeni metinler TR + EN', ['markOnlyThisSeason', 'markPrevSeasons', 'markSeasonWithPrevMsg', 'markSeasonRemainingMsg_one', 'markSeasonRemainingMsg_other', 'unwatchSeasonMsg_one', 'unwatchSeasonMsg_other'].every((k) => tr[k] && en[k]));
 
 T.bitir();

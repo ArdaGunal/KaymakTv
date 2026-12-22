@@ -44,6 +44,8 @@ interface FollowState {
   /** Son BAŞARISIZ denemenin zamanı; 0 = son deneme başarılı. */
   lastFailedAt: number;
   incomingRequestCount: number;
+  /** Beni takip edenler (`users.id`). ⚠️ Sunucu en çok 100 kişi döndürür: kayıt YOKSA «takip etmiyor» denemez. */
+  takipciler: Record<string, true>;
   setIncomingRequestCount: (count: number) => void;
   fetchFollowGraph: (force?: boolean) => Promise<void>;
   applyGraf: (graf: KaymakGraf, baslangicNesli?: number) => void;
@@ -61,9 +63,10 @@ let diskSirasi: Promise<unknown> = Promise.resolve();
 
 const persistState = (
   connectionStates: Record<string, ConnectionState>,
-  fetchedAt: number
+  fetchedAt: number,
+  takipciler: Record<string, true>
 ): void => {
-  diskSirasi = diskSirasi.then(() => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ connectionStates, fetchedAt }))).catch((error) => {
+  diskSirasi = diskSirasi.then(() => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ connectionStates, fetchedAt, takipciler }))).catch((error) => {
     // Diskte kalıcılık başarısız olsa bile RAM'deki state doğru — kullanıcıyı
     // bir Alert'le rahatsız etmeye gerek yok, ama sessizce yutmak yerine
     // teşhis edilebilir olsun diye kalıcı hata günlüğüne düşer (bkz.
@@ -97,6 +100,7 @@ const hydrate = async (): Promise<void> => {
         const storedFetchedAt = typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : 0;
         useFollowStore.setState({
           connectionStates: parsed.connectionStates,
+          takipciler: parsed.takipciler ?? {},
           fetchedAt: storedFetchedAt,
           isFetched: storedFetchedAt > 0,
         });
@@ -141,6 +145,7 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
   fetchedAt: 0,
   lastFailedAt: 0,
   incomingRequestCount: 0,
+  takipciler: {},
   setIncomingRequestCount: (count) => set({ incomingRequestCount: Math.max(0, count) }),
 
   fetchFollowGraph: async (force = false) => {
@@ -234,11 +239,13 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
       }
 
       const now = Date.now();
-      persistState(newState, now);
+      const takipciler: Record<string, true> = {};
+      (graf.followers ?? []).forEach((kisi) => { takipciler[kisi.userId] = true; });
+      persistState(newState, now, takipciler);
       // `lastFailedAt: 0` → başarı backoff'u temizler.
       return {
         connectionStates: newState, isFetched: true, fetchedAt: now, lastFailedAt: 0,
-        incomingRequestCount: graf.pendingInCount ?? 0,
+        incomingRequestCount: graf.pendingInCount ?? 0, takipciler,
       };
     });
   },
@@ -252,7 +259,7 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
       } else {
         newState[userId] = state;
       }
-      persistState(newState, prev.fetchedAt);
+      persistState(newState, prev.fetchedAt, prev.takipciler);
       return { connectionStates: newState };
     });
   },
@@ -280,6 +287,7 @@ export const useFollowStore = create<FollowState>()((set, get) => ({
       fetchedAt: 0,
       lastFailedAt: 0,
       incomingRequestCount: 0,
+      takipciler: {},
     });
     // 🔴 DİSK KOPYASI DA SİLİNMELİ (F6'da fark edildi). Eskiden yalnızca RAM
     // temizleniyordu; AsyncStorage'daki liste duruyordu. Uygulama yeniden

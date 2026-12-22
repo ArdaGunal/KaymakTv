@@ -14,14 +14,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useMoviesDashboardData } from '../hooks/useMoviesDashboardData';
 import { groupByDateGroup } from '../utils/groupByDateGroup';
-import SegmentedTabControl from '../components/index/SegmentedTabControl';
+import BosKutuphane from '../components/library/BosKutuphane';
+import { useKutuphaneHazir } from '../hooks/useKutuphaneHazir';
+import KutuphaneUstu from '../components/library/KutuphaneUstu';
+import KutuphaneSayfalari from '../components/library/KutuphaneSayfalari';
 import AktarimBandi from '../components/library/AktarimBandi';
 import { useAktarimGorunumu } from '../hooks/useAktarimGorunumu';
 
 
 export default function MoviesScreen() {
   const insets = useSafeAreaInsets();
-  const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
+  const { activeTab, handleTabChange } = useUpcomingTab();
   const { t, i18n } = useTranslation('media');
   // §C33: aktarım sürerken "boş" / "senkron başarısız" YALANI gösterilmez.
   const aktarim = useAktarimGorunumu();
@@ -31,6 +34,7 @@ export default function MoviesScreen() {
 
 
   const { kutuphane } = useKaymakYetenekleri();
+  const kutuphaneHazir = useKutuphaneHazir();
   // Katı seçici: yalnızca film dilimleri okunur; dizi/progress güncellemeleri bu ekranı render etmez.
   const { watchlistMovies, calendarMovies, isMoviesLoading, hiddenMovieIds, hasSyncError } = useLibrarySelector(s => ({
     watchlistMovies: s.watchlistMovies,
@@ -71,9 +75,9 @@ export default function MoviesScreen() {
   // "Boş" ile "senkron başarısız oldu" ayrımı — bkz. SyncErrorState.tsx /
   // screens/IndexMobile.tsx'teki AYNI mantık.
   const showWatchlistSyncError =
-    renderedTab === 'izleme' && !isMoviesLoading && watchlistMoviesList.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
+    !isMoviesLoading && watchlistMoviesList.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
   const showUpcomingSyncError =
-    renderedTab === 'yaklasan' && groupedUpcomingMovies.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
+    groupedUpcomingMovies.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
 
   const renderMovieItem = useCallback(
     ({ item }: { item: any }) => (
@@ -88,7 +92,10 @@ export default function MoviesScreen() {
   if (isGuest) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <LoginPaywall message={t('loginToSeeCalendar', 'Yaklaşan filmlerinizi ve kendi izleme takviminizi oluşturmak için aramıza katılın!')} />
+        <KutuphaneUstu baslik={t('navigation:movies')} />
+        <View style={styles.kilitAlani}>
+          <LoginPaywall message={t('loginToSeeCalendar', 'Yaklaşan filmlerinizi ve kendi izleme takviminizi oluşturmak için aramıza katılın!')} />
+        </View>
       </View>
     );
   }
@@ -106,91 +113,99 @@ export default function MoviesScreen() {
   if (!kutuphane) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <LoginPaywall
-          title={t('common:connectTraktTitle', 'Trakt Hesabını Bağla')}
-          message={t('common:connectTraktDesc', 'Kütüphaneni görmek ve senkronlamak için Trakt hesabını bağlaman gerekiyor.')}
-          buttonLabel={t('common:connectTraktButton', "Trakt'a Bağlan")}
-        />
+        <KutuphaneUstu baslik={t('navigation:movies')} />
+        <View style={styles.kilitAlani}>
+          <LoginPaywall
+            title={t('common:connectTraktTitle', 'Trakt Hesabını Bağla')}
+            message={t('common:connectTraktDesc', 'Kütüphaneni görmek ve senkronlamak için Trakt hesabını bağlaman gerekiyor.')}
+            buttonLabel={t('common:connectTraktButton', "Trakt'a Bağlan")}
+          />
+        </View>
       </View>
     );
   }
 
+  const yaklasanSecili = activeTab === 'yaklasan';
+  const altBosluk = { paddingBottom: insets.bottom + 100 };
+  // Önbellek boşsa sunucu turu beklenir (bkz. IndexMobile).
+  const iskelet = (isMoviesLoading || (!kutuphaneHazir && !watchlistMovies.length && !calendarMovies.length)) && accessToken ? (
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+      <View style={{ marginBottom: 16 }}>
+        <SkeletonLoader width={100} height={20} style={{ marginBottom: 12, marginLeft: 16 }} />
+        <View style={{ paddingHorizontal: 16 }}>
+          <SkeletonLoader width="100%" height={144} borderRadius={8} style={{ marginBottom: 12 }} />
+          <SkeletonLoader width="100%" height={144} borderRadius={8} style={{ marginBottom: 12 }} />
+          <SkeletonLoader width="100%" height={144} borderRadius={8} />
+        </View>
+      </View>
+    </ScrollView>
+  ) : null;
+
+  const izleme = iskelet ?? (showWatchlistSyncError ? (
+    <SyncErrorState onRetry={refreshLibrary} />
+  ) : (
+    <FlatList
+      data={watchlistMoviesList}
+      keyExtractor={(item) => item.id.toString()}
+      renderItem={renderMovieItem}
+      contentContainerStyle={[styles.scrollContent, altBosluk]}
+      style={styles.scrollView}
+      initialNumToRender={5}
+      maxToRenderPerBatch={5}
+      windowSize={3}
+      removeClippedSubviews={Platform.OS !== 'web'}
+      refreshControl={
+        <RefreshControl refreshing={isRefreshing && !yaklasanSecili} onRefresh={handleRefresh} tintColor={nativeColor('text', "#ffffff")} />
+      }
+      ListEmptyComponent={<BosKutuphane tur="film" sekme="izleme" />}
+    />
+  ));
+
+  const yaklasan = iskelet ?? (showUpcomingSyncError ? (
+    <SyncErrorState onRetry={refreshLibrary} />
+  ) : (
+    <SectionList
+      sections={groupedUpcomingMovies}
+      keyExtractor={(item) => item.id.toString()}
+      renderItem={renderMovieItem}
+      renderSectionHeader={({ section: { title } }) => (
+        <Text style={styles.calendarDateHeader}>{title}</Text>
+      )}
+      contentContainerStyle={[styles.scrollContent, altBosluk]}
+      style={styles.scrollView}
+      stickySectionHeadersEnabled={false}
+      initialNumToRender={5}
+      maxToRenderPerBatch={5}
+      windowSize={3}
+      removeClippedSubviews={Platform.OS !== 'web'}
+      refreshControl={
+        <RefreshControl refreshing={isRefreshing && yaklasanSecili} onRefresh={handleRefresh} tintColor={nativeColor('text', "#ffffff")} />
+      }
+      ListEmptyComponent={<BosKutuphane tur="film" sekme="yaklasan" />}
+    />
+  ));
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <SegmentedTabControl
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        watchlistLabel={t('watchlistTab')}
-        upcomingLabel={t('upcomingTab')}
+      <KutuphaneSayfalari
+        baslik={t('navigation:movies')}
+        secili={activeTab}
+        onSec={handleTabChange}
+        // §C33 — otomatik Trakt aktarımı sürerken ince, engellemeyen bant.
+        bant={<AktarimBandi />}
+        izleme={izleme}
+        yaklasan={yaklasan}
       />
-
-      {/* §C33 — otomatik Trakt aktarımı sürerken ince, engellemeyen bant. */}
-      <AktarimBandi />
-
-      {isMoviesLoading && accessToken ? (
-        <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
-          <View style={{ marginBottom: 16 }}>
-            <SkeletonLoader width={100} height={20} style={{ marginBottom: 12, marginLeft: 16 }} />
-            <View style={{ paddingHorizontal: 16 }}>
-              <SkeletonLoader width="100%" height={144} borderRadius={8} style={{ marginBottom: 12 }} />
-              <SkeletonLoader width="100%" height={144} borderRadius={8} style={{ marginBottom: 12 }} />
-              <SkeletonLoader width="100%" height={144} borderRadius={8} />
-            </View>
-          </View>
-        </ScrollView>
-      ) : showUpcomingSyncError ? (
-        <SyncErrorState onRetry={refreshLibrary} />
-      ) : renderedTab === 'yaklasan' ? (
-        <SectionList
-          sections={groupedUpcomingMovies}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={renderMovieItem}
-          renderSectionHeader={({ section: { title } }) => (
-            <Text style={styles.calendarDateHeader}>{title}</Text>
-          )}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
-          stickySectionHeadersEnabled={false}
-          initialNumToRender={5}
-          maxToRenderPerBatch={5}
-          windowSize={3}
-          removeClippedSubviews={Platform.OS !== 'web'}
-          refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={nativeColor('text', "#ffffff")} />
-          }
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>{aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noUpcomingMovies')}</Text>
-          }
-        />
-      ) : showWatchlistSyncError ? (
-        <SyncErrorState onRetry={refreshLibrary} />
-      ) : (
-        <FlatList
-          data={watchlistMoviesList}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={renderMovieItem}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
-          style={styles.scrollView}
-          initialNumToRender={5}
-          maxToRenderPerBatch={5}
-          windowSize={3}
-          removeClippedSubviews={Platform.OS !== 'web'}
-          refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={nativeColor('text', "#ffffff")} />
-          }
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>{aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noWatchlistMovies')}</Text>
-          }
-        />
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Misafir/Trakt'sız kilit katmanı yalnız başlığın ALTINI kaplar; başlık net kalır.
+  kilitAlani: { flex: 1 },
   container: { flex: 1, backgroundColor: nativeColor('background', '#0B1120') },
 
   scrollView: { flex: 1, paddingHorizontal: 12 },
   scrollContent: { paddingTop: 12 },
-  emptyText: { color: nativeColor('mutedDeep', '#64748b'), textAlign: 'center', paddingVertical: 40, fontStyle: 'italic' },
   calendarDateHeader: { color: nativeColor('muted', '#a3a3a3'), fontSize: 13, fontWeight: 'bold', letterSpacing: 1, marginTop: 16, marginBottom: 12, marginLeft: 4 },
 });

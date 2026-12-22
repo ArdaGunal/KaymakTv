@@ -15,6 +15,8 @@ interface SnackbarProps {
    * gelen toast'lar için (bkz. docs/HISTORY.md — web'de "2 dokunuş kaldı"
    * yazısı sürüm etiketinin üzerine biniyordu, kullanıcı devam edemiyordu). */
   position?: 'top' | 'bottom';
+  /** 'bottom' konumunda varsayılan 24 yerine; ör. alt sekme çubuğunun üstünde durmak için. */
+  altBosluk?: number;
 }
 
 const Snackbar: React.FC<SnackbarProps> = ({
@@ -25,6 +27,7 @@ const Snackbar: React.FC<SnackbarProps> = ({
   onDismiss,
   duration = 4000,
   position = 'bottom',
+  altBosluk,
 }) => {
   const isTop = position === 'top';
   // 'top'ta yukarıdan aşağı, 'bottom'ta aşağıdan yukarı kayarak belirir —
@@ -92,6 +95,7 @@ const Snackbar: React.FC<SnackbarProps> = ({
       style={[
         styles.container,
         isTop ? styles.containerTop : styles.containerBottom,
+        !isTop && altBosluk !== undefined && { bottom: altBosluk },
         { opacity, transform: [{ translateY }] },
       ]}
     >

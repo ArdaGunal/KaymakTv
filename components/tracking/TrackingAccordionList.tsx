@@ -99,7 +99,7 @@ interface TrackingAccordionListProps {
   refreshing: boolean;
   onRefresh: () => void;
   insets: EdgeInsets;
-  emptyLabel: string;
+  bos: React.ReactElement;
 }
 
 // Başlık, hem liste İÇİNDE hem de yapışkan OVERLAY olarak aynı bileşenle
@@ -171,7 +171,7 @@ function TrackingAccordionList({
   refreshing,
   onRefresh,
   insets,
-  emptyLabel,
+  bos,
 }: TrackingAccordionListProps) {
   // Yapışkan overlay'de o an gösterilecek bölüm ve overlay'in görünür olup
   // olmadığı. İkisi de sadece DEĞİŞTİĞİNDE state'e yazılır (aşağıdaki
@@ -303,7 +303,7 @@ function TrackingAccordionList({
             progressBackgroundColor="#262626"
           />
         }
-        ListEmptyComponent={<Text style={styles.emptyText}>{emptyLabel}</Text>}
+        ListEmptyComponent={bos}
       />
 
       {showOverlay && activeSection != null && (
@@ -392,5 +392,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: MOBILE_PALETTE.muted, fontSize: 12, fontWeight: '700' },
-  emptyText: { color: MOBILE_PALETTE.mutedDeep, textAlign: 'center', paddingVertical: 20, fontStyle: 'italic' },
 });

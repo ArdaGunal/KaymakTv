@@ -9,21 +9,19 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
-  Keyboard,
   useWindowDimensions,
 } from 'react-native';
 import { ArrowUp } from '../../../components/icons';
-import { ActivityIndicator } from 'react-native';
-import MediaRowSkeleton from '../../../components/skeletons/MediaRowSkeleton';
-import ShowCard from '../../../components/ShowCard';
 import SearchBar from '../../../components/SearchBar';
-import SearchTabs from '../../../components/SearchTabs';
+import SearchTabs, { searchTabOptions, type SearchTabCounts, type SearchTabType } from '../../../components/SearchTabs';
 import ScreenHeader from '../../../components/ScreenHeader';
+import KaydirmaliSekmeler from '../../../components/KaydirmaliSekmeler';
 import ExploreWebGrid from '../../../components/explore/ExploreWebGrid';
+import KesfetListesi from '../../../components/explore/KesfetListesi';
 import { useExplore } from '../../../hooks/useExplore';
 import { useShowProgressStatuses } from '../../../hooks/useTrackingShows';
 import { useAuth } from '../../../context/AuthContext';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -39,7 +37,6 @@ export default function ExploreScreen() {
   const { accessToken, isGuest } = useAuth();
   const router = useRouter();
   const desktopGridRef = useRef<FlatList<any>>(null);
-  const mobileListRef = useRef<FlatList<any>>(null);
   const scrollOffsetsRef = useRef({ show: 0, movie: 0 });
   const currentScrollOffsetRef = useRef(0);
   const pendingScrollRestoreRef = useRef<number | null>(null);
@@ -58,6 +55,10 @@ export default function ExploreScreen() {
     activeTab,
     isSearching,
     currentData,
+    trendingShows,
+    trendingMovies,
+    searchShows,
+    searchMovies,
     setSearchQuery,
     setActiveTab,
     onRefresh,
@@ -65,8 +66,20 @@ export default function ExploreScreen() {
     loadMoreFailed,
     retryLoadMore,
   } = useExplore();
-  const progressStatuses = useShowProgressStatuses(!isDesktop && activeTab === 'show');
+  // Diziler/Filmler'in boş halindeki «Dizi bul» / «Film bul» ilgili sekmeyi açar (BosKutuphane).
+  const { tur } = useLocalSearchParams<{ tur?: string }>();
+  useEffect(() => {
+    if (tur !== 'show' && tur !== 'movie') return;
+    setActiveTab(tur);
+    router.setParams({ tur: undefined });
+  }, [tur, router, setActiveTab]);
 
+  // Telefonda Diziler sayfası hep bağlı (kaydırmalı sekmeler) → ilerleme
+  // rozetleri sekmeden bağımsız gerekir.
+  const progressStatuses = useShowProgressStatuses(!isDesktop);
+
+  // Masaüstü web: tek grid, sekme değişince kaydırma yeri elle geri yüklenir.
+  // Telefonda her sayfa kendi listesini tutar, buna gerek yok.
   const handleTabChange = useCallback((nextTab: 'show' | 'movie') => {
     if (nextTab === activeTab) return;
     scrollOffsetsRef.current[activeTab] = currentScrollOffsetRef.current;
@@ -80,8 +93,7 @@ export default function ExploreScreen() {
     const offset = pendingScrollRestoreRef.current;
     pendingScrollRestoreRef.current = null;
     requestAnimationFrame(() => {
-      if (isDesktop) desktopGridRef.current?.scrollToOffset({ offset, animated: false });
-      else mobileListRef.current?.scrollToOffset({ offset, animated: false });
+      desktopGridRef.current?.scrollToOffset({ offset, animated: false });
     });
   }, [activeTab, currentData.length, isDesktop, loading]);
 
@@ -89,12 +101,6 @@ export default function ExploreScreen() {
     currentScrollOffsetRef.current = offsetY;
     scrollOffsetsRef.current[activeTab] = offsetY;
     setShowScrollTop(offsetY > SCROLL_TOP_THRESHOLD);
-  }, [activeTab]);
-
-  const handleMobileScroll = useCallback((event: any) => {
-    const offsetY = event.nativeEvent.contentOffset.y;
-    currentScrollOffsetRef.current = offsetY;
-    scrollOffsetsRef.current[activeTab] = offsetY;
   }, [activeTab]);
 
   // Auth guard
@@ -112,32 +118,10 @@ export default function ExploreScreen() {
     );
   }
 
-  // Mobil: başlık + arama çubuğu + Dizi/Film sekmesi, listenin DIŞINDA
-  // (üstünde) sabit bir blok olarak render edilir — kullanıcı ne kadar aşağı
-  // kaydırırsa kaydırsın her zaman görünür kalır. Başlık Akış ve Profil'le
-  // AYNI noktada (`ScreenHeader`), arama onun hemen altında (2026-09-17).
-  const renderPinnedBar = () => (
-    <View style={styles.pinnedBar}>
-      <ScreenHeader title={t('navigation:explore')} />
-      <SearchBar
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        placeholder={t('exploreSearchPH')}
-      />
-      <SearchTabs activeTab={activeTab} onTabChange={handleTabChange} />
-    </View>
-  );
-
-  // Kaydırılabilir kısım: yalnızca aramada boş durum metni. "Trend Diziler /
-  // Filmler" etiketi kaldırıldı (kullanıcı kararı, 2026-09-17) — sekme zaten
-  // neyin listelendiğini söylüyor.
-  const renderHeader = () => (
-    <View style={styles.headerContainer}>
-      {isSearching && !loading && currentData.length === 0 && (
-        <Text style={styles.emptyText}>{t('common:noResults')}</Text>
-      )}
-    </View>
-  );
+  // Aramada sekme başına sonuç sayısı (yüklenirken yok).
+  const aramaSayilari: SearchTabCounts | undefined = isSearching && !loading && !error
+    ? { show: searchShows.length, movie: searchMovies.length }
+    : undefined;
 
   // Web: arama çubuğu artık `position: sticky` ile DEĞİL, mobildeki
   // `renderPinnedBar()` ile AYNI güvenilir desende — listenin/grid'in
@@ -182,6 +166,7 @@ export default function ExploreScreen() {
           activeTab={activeTab}
           onTabChange={handleTabChange}
           style={styles.searchTabsFullWeb}
+          sayilar={aramaSayilari}
         />
       </View>
 
@@ -220,60 +205,51 @@ export default function ExploreScreen() {
     );
   }
 
-  // ── Mobile: original row list ────────────────────────────────────────────
+  // ── Telefon: başlık + arama sabit; Diziler · Filmler yan yana, kaydırarak ──
+  // Arama sabit kalır (Keşfet'in ana işi); seçici `KaydirmaliSekmeler`'de.
+  const sekmeVerisi = (sekme: SearchTabType) => isSearching
+    ? (sekme === 'show' ? searchShows : searchMovies)
+    : (sekme === 'show' ? trendingShows : trendingMovies);
+  const sekmeAdi = (sekme: SearchTabType) => t(sekme === 'show' ? 'navigation:shows' : 'navigation:movies');
+
+  const sayfa = (sekme: SearchTabType) => {
+    const aktif = sekme === activeTab;
+    const diger: SearchTabType = sekme === 'show' ? 'movie' : 'show';
+    const digerSayi = aramaSayilari?.[diger] ?? 0;
+    return (
+      <KesfetListesi
+        data={sekmeVerisi(sekme)}
+        loading={loading}
+        error={error}
+        isSearching={isSearching}
+        etkin={aktif ? { loadingMore, loadMoreFailed, fetchMore, retryLoadMore, refreshing, onRefresh } : undefined}
+        digerSekme={digerSayi > 0 ? { ad: sekmeAdi(diger), sayi: digerSayi, git: () => setActiveTab(diger) } : null}
+        progressStatuses={sekme === 'show' ? progressStatuses : undefined}
+        altBosluk={insets.bottom + 100}
+        onRetry={onRefresh}
+      />
+    );
+  };
+
   return (
     <KeyboardAvoidingView
       style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {renderPinnedBar()}
-      <FlatList
-        ref={mobileListRef}
-        showsVerticalScrollIndicator={false}
-        data={currentData}
-        keyExtractor={(item, index) => {
-          const media = item.show || item.movie;
-          return media?.ids?.trakt ? `${media.ids.trakt}-${index}` : index.toString();
-        }}
-        renderItem={({ item }) => <ShowCard data={item} progressStatus={progressStatuses.get(item.show?.ids?.trakt)} />}
-        contentContainerStyle={[styles.listContainer, { paddingBottom: insets.bottom + 100 }]}
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={renderHeader()}
-        onScrollBeginDrag={() => Keyboard.dismiss()}
-        onScroll={handleMobileScroll}
-        scrollEventThrottle={16}
-        onEndReached={fetchMore}
-        onEndReachedThreshold={0.5}
-        ListFooterComponent={
-          loadingMore ? (
-            <View style={styles.footerLoader}>
-              <ActivityIndicator size="small" />
-            </View>
-          ) : loadMoreFailed ? (
-            // Otomatik yeniden deneme BİLİNÇLİ OLARAK yok (bkz. useExplore.ts
-            // `showLoadMoreFailed` başlığı) — sessizlik kabul edilemez
-            // (AI_RULES §2), bu yüzden açık bir "Tekrar Dene" gösteriliyor.
-            <View style={styles.loadMoreFailedBox}>
-              <Text style={styles.loadMoreFailedText}>{t('media:exploreLoadMoreFailed', 'Devamı yüklenemedi.')}</Text>
-              <TouchableOpacity style={styles.loadMoreRetryBtn} onPress={retryLoadMore} activeOpacity={0.8}>
-                <Text style={styles.loadMoreRetryBtnText}>{t('common:retry')}</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null
-        }
-        refreshControl={refreshControl}
-        ListEmptyComponent={
-          loading ? (
-            <MediaRowSkeleton paddingHorizontal={0} />
-          ) : error ? (
-            <View style={styles.errorContainer}>
-              <Text style={styles.errorText}>{error}</Text>
-              <TouchableOpacity style={styles.retryButton} onPress={onRefresh}>
-                <Text style={styles.retryButtonText}>{t('common:retry')}</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null
-        }
+      <View style={styles.pinnedBar}>
+        <ScreenHeader title={t('navigation:explore')} />
+        <SearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder={t('exploreSearchPH')}
+        />
+      </View>
+      <KaydirmaliSekmeler<SearchTabType>
+        seciciStyle={styles.mobilSecici}
+        secenekler={searchTabOptions(t, aramaSayilari)}
+        secili={activeTab}
+        onSec={setActiveTab}
+        renderSayfa={sayfa}
       />
     </KeyboardAvoidingView>
   );
@@ -294,10 +270,11 @@ const styles = StyleSheet.create({
   pinnedBar: {
     paddingHorizontal: 16,
     paddingTop: 0,
-    paddingBottom: 4,
     backgroundColor: nativeColor('background', '#0B1120'),
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+  },
+  mobilSecici: {
+    marginHorizontal: 16,
+    marginBottom: 12,
   },
   // Üst bölüm (başlık + tam genişlik Diziler/Filmler sekmesi): SABİT DEĞİL,
   // içerikle birlikte kayıp gözden kaybolur.
@@ -360,33 +337,12 @@ const styles = StyleSheet.create({
       transition: 'background-color 0.2s ease',
     } as any),
   },
-  headerContainer: {
-    paddingTop: 8,
-  },
   headerContainerWeb: {
     paddingBottom: 8,
     maxWidth: 1280,
     alignSelf: 'center',
     width: '100%',
     paddingHorizontal: 32,
-  },
-  listContainer: {
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-  },
-  loadingContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 40,
-    gap: 16,
-  },
-  loadingText: {
-    color: nativeColor('muted', '#a3a3a3'),
-    fontSize: 16,
-  },
-  errorContainer: {
-    alignItems: 'center',
-    paddingTop: 40,
   },
   errorText: {
     color: '#ef4444',
@@ -411,44 +367,5 @@ const styles = StyleSheet.create({
     color: nativeColor('text', '#ffffff'),
     fontWeight: 'bold',
     fontSize: 16,
-  },
-  retryButton: {
-    backgroundColor: nativeColor('surface', '#172033'),
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: nativeColor('border', '#2A364F'),
-  },
-  retryButtonText: {
-    color: nativeColor('text', '#ffffff'),
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  footerLoader: {
-    paddingVertical: 20,
-    alignItems: 'center',
-  },
-  loadMoreFailedBox: {
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 20,
-  },
-  loadMoreFailedText: {
-    color: nativeColor('muted', '#94a3b8'),
-    fontSize: 13,
-  },
-  loadMoreRetryBtn: {
-    backgroundColor: nativeColor('surface', '#172033'),
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: nativeColor('border', '#2A364F'),
-  },
-  loadMoreRetryBtnText: {
-    color: nativeColor('text', '#ffffff'),
-    fontWeight: '600',
-    fontSize: 14,
   },
 });

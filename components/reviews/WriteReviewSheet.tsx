@@ -44,6 +44,8 @@ interface WriteReviewSheetProps {
   /** Düzenleme modunda mevcut inceleme metni (bizim DB'mizden). */
   initialBody?: string;
   initialSpoiler?: boolean;
+  /** Bölüm incelemesi ana akışa düşmez (`in_feed`); alttaki not buna göre değişir. */
+  bolumSayfasi?: boolean;
   onSubmit: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }>;
 }
 
@@ -53,6 +55,7 @@ export default function WriteReviewSheet({
   isSubmitting,
   initialBody,
   initialSpoiler,
+  bolumSayfasi = false,
   onSubmit,
 }: WriteReviewSheetProps) {
   const { t } = useTranslation(['media', 'common']);
@@ -228,7 +231,9 @@ export default function WriteReviewSheet({
                 {/* Fallback metni çeviri anahtarıyla AYNI şeyi söylemeli:
                     v2'de inceleme Trakt'a GİTMİYOR. (Bayat fallback yalnızca
                     i18n yüklenemediğinde görünürdü ama yine de yalan olurdu.) */}
-                {t('reviewPublishNote', 'İncelemen KaymakTV akışında yayınlanır.')}
+                {bolumSayfasi
+                  ? t('reviewPublishNoteEpisode', 'İncelemen bu bölümün sayfasında yayınlanır.')
+                  : t('reviewPublishNote', 'İncelemen KaymakTV akışında yayınlanır.')}
               </Text>
           </View>
         </View>
