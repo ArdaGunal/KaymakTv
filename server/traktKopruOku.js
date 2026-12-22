@@ -21,9 +21,11 @@ const { rateLimit } = require('express-rate-limit');
 const TRAKT = 'https://api.trakt.tv';
 // Tek bir eşitleme baştan sona 1015 alıp buradan geçerse kendi isteğimizi BOĞMAMALI (kullanıcı, 2026-12-22).
 // Worker kodundan: tek istekte en çok 104 okuma (`/list/import` liste adımı: 4 + 2 × 50 sayfa); bir kullanıcıda
-// aynı anda en çok 4 okuma (aktarım 1 + liste 1 + `/feed/sync` 2). Sınırlar üç-dört kullanıcıya göre.
+// aynı anda en çok 4 okuma (aktarım 1 + liste 1 + `/feed/sync` 2). Eşzamanlılık dört kullanıcıya göre.
+// 600: en uzun isteğin ~5,7 katı, dört kullanıcının aynı anda 104 okuması (416) sığar. Daha geniş DEĞİL: oturum
+// yenileme de bu ev adresinden çıkıyor ve Trakt'ın bu adres için eşiği bilinmiyor (Baş Denetçi, 2026-12-22).
 // Worker'da sayfa tavanı büyürse burası da yeniden hesaplanır.
-const OKU_DAKIKA_SINIRI = 1200;
+const OKU_DAKIKA_SINIRI = 600;
 const OKU_ESZAMANLI = 16;
 const OKU_YANIT_TAVANI = 4 * 1024 * 1024; // açılmış bayt; 5000 öğelik sayfasız liste ~3,5 MB
 // Worker'ın köprüyü bekleme süresinden (4,5 sn) KISA: Trakt yavaşsa Worker sonucu yine alabilsin.

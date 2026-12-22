@@ -213,7 +213,7 @@ function dosyalardaAra(dizin, metinler) {
     const kol = async (adet) => { const r = []; for (let i = 0; i < adet; i++) r.push((await yolla(gecmis({ sayfa: i + 1 }))).j?.status); return r; };
     const kollar = (await Promise.all(Array.from({ length: 16 }, () => kol(EN_UZUN_ISTEK / 4)))).flat();
     T.ok('4 kullanici x 104 okuma, 16 kol: ret 0', kollar.length === 4 * EN_UZUN_ISTEK && kollar.every((s) => s === 200), `${kollar.length} okuma`);
-    T.ok('sinir en uzun istegin en az 10 kati', OKU_DAKIKA_SINIRI >= 10 * EN_UZUN_ISTEK && OKU_ESZAMANLI >= 16);
+    T.ok('dakika siniri 600 (ev adresi korunur), eszamanlilik 16', OKU_DAKIKA_SINIRI === 600 && OKU_ESZAMANLI === 16);
 
     T.H('Ayri kova');
     // Yukarıdakiler kovayı kısmen tüketti; dolana kadar geçersiz istek.
