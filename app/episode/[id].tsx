@@ -112,7 +112,7 @@ export default function EpisodeDetailScreen() {
     season,
     episode,
     epTraktId,
-    slug: idStr as string,
+    showSlug,
     showName,
     tumSezonlar: railEvren.tumSezonlar,
   });

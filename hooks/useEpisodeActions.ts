@@ -12,6 +12,7 @@ import { atlananPlan, planToplami, planTekBolumMu, SezonListesi } from '../utils
 import { sezonEvreniKur } from '../utils/sezonEvreni';
 import { getShowSeasons } from '../services/traktApi';
 import { logWarning } from '../utils/errorLog';
+import { generateEpisodeSlug } from '../utils/slugHelper';
 import { useAuth } from '../context/AuthContext';
 
 interface UseEpisodeActionsArgs {
@@ -20,8 +21,8 @@ interface UseEpisodeActionsArgs {
   episode: number;
   /** Yalnız yerel puan anahtarı; sunucuya dizi + sezon + bölüm gider. Bilinmiyorsa 0. */
   epTraktId: number;
-  /** Paylaş bağlantısı için ham slug (URL'deki `id` parametresi). */
-  slug: string;
+  /** Dizinin adresteki adı; paylaşım bağlantısı bununla kurulur (adresin kendisiyle değil). */
+  showSlug: string;
   showName: string;
   /** Ekranda hazır tam sezon listesi (masaüstü web rayı). Yoksa basışta çekilir. */
   tumSezonlar?: SezonListesi[] | null;
@@ -67,7 +68,7 @@ export function useEpisodeActions({
   season,
   episode,
   epTraktId,
-  slug,
+  showSlug,
   showName,
   tumSezonlar,
 }: UseEpisodeActionsArgs) {
@@ -178,11 +179,14 @@ export function useEpisodeActions({
   }, [isGuest, season, episode, isWatchedLocal, playCount, showProgressMap, showTraktId, unwatchEpisode, unwatchLastEpisodePlay, markEpisodeAsWatched, planiIsaretle, t, tumSezonlar]);
 
   const share = useCallback(async () => {
-    await paylasHedefi(
-      { tur: 'episode', id: slug },
+    // Adresteki son sayıya güvenilmez: kartlar 0, eski bağlantılar DİZİNİN kimliğini taşıyor; önizleme sunucusu
+    // bölümün kendi kimliğini arıyor. Kimlik 0 ise bağlantı kurulmaz, sonuç `basarisiz` gelir.
+    const sonuc = await paylasHedefi(
+      { tur: 'episode', id: generateEpisodeSlug(showTraktId, showSlug, showName, season, episode, epTraktId) },
       `${showName} S${season} E${episode} ${t('shareEpisodeMsg', 'bölümüne göz at!')}`,
     );
-  }, [paylasHedefi, slug, showName, season, episode, t]);
+    if (sonuc === 'basarisiz') notify(t('common:error'), t('common:paylasilamadi'));
+  }, [paylasHedefi, showTraktId, showSlug, showName, season, episode, epTraktId, t]);
 
   /** Misafirse uyarır ve `false` döner — puanlama yüzeyleri bunu kullanır. */
   const guardGuest = useCallback(() => {

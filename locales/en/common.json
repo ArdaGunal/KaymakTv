@@ -1,5 +1,6 @@
 {
   "accept": "Accept",
+  "paylasilamadi": "Couldn't share. Refresh the page and try again.",
   "actionFailedMessage": "The action failed. Please check your internet connection and try again.",
   "crashTitle": "Something Went Wrong",
   "crashMessage": "An unexpected error occurred. Trying again usually fixes it.",

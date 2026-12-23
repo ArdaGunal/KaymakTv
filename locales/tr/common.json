@@ -1,5 +1,6 @@
 {
   "accept": "Kabul Et",
+  "paylasilamadi": "Paylaşılamadı. Sayfayı yenileyip tekrar dene.",
   "actionFailedMessage": "İşlem gerçekleştirilemedi. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.",
   "crashTitle": "Bir Şeyler Ters Gitti",
   "crashMessage": "Beklenmedik bir hata oluştu. Tekrar denemek genelde sorunu çözer.",

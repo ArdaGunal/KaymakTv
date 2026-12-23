@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { tsLoader } from '../ts-test-loader.mjs';
 import { beklet, ekranOrtami, root } from './ekran-ortami.mjs';
 
 const zustand = createRequire(import.meta.url)('zustand');
@@ -13,7 +14,7 @@ const DIZI = 110534; // Dark'ın trakt kimliği; eski ana sayfa kartı bunu böl
 
 /** Gerçek kancalar + gerçek mağaza + gerçek istek gövdesi; yalnız ağ sahte. */
 function ortam(t, { misafir = false } = {}) {
-  const istekler = []; const uyarilar = []; const bitis = { kayitlar: {}, duraklat() {}, devam() {} };
+  const paylasilan = []; const istekler = []; const uyarilar = []; const bitis = { kayitlar: {}, duraklat() {}, devam() {} };
   const ag = { yanit: async () => ({ data: { success: true } }) };
   const confirmDialog = { notify: (_b, m) => uyarilar.push(m), chooseAsync: async () => null, confirmAsync: async () => false };
   let kutuphane;
@@ -29,7 +30,7 @@ function ortam(t, { misafir = false } = {}) {
       '../../features/feed/services/feedApi': { akisGorunurlugunuYenile() {} },
       './traktClient': { isKaymakSessionToken: () => true }, './kaymakListeler': { listeHatasiniEsle: (e) => e },
       '../store/bitisAniStore': { useBitisAniStore: Object.assign((f) => f(bitis), { getState: () => bitis }) },
-      '../../locales': { default: { t: (k) => k } }, '../services/traktApi': {}, './usePaylasim': { usePaylasim: () => null },
+      '../../locales': { default: { t: (k) => k } }, '../services/traktApi': {}, 'expo-clipboard': { setStringAsync: async (u) => { paylasilan.push(u); return true; } },
       '../../utils/confirmDialog': confirmDialog, '../utils/confirmDialog': confirmDialog,
       '../../context/LibraryContext': baglam, '../context/LibraryContext': baglam, '../../../context/LibraryContext': baglam,
       '../../context/AuthContext': auth, '../context/AuthContext': auth, '../../../context/AuthContext': auth,
@@ -44,12 +45,12 @@ function ortam(t, { misafir = false } = {}) {
     return { al: () => c.son, yap: async (f) => { let r; await o.is(async () => { r = await f(c.son); }); return r; } };
   };
   const bolumSayfasi = (epTraktId, season = 1, episode = 3) => kanca(() => o.load('hooks/useEpisodeActions.ts')
-    .useEpisodeActions({ showTraktId: DIZI, season, episode, epTraktId, slug: 's', showName: 'Dark' }));
+    .useEpisodeActions({ showTraktId: DIZI, season, episode, epTraktId, showSlug: 'dark', showName: 'Dark' }));
   const diziSayfasi = () => kanca(() => o.load('hooks/useShowDetailHandlers.ts').useShowDetailHandlers({ traktIdNum: DIZI, t: (k) => k }));
   const dilim = { show: 'userRatingsShows', movie: 'userRatingsMovies', episode: 'userRatingsEpisodes' };
   const puan = (tur, id) => magaza.getState()[dilim[tur]].find((r) => r[tur].ids.trakt === id)?.rating ?? null;
   const http = (status, code) => async () => { throw Object.assign(new Error('x'), { response: { status, data: { success: false, code, message: 'm' } } }); };
-  return { ...o, istekler, uyarilar, ag, kutuphane, magaza, oturum, kanca, bolumSayfasi, diziSayfasi, puan, http };
+  return { ...o, paylasilan, istekler, uyarilar, ag, kutuphane, magaza, oturum, kanca, bolumSayfasi, diziSayfasi, puan, http };
 }
 
 const konum = (season, episode) => ({ showId: DIZI, season, episode });
@@ -193,6 +194,28 @@ test('akıştaki kendi puan kartı: kart ve kütüphane birlikte değişir, hata
   await k.yap((a) => a.ratingEditor.onRate(2)); assert.deepEqual([e.puan('show', 33), yamalar.at(-1)], [4, 4]);
   await k.yap((a) => a.ratingEditor.onRemoveRating()); assert.deepEqual([e.puan('show', 33), silindi], [4, 0]);
   assert.deepEqual(e.uyarilar, ['detailRatingError', 'detailRatingRemoveError']);
+});
+
+test('paylaşım: kart adresi, eski dizi kimlikli adres ve doğru adres aynı bağlantıyı verir; sunucunun kabul ettiği biçimdedir', async (t) => {
+  const e = ortam(t);
+  const { bolumKimligi, parseEpisodeSlug } = e.load('utils/slugHelper.ts');
+  const { paylasimUrlAyristir } = tsLoader(root, {}, { URL })('utils/paylasimUrl.ts');
+  // Sayfanın yaptığı: adres çözülür, kimlik yüklenen bölümden gelir.
+  const paylas = async (adres, bolum, showName = 'Dark') => {
+    const a = parseEpisodeSlug(adres);
+    const s = await e.kanca(() => e.load('hooks/useEpisodeActions.ts').useEpisodeActions({ showTraktId: a.showTraktId, showSlug: a.showSlug,
+      season: a.season, episode: a.episode, epTraktId: bolumKimligi(bolum, a.epTraktId, a.showTraktId), slug: adres, showName }));
+    await s.yap((x) => x.share()); return e.paylasilan.at(-1);
+  };
+  const bolum = { ids: { trakt: 501 } };
+  for (const son of [0, DIZI, 501]) assert.equal(await paylas(`${DIZI}-dark-s1e2-${son}`, bolum), `https://kaymaktv.com/episode/${DIZI}-dark-s1e2-501`, String(son));
+  assert.equal(await paylas(`${DIZI}-dark-s0e1-0`, { ids: { trakt: 77 } }), `https://kaymaktv.com/episode/${DIZI}-dark-s0e1-77`);
+  assert.equal(await paylas(`${DIZI}--s1e2-0`, bolum, '進撃の巨人'), `https://kaymaktv.com/episode/${DIZI}--s1e2-501`, 'latin olmayan ad');
+  for (const u of e.paylasilan) assert.equal(paylasimUrlAyristir(u)?.tur, 'episode', u);
+  assert.equal(e.paylasilan.length, 5); assert.deepEqual(e.uyarilar, []);
+  await paylas(`${DIZI}-dark-s1e2-0`, null);
+  assert.equal(e.paylasilan.length, 5, 'kimlik yokken bağlantı kurulmaz'); assert.deepEqual(e.uyarilar, ['paylasilamadi']);
+  assert.match(fs.readFileSync(path.join(root, 'app/episode/[id].tsx'), 'utf8'), /useEpisodeActions\(\{[\s\S]*?\s showSlug,\r?\n/);
 });
 
 test('kaynak: ham bölüm numarasıyla istek yok, puan yazımı tek kapıda, kart adrese dizi kimliği koymaz', () => {
