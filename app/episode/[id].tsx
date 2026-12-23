@@ -19,7 +19,7 @@ import { useLibrary } from '../../context/LibraryContext';
 import { getProgressBarColor } from '../../utils/progressBarColor';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
 import { useEpisodeCast } from '../../hooks/useEpisodeCast';
-import { parseEpisodeSlug, formatSlugToTitle, generateMediaSlug, generateEpisodeSlug } from '../../utils/slugHelper';
+import { bolumKimligi, parseEpisodeSlug, formatSlugToTitle, generateMediaSlug, generateEpisodeSlug } from '../../utils/slugHelper';
 import { useTranslation } from 'react-i18next';
 import { yerelEtiket } from '../../locales/diller';
 import { useAppBack } from '../../hooks/useAppBack';
@@ -41,7 +41,7 @@ export default function EpisodeDetailScreen() {
   const { id, showTmdbId: urlShowTmdbId } = useLocalSearchParams();
   
   const idStr = Array.isArray(id) ? id[0] : id;
-  const { showTraktId: parsedShowId, showSlug, season, episode, epTraktId } = parseEpisodeSlug(idStr as string);
+  const { showTraktId: parsedShowId, showSlug, season, episode, epTraktId: adrestekiKimlik } = parseEpisodeSlug(idStr as string);
   // BASLIK: kütüphanedeki yapımda ekrandaki ad; değilse bağlantıdan.
   const showName = resolveMediaMeta(parsedShowId as number, 'show').title || formatSlugToTitle(showSlug);
   const showId = parsedShowId;
@@ -55,6 +55,9 @@ export default function EpisodeDetailScreen() {
   // Paylaşım linkinde URL parametresi yok → kanca dizi özetinden çözer (madde 6).
   const showTmdbId = (urlShowTmdbId as string | undefined) || (mediaData.showTmdbId ? String(mediaData.showTmdbId) : undefined);
   const episodeData = mediaData.detail;
+  // Yerel puan anahtarı yüklenen bölümün kendi kimliğidir; bölüm yüklenmeden 0 (puan yazılmaz).
+  // Adrese güvenilmez: eski kart ve paylaşım bağlantıları orada DİZİNİN kimliğini taşıyor.
+  const epTraktId = bolumKimligi(episodeData, adrestekiKimlik, parsedShowId);
   const stillUrl = mediaData.stillUrl;
 
   // Y6 (Madde 244): bkz. app/show/[id].tsx'teki aynı not. `mediaId` dizinin

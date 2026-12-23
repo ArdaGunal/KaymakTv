@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLibraryActions } from '../context/LibraryContext';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useBitisAniStore, type BitisTuru } from '../store/bitisAniStore';
 import { diziBitisOzeti, filmBitisOzeti, kalanGun, sureParcalari } from '../utils/bitisOzeti';
-import { notify } from '../utils/confirmDialog';
+import { usePuanYaz } from './usePuanYaz';
 
 /**
  * Bitiş anı kartının (2.6.8 BITIS-01) mantığı: özet metni, mevcut puan ve
@@ -13,7 +12,7 @@ import { notify } from '../utils/confirmDialog';
  */
 export function useBitisAni(tur: BitisTuru, id: number, ad: string, film?: any) {
   const { t } = useTranslation(['media', 'common']);
-  const { rateMedia } = useLibraryActions();
+  const puanYaz = usePuanYaz();
   const { duraklat, devam } = useBitisAniStore.getState();
 
   // Seçiciler yalnız sabit başvuru / ilkel döndürür (her çizimde yeni nesne yok).
@@ -59,10 +58,7 @@ export function useBitisAni(tur: BitisTuru, id: number, ad: string, film?: any) 
     if (mesgul.current) return;
     mesgul.current = true;
     try {
-      await rateMedia(id, tur, deger);
-    } catch (e) {
-      console.error(e);
-      notify(t('common:error'), t('common:ratingSaveError'));
+      await puanYaz({ tur, id }, deger);
     } finally {
       mesgul.current = false;
       puanKapat();

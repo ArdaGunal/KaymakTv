@@ -63,11 +63,12 @@ export const rateMedia = (id: number, type: 'show' | 'movie', rating: number) =>
 export const unrateMedia = (id: number, type: 'show' | 'movie') =>
   type === 'show' ? libraryApi.unrateShow(id) : libraryApi.unrateMovie(id);
 
-// 🔑 BÖLÜM PUANI: akışa yayın yok (şema dizi/film puanı taşıyor). İmza yalnız `epTraktId`:
-// `useShowDetailHandlers.handleRateEpisode` sezon/bölüm numarası taşımıyor, Worker kimliği
-// doğrudan çözüyor (`resolveTraktLocator` → `{ episodeId }`).
-export const rateEpisodeMedia = (epTraktId: number, rating: number) =>
-  libraryApi.rateEpisodeById(epTraktId, rating);
+// 🔑 BÖLÜM PUANI: akışa yayın yok (şema dizi/film puanı taşıyor). Sunucuya bölümün numarası değil KONUMU gider;
+// gerekçe `puanYazimi.ts`.
+type BolumKonumu = { diziId: number; sezon: number; bolum: number };
 
-export const unrateEpisodeMedia = (epTraktId: number) =>
-  libraryApi.unrateEpisodeById(epTraktId);
+export const rateEpisodeMedia = ({ diziId, sezon, bolum }: BolumKonumu, rating: number) =>
+  libraryApi.rateEpisode(diziId, sezon, bolum, rating);
+
+export const unrateEpisodeMedia = ({ diziId, sezon, bolum }: BolumKonumu) =>
+  libraryApi.unrateEpisode(diziId, sezon, bolum);

@@ -235,12 +235,8 @@ export const unrateShow = (showId: number) =>
 export const unrateMovie = (movieId: number) =>
   istek('rating', { op: 'sil', trakt: { movieId } });
 
-/** Worker bölümün Trakt kimliğini katalogdan çözer. */
-export const rateEpisodeById = (episodeId: number, rating: number) =>
-  istek('rating', { op: 'ekle', trakt: { episodeId }, rating, ratedType: 'episode', niyet: 'yok' });
-
-export const unrateEpisodeById = (episodeId: number) =>
-  istek('rating', { op: 'sil', trakt: { episodeId } });
+export const unrateEpisode = (showId: number, season: number, episode: number) =>
+  istek('rating', { op: 'sil', trakt: { showId, season, episode } });
 
 // ── Listeler ──────────────────────────────────────────────────────────────
 

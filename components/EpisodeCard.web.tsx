@@ -60,15 +60,14 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
 
   const handleCardPress = () => {
     const showTraktId = data?.showId || data?.rawTraktId || data?.id;
-    const epTraktId = data?.rawTraktId || data?.id;
-    if (!epTraktId) return;
+    if (!showTraktId) return;
     const slug = generateEpisodeSlug(
-      showTraktId || epTraktId,
+      showTraktId,
       data?.slug,
       data?.showName,
-      data?.season || 1,
-      data?.episode || 1,
-      epTraktId
+      data?.season ?? 1, // 0 = özel bölümler
+      data?.episode ?? 1,
+      0 // kartın elinde yalnız dizinin kimliği var
     );
     router.push(`/episode/${slug}${data?.tmdbId ? `?showTmdbId=${data.tmdbId}` : ''}`);
   };

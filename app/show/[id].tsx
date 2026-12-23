@@ -166,8 +166,8 @@ export default function ShowDetailScreen() {
   };
 
   const handleRateEpisode = async (rating: number) => {
-    if (!selectedEpisode?.traktId) return;
-    const success = await hookHandleRateEpisode(selectedEpisode.traktId, rating);
+    if (!selectedEpisode) return;
+    const success = await hookHandleRateEpisode(selectedEpisode, rating);
     if (success) {
       setEpisodeRatingModalVisible(false);
       setSelectedEpisode(null);
@@ -175,8 +175,8 @@ export default function ShowDetailScreen() {
   };
 
   const handleRemoveEpisodeRating = async () => {
-    if (!selectedEpisode?.traktId) return;
-    const success = await hookHandleRemoveEpisodeRating(selectedEpisode.traktId);
+    if (!selectedEpisode) return;
+    const success = await hookHandleRemoveEpisodeRating(selectedEpisode);
     if (success) {
       setEpisodeRatingModalVisible(false);
       setSelectedEpisode(null);

@@ -1,10 +1,6 @@
 import { useCallback, useState } from 'react';
-import { oturumKusagi } from '../../../services/auth/sessionEpoch';
-import { akisYazimHataAnahtari } from '../services/akisYazimHatasi';
-import { notify } from '../../../utils/confirmDialog';
-import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
-import { useLibraryActions } from '../../../context/LibraryContext';
+import { usePuanYaz } from '../../../hooks/usePuanYaz';
 import { FeedActivity } from '../types';
 import { useActivityActions } from './useActivityActions';
 
@@ -18,9 +14,9 @@ import { useActivityActions } from './useActivityActions';
  * oturumuyla kendi kütüphanesine gider; başkasının puanına yazacak bir yol yok.
  *
  * 🔁 «Geri dönünce bug olmasın»: dizi/film sayfasının KULLANDIĞI AYNI yol
- * (`setLocalRating` + `rateMedia` / `removeLocalRating` + `unrateMedia`).
- * Böylece kütüphane dilimi (dizi sayfası, profil), akış kartı (rateMedia
- * aynı satırı günceller; unrateMedia kartı geri çeker — 062) ve bu sayfa
+ * (`usePuanYaz`).
+ * Böylece kütüphane dilimi (dizi sayfası, profil), akış kartı (yazım
+ * aynı satırı günceller; silme kartı geri çeker — 062) ve bu sayfa
  * tek kaynaktan beslenir. Hata olursa hepsi geri alınır.
  */
 export function useOwnRatingEdit(
@@ -28,9 +24,8 @@ export function useOwnRatingEdit(
   actions: ReturnType<typeof useActivityActions>,
   onRemoved: () => void
 ) {
-  const { t } = useTranslation('feed');
   const { isGuest } = useAuth();
-  const { rateMedia, unrateMedia, setLocalRating, removeLocalRating } = useLibraryActions();
+  const puanYaz = usePuanYaz();
   const [visible, setVisible] = useState(false);
 
   const canEditRating =
@@ -41,45 +36,28 @@ export function useOwnRatingEdit(
     activity.showId != null &&
     (activity.mediaType === 'show' || activity.mediaType === 'movie');
 
+  const { patch } = actions;
   const onRate = useCallback(
     async (val: number) => {
       if (!canEditRating || val === activity.rating) return;
-      const epoch = oturumKusagi();
-      const id = activity.showId!;
-      const tur = activity.mediaType!;
-      const onceki = activity.rating!;
-      setLocalRating(id, tur, val);
-      actions.patch({ rating: val });
-      try {
-        await rateMedia(id, tur, val);
-      } catch (error) {
-        if (epoch !== oturumKusagi()) return;
-        console.warn('[Feed] Puan değiştirilemedi:', error);
-        setLocalRating(id, tur, onceki);
-        actions.patch({ rating: onceki });
-        notify(t('common:error', 'Hata'), t(akisYazimHataAnahtari(error) ?? 'feed:detailRatingError'));
-      }
+      patch({ rating: val });
+      await puanYaz({ tur: activity.mediaType as 'show' | 'movie', id: activity.showId! }, val, {
+        hataMetni: 'feed:detailRatingError',
+        bilinen: activity.rating,
+        geriAlindi: (onceki) => patch({ rating: onceki ?? activity.rating }),
+      });
     },
-    [canEditRating, activity.rating, activity.showId, activity.mediaType, activity.showTitle, activity.tmdbId, setLocalRating, rateMedia, actions, t]
+    [canEditRating, activity.rating, activity.showId, activity.mediaType, puanYaz, patch]
   );
 
   const onRemove = useCallback(async () => {
     if (!canEditRating) return;
-    const epoch = oturumKusagi();
-    const id = activity.showId!;
-    const tur = activity.mediaType!;
-    const onceki = activity.rating!;
-    removeLocalRating(id, tur);
-    try {
-      await unrateMedia(id, tur);
-      if (epoch === oturumKusagi()) onRemoved();
-    } catch (error) {
-      if (epoch !== oturumKusagi()) return;
-      console.warn('[Feed] Puan kaldırılamadı:', error);
-      setLocalRating(id, tur, onceki);
-      notify(t('common:error', 'Hata'), t(akisYazimHataAnahtari(error) ?? 'feed:detailRatingRemoveError'));
-    }
-  }, [canEditRating, activity.showId, activity.mediaType, activity.rating, removeLocalRating, unrateMedia, setLocalRating, onRemoved, t]);
+    const silindi = await puanYaz({ tur: activity.mediaType as 'show' | 'movie', id: activity.showId! }, null, {
+      hataMetni: 'feed:detailRatingRemoveError',
+      bilinen: activity.rating,
+    });
+    if (silindi) onRemoved();
+  }, [canEditRating, activity.showId, activity.mediaType, activity.rating, puanYaz, onRemoved]);
 
   const ratingEditor = canEditRating ? { visible, onClose: () => setVisible(false), userRating: activity.rating, onRate, onRemoveRating: onRemove } : null;
   return { canEditRating, openRatingEditor: () => setVisible(true), ratingEditor };

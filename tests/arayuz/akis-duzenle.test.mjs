@@ -10,8 +10,8 @@ const oku = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 const puan = oku('features/feed/hooks/useOwnRatingEdit.ts');
 T.ok('Puan duzenleyici YALNIZ sahibine (isOwnActivity) ve yalniz puan kartinda', /actions\.isOwnActivity &&\s*!isGuest &&\s*activity\.activityType === 'rated'/.test(puan) && /canEditRating \? \{ visible/.test(puan));
-T.ok('Dizi/film sayfasiyla AYNI yol: setLocalRating+rateMedia / removeLocalRating+unrateMedia', /setLocalRating\(id, tur, val\)[\s\S]*rateMedia\(id, tur, val\)/.test(puan) && /removeLocalRating\(id, tur\)[\s\S]*unrateMedia\(id, tur\)/.test(puan));
-T.ok('Hata olursa kutuphane ve kart geri alinir', /setLocalRating\(id, tur, onceki\)[\s\S]{0,60}actions\.patch\(\{ rating: onceki \}\)/.test(puan));
+T.ok('Dizi/film sayfasiyla AYNI yol: usePuanYaz (davranis: puan-sozlesmesi.test.mjs)', /const puanYaz = usePuanYaz\(\)/.test(puan) && !/rateMedia|LocalRating/.test(puan));
+T.ok('Hata olursa kart da geri alinir', /geriAlindi: \(onceki\) => patch\(/.test(puan));
 const detay = oku('app/activity/[id].tsx');
 T.ok('Detayda Sil yalniz sahibine; silinince sayfadan cikar', /onDelete: actions\.isOwnActivity/.test(detay) && /if \(await actions\.deleteOwn\(\)\) geri\(\)/.test(detay));
 T.ok('Puan modalini detay bileseni cizer', /<RatingModal \{\.\.\.puan\.ratingEditor\}/.test(detay));

@@ -14,6 +14,7 @@ import { useMovieDetail } from '../../hooks/useMovieDetail';
 import { useMediaReviews } from '../../hooks/useMediaReviews';
 
 import { useLibrarySelector, useLibraryActions } from '../../context/LibraryContext';
+import { usePuanYaz } from '../../hooks/usePuanYaz';
 import { parseMediaSlug } from '../../utils/slugHelper';
 import { eylemHatasiGoster } from '../../utils/eylemHatasi';
 import { ilkTakipNotuyla } from '../../utils/ilkTakip';
@@ -66,19 +67,14 @@ export default function MovieDetailScreen() {
     hiddenMovieIds: s.hiddenMovieIds,
   }));
   const {
-    setLocalRating,
-    removeLocalRating,
     markMovieAsWatched,
     toggleWatchlistStatus,
     toggleFavoriteStatus,
     toggleHiddenFromProgress,
     deleteMediaFromHistory,
     unwatchLastMoviePlay,
-    // Film puanı mutasyon katmanından geçiyor: Trakt'a yazar VE aynı damgayla
-    // Akış'a yayınlar (bkz. services/library/mutations/ratings.ts).
-    rateMedia,
-    unrateMedia,
   } = useLibraryActions();
+  const puanYaz = usePuanYaz();
   const { isGuest } = useAuth();
 
   const idStr = Array.isArray(id) ? id[0] : id;
@@ -115,40 +111,8 @@ export default function MovieDetailScreen() {
   const isFavorited = favMovies?.some((m: any) => m.movie?.ids?.trakt === traktIdNum);
   const isHidden = hiddenMovieIds.includes(traktIdNum);
 
-  const handleRate = async (rating: number) => {
-    const guncel = oturumKorumasiniAl();
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return;
-    }
-    try {
-      setLocalRating(traktIdNum, 'movie', rating);
-      await rateMedia(traktIdNum, 'movie', rating);
-    } catch (e) {
-      if (!guncel()) return;
-      if (userRating != null) setLocalRating(traktIdNum, 'movie', userRating);
-      else removeLocalRating(traktIdNum, 'movie');
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingSaveError'));
-      console.error(e);
-    }
-  };
-
-  const handleRemoveRating = async () => {
-    const guncel = oturumKorumasiniAl();
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return;
-    }
-    try {
-      removeLocalRating(traktIdNum, 'movie');
-      await unrateMedia(traktIdNum, 'movie');
-    } catch (e) {
-      if (!guncel()) return;
-      if (userRating != null) setLocalRating(traktIdNum, 'movie', userRating);
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingRemoveError'));
-      console.error(e);
-    }
-  };
+  const handleRate = (rating: number) => puanYaz({ tur: 'movie', id: traktIdNum }, rating);
+  const handleRemoveRating = () => puanYaz({ tur: 'movie', id: traktIdNum }, null);
 
   const handleToggleWatched = async () => {
     const guncel = oturumKorumasiniAl();
