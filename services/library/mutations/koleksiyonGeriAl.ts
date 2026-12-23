@@ -45,10 +45,10 @@ const durumuOku = (liste: any[], tur: Tur, id: number): Durum => {
   return { kayit: liste[sira], sonrakiler: liste.slice(sira + 1).map((p) => p?.[tur]?.ids?.trakt) };
 };
 
-/** Eskiden ardında duran ve hâlâ listede olan ilk yapımın önüne; hiçbiri kalmadıysa sona. */
-const yerineKoy = (liste: any[], tur: Tur, durum: NonNullable<Durum>) => {
-  const yerler = new Map(liste.map((p, sira) => [p?.[tur]?.ids?.trakt, sira]));
-  const komsu = durum.sonrakiler.find((id) => yerler.has(id));
+/** Eskiden ardında duran ve hâlâ listede olan ilk kaydın önüne; hiçbiri kalmadıysa sona. */
+export const yerineKoy = <K,>(liste: any[], durum: { kayit: any; sonrakiler: K[] }, kimlik: (p: any) => K) => {
+  const yerler = new Map(liste.map((p, sira) => [kimlik(p), sira]));
+  const komsu = durum.sonrakiler.find((k) => yerler.has(k));
   const sira = komsu === undefined ? liste.length : yerler.get(komsu)!;
   return [...liste.slice(0, sira), durum.kayit, ...liste.slice(sira)];
 };
@@ -112,7 +112,7 @@ export function koleksiyonuDegistir(aile: Aile, tur: Tur, id: number, cikar: boo
         const eklenen = islem.sonuc.kayit;
         liste = liste.filter((p) => p?.[tur]?.ids?.trakt !== id || !ayniKayit(p, eklenen));
       }
-      if (hedef && !durumuOku(liste, tur, id)) liste = yerineKoy(liste, tur, hedef);
+      if (hedef && !durumuOku(liste, tur, id)) liste = yerineKoy(liste, hedef, (p) => p?.[tur]?.ids?.trakt);
       if (liste.length !== simdi.length || liste.some((p, i) => p !== simdi[i])) yaz(liste);
     },
   };
