@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { View, StyleSheet, ScrollView, Platform, UIManager, LayoutAnimation } from 'react-native';
 import DetailHeroSkeleton from '../../components/skeletons/DetailHeroSkeleton';
 
@@ -105,6 +105,14 @@ export default function ShowDetailScreen() {
   }, [traktIdNum, sezonOdagi]);
   const [selectedEpisode, setSelectedEpisode] = useState<SelectedEpisode | null>(null);
   const [episodeRatingModalVisible, setEpisodeRatingModalVisible] = useState(false);
+  /** Şu an penceresi açık olan bölüm; geç biten puan yalnız KENDİ penceresini kapatır. */
+  const acikBolum = useRef(selectedEpisode);
+  acikBolum.current = selectedEpisode;
+  const bolumPenceresiniKapat = (bolum: SelectedEpisode) => {
+    if (acikBolum.current !== bolum) return;
+    setEpisodeRatingModalVisible(false);
+    setSelectedEpisode(null);
+  };
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   // "Tekrar İzle" isteği aslında Trakt'a doğru gidiyordu ama kullanıcıya HİÇBİR
   // görsel geri bildirim yoktu (modal kapanıp bitiyordu) — bu yüzden "çalışmıyor
@@ -167,20 +175,12 @@ export default function ShowDetailScreen() {
 
   const handleRateEpisode = async (rating: number) => {
     if (!selectedEpisode) return;
-    const success = await hookHandleRateEpisode(selectedEpisode, rating);
-    if (success) {
-      setEpisodeRatingModalVisible(false);
-      setSelectedEpisode(null);
-    }
+    if (await hookHandleRateEpisode(selectedEpisode, rating)) bolumPenceresiniKapat(selectedEpisode);
   };
 
   const handleRemoveEpisodeRating = async () => {
     if (!selectedEpisode) return;
-    const success = await hookHandleRemoveEpisodeRating(selectedEpisode);
-    if (success) {
-      setEpisodeRatingModalVisible(false);
-      setSelectedEpisode(null);
-    }
+    if (await hookHandleRemoveEpisodeRating(selectedEpisode)) bolumPenceresiniKapat(selectedEpisode);
   };
 
   const toggleSeason = (seasonNum: number) => {

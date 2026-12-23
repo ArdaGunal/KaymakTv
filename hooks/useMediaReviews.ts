@@ -3,12 +3,10 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from '
 import { hataAskiMetni } from '../services/kuralOnayiKapisi';
 import { useAuth } from '../context/AuthContext';
 import { onOturumKusagiDegisti, oturumKusagi } from '../services/auth/sessionEpoch';
-import { fetchMediaReviews } from '../features/feed/services/feedApi';
-import { getMySupabaseUserId } from '../features/feed/services/userBlocks';
+import { fetchMediaReviews, kendiIncelememiOku, type KendiInceleme } from '../features/feed/services/feedApi';
 import { useAkisBegenisi } from '../features/feed/hooks/useAkisBegenisi';
 import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
 import { publishReview, deleteReview } from '../features/feed/services/feedReviews';
-import { getFeedPrivacySettings } from '../features/feed/services/feedPrivacy';
 import { FeedActivity, FeedMediaType } from '../features/feed/types';
 
 /**
@@ -43,6 +41,16 @@ export function incelemeHataMetni(t: TFunction, neden: IncelemeHataNedeni, durum
   }
 }
 
+/** Eldeki okumanın tamamı: hangi oturum ve yapıma ait olduğu, başkalarının listesi ve kendi incelemem. */
+interface Okunan {
+  anahtar: string;
+  tmdbId?: number;
+  liste: FeedActivity[];
+  kendi: KendiInceleme;
+}
+
+const UYE_DEGIL: KendiInceleme = { durum: 'okunamadi', kullanici: null, kart: null };
+
 export interface UseMediaReviewsResult {
   reviews: FeedActivity[];
   isLoading: boolean;
@@ -54,12 +62,9 @@ export interface UseMediaReviewsResult {
   otherReviews: FeedActivity[];
   /** `tmdbId` henüz çözülmedi — yazma butonunun GEÇİCİ olarak pasif olduğunu ayırt eder. */
   isTmdbIdPending: boolean;
-  /** Puanlarım akışta gizli (ayar okunduysa). Gizliyse puan incelemeyle gönderilmez. */
-  puanGizli: boolean;
-  /** Yazma penceresi açılırken puan gizliliğini tazeler. */
-  puanIzniniOku: () => void;
-  /** `puan`: 1–10, benim bu yapıma verdiğim puan. */
-  submitReview: (body: string, spoiler: boolean, puan?: number | null) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }>;
+  /** Kendi incelemem okunamadı: yazma kapalı, «yok» sayılmaz; `refresh` yeniden dener. */
+  kendiOkunamadi: boolean;
+  submitReview: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }>;
   removeReview: () => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number }>;
   toggleReviewLike: (activityId: string) => Promise<void>;
   /** `sessiz`: ekrandaki liste durur; okuma düşerse hata kutusu açılmaz. */
@@ -95,16 +100,23 @@ export function useMediaReviews({
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   // Eldeki listenin hangi oturum ve yapıma ait olduğu; uymuyorsa gösterilmez.
   const anahtar = `${epoch}:${mediaType}:${mediaId}:${episodeNumber ?? ''}:${isGuest}`;
-  const [veriAnahtari, setVeriAnahtari] = useState<string | null>(null);
-  const yuklenen = useRef<string | null>(null);
-  const [sakliIncelemeler, setReviews] = useState<FeedActivity[]>([]);
+  const [okunan, setOkunan] = useState<Okunan | null>(null);
+  const veri = okunan?.anahtar === anahtar && !isGuest ? okunan : null;
+  /** Sildiğim incelemeler: silme sürerken ya da bittikten sonra gelen eski okuma kartı geri getirmesin. */
+  const [silinen, setSilinen] = useState<readonly string[]>([]);
   const { begeniler, degistir } = useAkisBegenisi();
-  const reviews = veriAnahtari === anahtar && !isGuest ? sakliIncelemeler.flatMap((inceleme) => {
+  const guncelle = (inceleme: FeedActivity): FeedActivity[] => {
     const begeni = begeniler.get(`activity:${inceleme.id}`);
-    if (begeni?.sayac === null) return [];
+    if (begeni?.sayac === null || silinen.includes(inceleme.id)) return [];
     return [begeni ? { ...inceleme, isLikedByMe: begeni.begendim, likeCount: begeni.sayac } : inceleme];
-  }) : [];
-  const [myUserId, setMyUserId] = useState<string | null>(null);
+  };
+  const kendi = veri?.kendi;
+  const benimMi = (inceleme: FeedActivity) => !!kendi?.kullanici && inceleme.user.id === kendi.kullanici;
+  // Kendi incelemem listenin sınırına bağlı değil; listede de varsa bir kez gösterilir.
+  const benimKart = kendi?.kart ?? veri?.liste.find(benimMi);
+  const myReview = benimKart ? guncelle(benimKart)[0] ?? null : null;
+  const otherReviews = (veri?.liste ?? []).filter((inceleme) => !benimMi(inceleme)).flatMap(guncelle);
+  const reviews = myReview ? [myReview, ...otherReviews] : otherReviews;
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -113,18 +125,7 @@ export function useMediaReviews({
   // kullanıcı A dizisinden B'ye hızlıca geçtiğinde A'nın geç dönen yanıtı
   // B'nin listesini ezmemeli.
   const requestIdRef = useRef(0);
-
-  const [puanGizli, setPuanGizli] = useState(false);
-  const puanIzni = useRef<Promise<boolean | null> | null>(null);
-  /** `true` paylaşılır, `false` gizli, `null` okunamadı. */
-  const puanIzniniOku = useCallback((): Promise<boolean | null> => {
-    if (!accessToken || isGuest) return Promise.resolve(null);
-    const soz = getFeedPrivacySettings(accessToken).then((ayar) => ayar.publishRatings, () => null);
-    puanIzni.current = soz;
-    void soz.then((izin) => { if (puanIzni.current === soz) setPuanGizli(izin === false); });
-    return soz;
-  }, [accessToken, isGuest]);
-  useEffect(() => () => { puanIzni.current = null; setPuanGizli(false); }, [epoch]);
+  const yuklenen = useRef<string | null>(null);
 
   const load = useCallback(
     async (force = false, sessiz = false) => {
@@ -132,7 +133,7 @@ export function useMediaReviews({
       const requestId = ++requestIdRef.current;
       const guncel = () => epoch === oturumKusagi() && requestId === requestIdRef.current;
       if (!mediaId) {
-        setReviews([]);
+        setOkunan(null);
         setIsLoading(false);
         return;
       }
@@ -141,19 +142,20 @@ export function useMediaReviews({
       if (yuklenen.current !== anahtar) setIsLoading(true);
       if (!sessiz) setHasError(false);
       try {
-        // Misafirde `getMySupabaseUserId` null döner — liste yine de
-        // gösterilmeli (okuma herkese açık, bkz. REVIEWS_PLAN §4.5). Bu yüzden
-        // ikisi PARALEL ve kimlik hatası listeyi düşürmüyor.
-        const [list, id] = await Promise.all([
-          fetchMediaReviews(mediaId, mediaType, episodeNumber, force, isGuest || !accessToken),
-          accessToken && !isGuest ? getMySupabaseUserId().catch(() => null) : null,
+        const uye = !!accessToken && !isGuest;
+        const [liste, sonuc] = await Promise.all([
+          fetchMediaReviews(mediaId, mediaType, episodeNumber, force, !uye),
+          uye ? kendiIncelememiOku({ showId: mediaId, mediaType, tmdbId, episodeNumber }) : UYE_DEGIL,
         ]);
         if (!guncel()) return;
-        setReviews(list);
         yuklenen.current = anahtar;
-        setVeriAnahtari(anahtar);
+        // Sessiz tazelemede yalnız kendi okumam düştüyse bilinen incelemem yerinde kalır.
+        setOkunan((onceki) => ({
+          anahtar, tmdbId, liste,
+          kendi: sessiz && sonuc.durum === 'okunamadi' && onceki?.anahtar === anahtar && onceki.kendi.durum === 'okundu'
+            ? onceki.kendi : sonuc,
+        }));
         setHasError(false);
-        setMyUserId(id);
       } catch (error) {
         if (!guncel()) return;
         // Sessizce boş liste göstermek YASAK (docs/AI_RULES.md §2) — "henüz
@@ -165,7 +167,7 @@ export function useMediaReviews({
         if (guncel()) setIsLoading(false);
       }
     },
-    [mediaId, mediaType, episodeNumber, epoch, accessToken, isGuest, anahtar]
+    [mediaId, mediaType, episodeNumber, tmdbId, epoch, accessToken, isGuest, anahtar]
   );
 
   useEffect(() => {
@@ -174,28 +176,25 @@ export function useMediaReviews({
     return () => { requestIdRef.current++; };
   }, [load]);
 
-  const myReview = myUserId ? reviews.find((r) => r.user.id === myUserId) ?? null : null;
-  const otherReviews = myUserId ? reviews.filter((r) => r.user.id !== myUserId) : reviews;
-
   // tmdbId henüz çözülmediyse yazma engellenir — Worker da, DB CHECK'i de
   // reddederdi; kullanıcıyı butona bastırıp hata göstermek yerine erkenden
   // pasif tutmak doğru olan (üç katmanlı doğrulama, FEED_SOCIAL_PLAN §3.5).
-  // Liste okunmadan yazdırılmaz: eski incelemem bilinmezken boş pencere onun üstüne yazardı.
-  const canSubmit = !isGuest && !!accessToken && !!tmdbId && !!mediaTitle && veriAnahtari === anahtar;
+  // Kendi incelemem kesin bilinmeden yazdırılmaz: boş pencere eskisinin üstüne yazardı.
+  const canSubmit = !isGuest && !!accessToken && !!tmdbId && !!mediaTitle
+    && kendi?.durum === 'okundu' && veri?.tmdbId === tmdbId;
+  /** Yazım sunucuya ulaşmış olabilir: yeniden okunana dek eldeki kendi kaydıma güvenilmez. */
+  const kendimiBilinmezYap = useCallback(() => setOkunan((o) =>
+    o?.anahtar === anahtar ? { ...o, kendi: { ...o.kendi, durum: 'bekliyor' } } : o), [anahtar]);
 
   const submitReview = useCallback(
-    async (body: string, spoiler: boolean, puan?: number | null): Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }> => {
+    async (body: string, spoiler: boolean): Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }> => {
       if (isGuest || !accessToken || epoch !== oturumKusagi()) return { ok: false, neden: 'misafir' };
       if (!tmdbId) return { ok: false, neden: 'yapim_yok' };
 
       setIsSubmitting(true);
       try {
-        // Ayar okunamazsa puan GÖNDERİLMEZ: gizlenmiş bir puan yanlışlıkla yayılmasın.
-        const izin = puan ? await (puanIzni.current ?? puanIzniniOku()) : null;
-        if (epoch !== oturumKusagi()) return { ok: false, neden: 'gonderilemedi' };
         const result = await publishReview({
           body, spoiler, showId: mediaId, mediaType, showTitle: mediaTitle, tmdbId, episodeNumber,
-          rating: puan && izin === true ? puan : undefined,
         });
 
         // v2: tek yazma hedefi kaldığı için "kısmen yazıldı" diye bir ara durum
@@ -204,6 +203,8 @@ export function useMediaReviews({
         if (epoch !== oturumKusagi()) return { ok: false, neden: 'gonderilemedi' };
         if (!result.ok) {
           console.warn('[Reviews] İnceleme paylaşılamadı:', result.message);
+          // Yanıt hiç gelmediyse yazılmış olabilir (zaman aşımı); pencere kapanıp boş açılmasın.
+          if (!result.durum) { kendimiBilinmezYap(); void load(true); }
           return { ok: false, neden: 'gonderilemedi', durum: result.durum, askiMetni: hataAskiMetni(result) };
         }
 
@@ -211,28 +212,29 @@ export function useMediaReviews({
         // okuyoruz — eksik alanlı sahte bir satır uydurmaktansa listeyi
         // tazelemek daha güvenilir (`useFeedComments.submitComment` ile aynı
         // gerekçe; inceleme sık yapılan bir eylem değil, maliyeti düşük).
+        kendimiBilinmezYap();
         await load(true);
         return { ok: true };
       } finally {
         if (epoch === oturumKusagi()) setIsSubmitting(false);
       }
     },
-    [isGuest, accessToken, epoch, tmdbId, mediaId, mediaType, mediaTitle, episodeNumber, load, puanIzniniOku]
+    [isGuest, accessToken, epoch, tmdbId, mediaId, mediaType, mediaTitle, episodeNumber, load, kendimiBilinmezYap]
   );
 
   const removeReview = useCallback(async (): Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number }> => {
     if (isGuest || !accessToken || epoch !== oturumKusagi() || !myReview) return { ok: false, neden: 'silinemedi' };
 
     setIsSubmitting(true);
-    const previous = reviews;
-    // İyimser: kart hemen kalksın. Başarısızlıkta geri alınır (akıştaki
-    // silme deseniyle aynı).
-    setReviews((list) => list.filter((r) => r.id !== myReview.id));
+    const { id } = myReview;
+    // İyimser: kart hemen kalksın, başarısızlıkta geri gelsin. Liste kopyası saklanmaz:
+    // araya giren okuma onu bayatlatırdı.
+    setSilinen((liste) => [...liste, id]);
     try {
-      const result = await deleteReview(myReview.id, { showId: mediaId, mediaType, episodeNumber });
+      const result = await deleteReview(id, { showId: mediaId, mediaType, episodeNumber });
       if (epoch !== oturumKusagi()) return { ok: false, neden: 'silinemedi' };
       if (!result.ok) {
-        setReviews(previous);
+        setSilinen((liste) => liste.filter((x) => x !== id));
         console.warn('[Reviews] İnceleme silinemedi:', result.message);
         return { ok: false, neden: 'silinemedi', durum: result.durum };
       }
@@ -240,7 +242,7 @@ export function useMediaReviews({
     } finally {
       if (epoch === oturumKusagi()) setIsSubmitting(false);
     }
-  }, [isGuest, accessToken, epoch, myReview, reviews, mediaId, mediaType, episodeNumber]);
+  }, [isGuest, accessToken, epoch, myReview, mediaId, mediaType, episodeNumber]);
 
   const toggleReviewLike = async (activityId: string) => {
     const hedef = reviews.find((r) => r.id === activityId);
@@ -262,8 +264,7 @@ export function useMediaReviews({
     submitReview,
     removeReview,
     toggleReviewLike,
-    puanGizli,
-    puanIzniniOku: () => void puanIzniniOku(),
+    kendiOkunamadi: !!accessToken && kendi?.durum === 'okunamadi',
     refresh: (sessiz = false) => load(true, sessiz),
   };
 }

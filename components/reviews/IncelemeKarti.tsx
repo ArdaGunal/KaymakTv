@@ -22,8 +22,10 @@ const UZUN_METIN = 240;
 interface Props {
   review: FeedActivity;
   isOwn: boolean;
-  /** 1–10. Kendi kartımda sayfanın üstündeki CANLI puan, başkasında incelemeyle paylaşılan puan. */
+  /** 1–10. Kendi kartımda sayfanın üstündeki puan; başkasında sunucunun okurken eklediği puan. */
   puan?: number | null;
+  /** Kendi kartımda: puan paylaşımım kapalı. */
+  puanGizli?: boolean;
   onToggleLike: () => void;
   onYanit: () => void;
   onEdit?: () => void;
@@ -32,7 +34,7 @@ interface Props {
 }
 
 /** Dizi/film/bölüm sayfasının mobil inceleme kartı. Masaüstü web `ReviewItem` kullanır. */
-export default function IncelemeKarti({ review, isOwn, puan, onToggleLike, onYanit, onEdit, onDelete, onEngellendi }: Props) {
+export default function IncelemeKarti({ review, isOwn, puan, puanGizli, onToggleLike, onYanit, onEdit, onDelete, onEngellendi }: Props) {
   const { t } = useTranslation(['media', 'feed', 'common']);
   const { accessToken, isGuest } = useAuth();
   const { blockUserQuick } = useQuickBlock();
@@ -65,6 +67,8 @@ export default function IncelemeKarti({ review, isOwn, puan, onToggleLike, onYan
           onBlock={!isOwn && uye ? async () => { await blockUserQuick({ userId: review.user.id }); onEngellendi?.(); } : undefined}
         />
       </View>
+
+      {isOwn && puanGizli && !!puan && <Text style={styles.gizli}>{t('incelemePuanYalnizSen')}</Text>}
 
       <SpoilerMetin
         metin={metin}
@@ -121,6 +125,7 @@ const styles = StyleSheet.create({
   ad: { color: MOBILE_PALETTE.text, fontSize: 14, fontWeight: '700' },
   tarih: { color: MOBILE_PALETTE.mutedDeep, fontSize: 12 },
   puan: { color: MOBILE_PALETTE.rating, fontSize: 15, fontWeight: '700' },
+  gizli: { color: MOBILE_PALETTE.muted, fontSize: 12, marginTop: -4, marginBottom: 8 },
   metin: { color: MOBILE_PALETTE.body, fontSize: 14, lineHeight: 21 },
   devam: { alignSelf: 'flex-start', paddingTop: 6 },
   devamYazi: { color: MOBILE_PALETTE.steel, fontSize: 13, fontWeight: '700' },

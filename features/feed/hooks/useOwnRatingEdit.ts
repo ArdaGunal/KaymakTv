@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
 import { usePuanYaz } from '../../../hooks/usePuanYaz';
 import { FeedActivity } from '../types';
@@ -22,11 +23,25 @@ import { useActivityActions } from './useActivityActions';
 export function useOwnRatingEdit(
   activity: FeedActivity,
   actions: ReturnType<typeof useActivityActions>,
-  onRemoved: () => void
+  /** Kart kalktı ve bu sayfa hâlâ önde: sayfadan çıkılır. */
+  onRemoved: () => void,
+  /** Kart kalktı ama kişi başka ekrana geçmiş: o ekrana dokunulmaz, bu sayfa arkada tazelenir. */
+  onRemovedArkada?: () => void
 ) {
   const { isGuest } = useAuth();
   const puanYaz = usePuanYaz();
   const [visible, setVisible] = useState(false);
+  const onde = useRef(false);
+  useFocusEffect(useCallback(() => {
+    onde.current = true;
+    return () => { onde.current = false; };
+  }, []));
+  /** Sayfanın şu an gösterdiği kart; sayfa kapandıysa boş. */
+  const acikKart = useRef<string | null>(null);
+  useEffect(() => {
+    acikKart.current = activity.id;
+    return () => { acikKart.current = null; };
+  }, [activity.id]);
 
   const canEditRating =
     actions.isOwnActivity &&
@@ -56,8 +71,10 @@ export function useOwnRatingEdit(
       hataMetni: 'feed:detailRatingRemoveError',
       bilinen: activity.rating,
     });
-    if (silindi) onRemoved();
-  }, [canEditRating, activity.showId, activity.mediaType, activity.rating, puanYaz, onRemoved]);
+    if (!silindi || acikKart.current !== activity.id) return;
+    if (onde.current) onRemoved();
+    else onRemovedArkada?.();
+  }, [canEditRating, activity.id, activity.showId, activity.mediaType, activity.rating, puanYaz, onRemoved, onRemovedArkada]);
 
   const ratingEditor = canEditRating ? { visible, onClose: () => setVisible(false), userRating: activity.rating, onRate, onRemoveRating: onRemove } : null;
   return { canEditRating, openRatingEditor: () => setVisible(true), ratingEditor };

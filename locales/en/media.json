@@ -478,6 +478,8 @@
   "incelemeTumu": "See all ({{sayi}})",
   "incelemePuanin": "Your rating",
   "incelemePuanVer": "Rate",
+  "incelemenOkunamadi": "Couldn't load your own review.",
+  "incelemePuanYalnizSen": "Only you can see your rating.",
   "incelemePuanGizli": "Your ratings are hidden in the feed; only you see it on your review.",
   "incelemePaylas": "Post"
 }

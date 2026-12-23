@@ -196,6 +196,50 @@ test('akıştaki kendi puan kartı: kart ve kütüphane birlikte değişir, hata
   assert.deepEqual(e.uyarilar, ['detailRatingError', 'detailRatingRemoveError']);
 });
 
+test('puan kartını kaldırma: kişi başka ekrana geçtiyse o ekran kapanmaz, kart arkada tazelenir', async (t) => {
+  const e = ortam(t); const olan = []; let odak = null; const kart = { id: 'k1', activityType: 'rated', rating: 4, showId: 33, mediaType: 'show' };
+  // Gerçek gezinme gibi: sayfa öndeyken etki kurulur, başka sayfa açılınca temizlenir.
+  e.router.useFocusEffect = (f) => { odak ??= f(); };
+  const ac = () => e.kanca(() => e.load('features/feed/hooks/useOwnRatingEdit.ts')
+    .useOwnRatingEdit(kart, { isOwnActivity: true, patch() {} }, () => olan.push('kapat'), () => olan.push('tazele')));
+  let k = await ac(); await k.yap((a) => a.ratingEditor.onRemoveRating()); assert.deepEqual(olan, ['kapat'], 'sayfa öndeyse çıkılır');
+  odak = null; olan.length = 0; k = await ac();
+  const yol = beklet(); e.ag.yanit = () => yol.soz; let is;
+  await e.is(async () => { is = k.al().ratingEditor.onRemoveRating(); await new Promise((r) => setImmediate(r)); });
+  odak?.(); await e.is(async () => { yol.coz({ data: { success: true } }); await is; });
+  assert.deepEqual(olan, ['tazele']);
+});
+
+test('dizi sayfası: geç biten puan yalnız kendi bölümünün penceresini kapatır', async (t) => {
+  for (const eylem of ['onRateEpisode', 'onRemoveEpisodeRating']) {
+    const bos = () => ({}); const isler = [];
+    const is = () => { const b = beklet(); isler.push(b); return b.soz; };
+    const magaza = { showProgressMap: {}, userRatingsEpisodes: [101, 102].map((n) => ({ rating: 4, episode: { ids: { trakt: n } } })) };
+    const e = ekranOrtami(t, { params: { id: '33-dark' }, gercek: ['DetayKaydirma'], sahte: {
+      '../../components/detail/DetayKaydirma': { default: ({ children }) => children },
+      '../../components/SectionErrorBoundary': { default: ({ children }) => children },
+      '../../hooks/useShowDetail': { useShowDetail: () => ({ mediaData: { summary: { ids: { trakt: 33, slug: 'dark' }, title: 'Dark' } }, computedSeasons: [], isLoading: false }) },
+      '../../hooks/useShowDetailHandlers': { useShowDetailHandlers: () => ({ handleRateEpisode: is, handleRemoveEpisodeRating: is }) },
+      '../../hooks/useMediaReviews': { useMediaReviews: bos }, '../../hooks/useShowTmdbGorselleri': { useShowTmdbGorselleri: bos },
+      '../../context/LibraryContext': { useLibrarySelector: (f) => f(magaza), useLibraryActions: bos },
+      '../../utils/eylemHatasi': {}, '../../utils/ilkTakip': {}, '../../hooks/useAppBack': { useAppBack: () => () => {} },
+      '../../hooks/useScrollToComment': { useScrollToComment: bos }, '../../hooks/useDetailLayout': { useDetailLayout: () => ({ isDesktopWeb: false }) },
+      '../../hooks/useTmdbBasliklari': { useTmdbBasliklari: (x) => x }, '../../utils/gorunenBaslik': { gorunenBaslik: () => 'Dark' },
+    } });
+    e.router.Stack = { Screen: () => null };
+    await e.goster(e.load('app/show/[id].tsx').default, {});
+    const sec = (n) => e.is(() => e.son.SeasonsListMobile.onSelectEpisode({ number: n, title: 'B' + n, ids: { trakt: 100 + n } }, 1));
+    const p = () => e.son.ShowDetailOverlays;
+    await sec(1); await e.is(() => p().onOpenEpisodeRating()); await e.is(() => { void p()[eylem](8); });
+    await e.is(() => { p().onCloseEpisodeRating(); p().onCloseEpisodeOptions(); }); // beklemeden başka bölüme geçti
+    await sec(2); await e.is(() => p().onOpenEpisodeRating());
+    await e.is(() => isler[0].coz(true)); await e.otur();
+    assert.deepEqual([p().selectedEpisode?.episode, p().episodeRatingVisible], [2, true], eylem + ': B penceresi açık kalır');
+    await e.is(() => { void p()[eylem](8); }); await e.is(() => isler[1].coz(true)); await e.otur();
+    assert.deepEqual([p().selectedEpisode, p().episodeRatingVisible], [null, false], eylem + ': kendi penceresi kapanır');
+  }
+});
+
 test('paylaşım: kart adresi, eski dizi kimlikli adres ve doğru adres aynı bağlantıyı verir; sunucunun kabul ettiği biçimdedir', async (t) => {
   const e = ortam(t);
   const { bolumKimligi, parseEpisodeSlug } = e.load('utils/slugHelper.ts');

@@ -12,6 +12,8 @@ import ActivityActionModals from '../ActivityActionModals';
 import { useFeedComments } from '../../hooks/useFeedComments';
 import { useActivityCommentTarget } from '../../hooks/useActivityCommentTarget';
 import { useAppBack } from '../../../../hooks/useAppBack';
+import { usePuanGizli } from '../../../../hooks/usePuanGizli';
+import { useKendiPuanim } from '../../hooks/useKendiPuanim';
 import FeedCommentItem from '../FeedCommentItem';
 import ActivityDetailHero from './ActivityDetailHero';
 import ActivityActionBar from './ActivityActionBar';
@@ -42,6 +44,9 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
   const commentTarget = useActivityCommentTarget(yorumlar.comments, targetCommentId, !yorumlar.isLoading && !yorumlar.hasError);
   const geri = useAppBack();
   const inceleme = activity.activityType === 'reviewed';
+  const benimIncelemem = inceleme && actions.isOwnActivity;
+  const puan = useKendiPuanim(activity, benimIncelemem);
+  const puanGizli = usePuanGizli(Platform.OS !== 'web' && benimIncelemem && puan != null);
   // C3 · Kendi yayınının düzenle/sil yolları (bugün var olanlar).
   // Silme onayı metni (DIL-05) `actions.menuProps.deleteConfirm`'den gelir.
   const menuProps = {
@@ -113,9 +118,10 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
   const header = (
     <View>
       <ActivityDetailHero
-        activity={activity}
+        activity={benimIncelemem ? { ...activity, rating: puan ?? undefined } : activity}
         actions={actions}
         menuProps={menuProps}
+        puanGizli={puanGizli}
       />
       <ActivityActionBar
         activity={{ ...activity, isLikedByMe: actions.isLikedByMe, likeCount: actions.likeCount }}

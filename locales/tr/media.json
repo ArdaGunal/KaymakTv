@@ -470,6 +470,8 @@
   "incelemeTumu": "Tümünü gör ({{sayi}})",
   "incelemePuanin": "Puanın",
   "incelemePuanVer": "Puan ver",
+  "incelemenOkunamadi": "Kendi incelemen yüklenemedi.",
+  "incelemePuanYalnizSen": "Puanını yalnız sen görüyorsun.",
   "incelemePuanGizli": "Puanların akışta gizli; incelemende yalnız sen görürsün.",
   "incelemePaylas": "Paylaş"
 }

@@ -1,9 +1,11 @@
 // v1.0.4 · Mobil inceleme bölümü: kart, puan, yanıt, misafir ve yazma kuralları.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { beklet, ekranOrtami } from './ekran-ortami.mjs';
 
+const React = createRequire(import.meta.url)('react');
 const kart = (id, ek = {}) => ({
   id, activityType: 'reviewed', activityAt: '2026-12-01T00:00:00Z', note: 'metin-' + id, noteSpoiler: false, rating: null,
   likeCount: 0, commentCount: 0, isLikedByMe: false, user: { id: 'u' + id, username: 'kadi' + id, displayName: 'Ad ' + id }, ...ek,
@@ -11,7 +13,7 @@ const kart = (id, ek = {}) => ({
 const benim = kart('ben', { user: { id: 'ben', username: 'arda', displayName: null }, rating: 4 });
 const yapim = { ad: 'Dark', tur: 'dizi' };
 
-function bolum(t, { misafir = false } = {}) {
+function bolum(t, { misafir = false, gizli = false } = {}) {
   const odak = []; const yenilemeler = [];
   const o = ekranOrtami(t, {
     gercek: ['IncelemeKarti', 'IncelemeGiris'],
@@ -19,6 +21,7 @@ function bolum(t, { misafir = false } = {}) {
       'expo-router': { useRouter: () => ({ push: (y) => gidilen.push(y) }), useFocusEffect: (f) => { odak[0] = f; } },
       '../../context/AuthContext': { useAuth: () => ({ accessToken: misafir ? null : 'A', isGuest: misafir, myUsername: 'arda' }) },
       '../../hooks/useMediaReviews': { incelemeHataMetni: () => 'hata' },
+      '../../hooks/usePuanGizli': { usePuanGizli: (etkin) => etkin && gizli },
       '../../utils/confirmDialog': { notify() {} },
       '../../features/feed/hooks/useQuickBlock': { useQuickBlock: () => ({ blockUserQuick: async () => {} }) },
       '../../utils/formatRelativeTime': { formatRelativeTime: () => 'zaman' },
@@ -29,7 +32,7 @@ function bolum(t, { misafir = false } = {}) {
   const Bolum = o.load('components/reviews/MediaCommentsSection.tsx').default;
   const durum = (diger = [], ben = null, ek = {}) => ({
     myReview: ben, otherReviews: diger, reviews: ben ? [ben, ...diger] : diger, isLoading: false, hasError: false, isSubmitting: false,
-    canSubmit: !misafir, isTmdbIdPending: false, puanGizli: false, puanIzniniOku() {}, submitReview: async () => ({ ok: true }),
+    canSubmit: !misafir, isTmdbIdPending: false, kendiOkunamadi: false, submitReview: async () => ({ ok: true }),
     removeReview: async () => ({ ok: true }), toggleReviewLike: async () => {}, refresh: async (s) => { yenilemeler.push(s); }, ...ek,
   });
   const ciz = (reviewsState, ek = {}) => o.goster(Bolum, { writeActionVariant: 'input', yapim, reviewsState, ...ek });
@@ -92,63 +95,215 @@ test('yanıt sayfasına gider, dönünce liste sessizce tazelenir', async (t) =>
   assert.deepEqual(e.yenilemeler, [true]);
 });
 
-test('inceleme sayfanın puanıyla gönderilir', async (t) => {
+test('inceleme isteği yalnız metni ve spoiler bilgisini taşır', async (t) => {
   const e = bolum(t); const giden = [];
   await e.ciz(e.durum([], null, { submitReview: async (...a) => { giden.push(a); return { ok: true }; } }), { puan: { deger: 7, ver() {}, kaldir() {} } });
   await e.is(() => e.son.WriteReviewSheet.onSubmit('güzel', true));
-  assert.deepEqual(giden, [['güzel', true, 7]]);
+  assert.deepEqual(giden, [['güzel', true]]);
   assert.equal(e.son.WriteReviewSheet.yapimAdi, 'Dark');
 });
 
-// ── Veri kancası ──────────────────────────────────────────────────────────
-function kanca(t, { ayar = async () => ({ publishRatings: true }) } = {}) {
-  const giden = []; const kontrol = { oku: async () => [kart('1')] }; const son = {};
+test('puan paylaşımı kapalıysa kendi kartımda «yalnız sen görüyorsun» yazar; açıkken ve puansızken yazmaz', async (t) => {
+  const puan = (deger) => ({ puan: { deger, ver() {}, kaldir() {} } });
+  const e = bolum(t, { gizli: true });
+  await e.ciz(e.durum([kart('1', { rating: 7 })], benim), puan(9));
+  assert.equal(e.metin().match(/incelemePuanYalnizSen/g)?.length, 1, 'yalnız kendi kartımda');
+  await e.ciz(e.durum([], benim), puan(null));
+  assert.doesNotMatch(e.metin(), /incelemePuanYalnizSen/);
+  const f = bolum(t); await f.ciz(f.durum([], benim), puan(9));
+  assert.doesNotMatch(f.metin(), /incelemePuanYalnizSen/);
+});
+
+test('kendi incelemem okunamadıysa yazma satırı çıkmaz, «yok» denmez; tekrar denenir', async (t) => {
+  const e = bolum(t);
+  await e.ciz(e.durum([], null, { kendiOkunamadi: true, canSubmit: false }));
+  assert.match(e.metin(), /incelemenOkunamadi/); assert.doesNotMatch(e.metin(), /incelemeSorDizi|incelemeIlk/);
+  await e.bas('retry'); assert.deepEqual(e.yenilemeler, [undefined]);
+  await e.ciz(e.durum([kart('1')], null, { kendiOkunamadi: true, canSubmit: false }));
+  assert.match(e.metin(), /metin-1/, 'başkalarının incelemeleri okunur');
+  await e.ciz(e.durum([], benim, { canSubmit: false }));
+  assert.doesNotMatch(e.metin(), /edit/, 'okunana dek düzenleme de kapalı');
+});
+
+// ── Veri kancası: servisler GERÇEK, yalnız veritabanı, kimlik ve yazma ucu sahte ──
+const BEN = '00000000-0000-4000-8000-0000000000aa'; const BASKA = '00000000-0000-4000-8000-0000000000bb';
+const no = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const satir = (n, yazar = BASKA, ek = {}) => ({ id: no(n), user_id: yazar, tur: 'inceleme', media_type: 'show', show_id: 1, tmdb_id: 2,
+  episode_number: null, activity_at: new Date(Date.UTC(2026, 11, 1) - n * 1000).toISOString(), note: 'metin-' + n, ...ek });
+
+function kanca(t, { satirlar = [satir(1)], yapim: ek = {} } = {}) {
+  const giden = []; const son = {}; const props = { mediaId: 1, mediaType: 'show', mediaTitle: 'Dark', tmdbId: 2, ...ek };
+  // `liste`, `kendi`, `kart`: o okumadan önce beklenecek söz (düşürmek için reddedilir).
+  const k = { satirlar, kimlik: async () => BEN, liste: null, kendi: null, kart: null, yaz: async () => ({ data: { success: true, activity: { id: no(99) }, noteSpoiler: false } }), sil: null };
+  const from = () => {
+    const kosul = []; let sinir = Infinity; let benimki = false;
+    const q = {
+      select: () => q, order: () => q, limit: (n) => { sinir = n; return q; },
+      eq: (a, d) => { if (a === 'user_id') benimki = true; kosul.push((s) => s[a] === d); return q; },
+      is: (a, d) => { kosul.push((s) => s[a] === d); return q; }, in: (a, d) => { kosul.push((s) => d.includes(s[a])); return q; },
+      or: (m) => { const p = m.split(',').map((x) => x.split('.eq.')); kosul.push((s) => p.some(([a, d]) => String(s[a]) === d)); return q; },
+      then: (coz, dus) => (async () => {
+        // Sunucu isteği aldığı andaki kayıtları okur; yanıt geç gelebilir.
+        const data = k.satirlar.filter((s) => kosul.every((f) => f(s))).slice(0, sinir);
+        await (benimki ? k.kendi : k.liste);
+        return { data, error: null };
+      })().then(coz, dus),
+    };
+    return q;
+  };
+  const rpc = async (_, { p_ids }) => {
+    const data = p_ids.map((id) => k.satirlar.find((s) => s.id === id)).filter(Boolean).map((s) => ({
+      ...s, kart_id: s.id, kart_turu: 'gonderi', sirala_at: s.activity_at, begendim: false, tekrar: false, like_count: 0, comment_count: 0,
+      yazar: { id: s.user_id, username: s.user_id === BEN ? 'arda' : 'baska', display_name: null, avatar_url: null } }));
+    await k.kart; return { data, error: null };
+  };
   const o = ekranOrtami(t, {
     sahte: {
       '../context/AuthContext': { useAuth: () => ({ accessToken: 'A', isGuest: false }) },
       '../services/kuralOnayiKapisi': { hataAskiMetni: () => null },
-      '../services/auth/sessionEpoch': { oturumKusagi: () => 0, onOturumKusagiDegisti: () => () => {} },
-      '../features/feed/services/feedApi': { fetchMediaReviews: () => kontrol.oku() },
-      '../features/feed/services/userBlocks': { getMySupabaseUserId: async () => 'ben' },
+      '../../../services/kuralOnayiKapisi': { kuralOnayiSagla: async () => true, KuralOnayiReddi: class extends Error {} },
+      '../../../utils/secureStorage': { getItemAsync: async () => 'T' }, '../../../utils/errorLog': { logError() {} },
+      '../../../utils/metrics': { recordApiLatency() {}, recordMutationResult() {} },
+      '../store/feedDiskCache': { akisDiskiniTemizle: async () => {} },
+      '../store/feedStore': { useFeedStore: { getState: () => ({ gecersizKil() {} }) } },
+      './supabaseClient': { supabase: { from, rpc }, akisUyeBelgesiniDogrula: async () => {} },
+      './userBlocks': { getMySupabaseUserId: () => k.kimlik() }, '../features/feed/services/userBlocks': { getMySupabaseUserId: () => k.kimlik() },
+      './begeniKuyrugu': { begeniOkumaSurumu: () => 0, begeniOkumasiniUygula() {} },
       '../features/feed/hooks/useAkisBegenisi': { useAkisBegenisi: () => ({ begeniler: new Map(), degistir() {} }) },
       '../features/feed/services/akisYazimHatasi': { akisYazimHataAnahtari: () => null },
-      '../features/feed/services/feedReviews': { publishReview: async (g) => { giden.push(g); return { ok: true }; }, deleteReview: async () => ({ ok: true }) },
-      '../features/feed/services/feedPrivacy': { getFeedPrivacySettings: ayar },
+      '../features/feed/services/feedPrivacy': { getFeedPrivacySettings: async () => ({ publishRatings: true }) },
+      axios: { default: { post: async (yol, govde) => {
+        giden.push({ yol: yol.split('/').at(-1), govde });
+        if (!/delete$/.test(yol)) return k.yaz(govde);
+        const { bekle, hata } = k.sil ?? {}; await bekle; if (hata) throw hata;
+        k.satirlar = k.satirlar.filter((s) => !govde.activityIds.includes(s.id));
+        return { data: { success: true, deletedCount: 1 } };
+      } } },
     },
   });
   const { useMediaReviews } = o.load('hooks/useMediaReviews.ts');
-  const Ekran = () => { Object.assign(son, useMediaReviews({ mediaId: 1, mediaType: 'show', mediaTitle: 'Dark', tmdbId: 2 })); return null; };
-  return { ...o, son, giden, kontrol, ac: async () => { await o.goster(Ekran, {}); await o.otur(); } };
+  const Ekran = (p) => { Object.assign(son, useMediaReviews(p)); return null; };
+  const ac = async (p = {}) => { await o.goster(Ekran, Object.assign(props, p)); await o.otur(); };
+  return { ...o, son, giden, k, ac, idler: () => Array.from(son.reviews, (x) => Number(x.id.slice(-4))) };
 }
+process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL = 'https://ornek.test';
+const agYok = () => { const b = beklet(); b.soz.catch(() => {}); b.dus(new Error('ağ')); return b.soz; };
 
-test('puan yalnız paylaşım açıkken gider; gizliyse ya da ayar okunamazsa gitmez', async (t) => {
-  for (const [ayar, beklenen] of [
-    [async () => ({ publishRatings: true }), 7], [async () => ({ publishRatings: false }), undefined], [async () => { throw new Error('ağ'); }, undefined],
-  ]) {
-    const k = kanca(t, { ayar }); await k.ac();
-    await k.is(() => k.son.submitReview('iyi', false, 7));
-    assert.equal(k.giden[0].rating, beklenen);
-  }
+test('puan hiç gönderilmez', async (t) => {
   const k = kanca(t); await k.ac();
-  await k.is(() => k.son.submitReview('iyi', false, null));
-  assert.equal(k.giden[0].rating, undefined);
+  await k.is(() => k.son.submitReview('iyi', false, 7));
+  assert.equal(k.giden[0].yol, 'review'); assert.equal('rating' in k.giden[0].govde, false);
+});
+
+test('kendi incelemem 21. sıradaysa da gelir, düzenlemeye açılır ve bir kez görünür', async (t) => {
+  const baskalari = Array.from({ length: 25 }, (_, i) => satir(i + 1));
+  const k = kanca(t, { satirlar: [...baskalari, satir(40, BEN)] }); await k.ac();
+  assert.equal(k.son.myReview?.note, 'metin-40'); assert.equal(k.son.canSubmit, true);
+  assert.equal(k.son.otherReviews.length, 20); assert.equal(k.son.reviews.length, 21);
+  const f = kanca(t, { satirlar: [satir(1), satir(2, BEN), satir(3)] }); await f.ac();
+  assert.deepEqual(f.idler(), [2, 1, 3], 'ilk 20 içindeyse iki kez görünmez, sayaç şaşmaz');
+  assert.deepEqual(f.son.otherReviews.length, 2);
+});
+
+test('kendi incelemem sunucunun eşlediği anahtarla bulunur: başka Trakt numarası ve eski bölüm biçimi', async (t) => {
+  const k = kanca(t, { satirlar: [satir(5, BEN, { show_id: 777 })] }); await k.ac();
+  assert.equal(k.son.myReview?.note, 'metin-5');
+  const b = kanca(t, { satirlar: [satir(6, BEN, { episode_number: 'S1E2' }), satir(7, BEN, { episode_number: 'S01E03' })], yapim: { episodeNumber: 'S01E02' } });
+  await b.ac(); assert.equal(b.son.myReview?.note, 'metin-6');
+});
+
+test('kimlik yoksa ya da kendi okumam düşerse yazma açılmaz; liste durur, tekrar deneyince açılır', async (t) => {
+  for (const boz of [(k) => { k.kimlik = async () => null; }, (k) => { k.kimlik = agYok; }, (k) => { k.kendi = agYok(); }]) {
+    const k = kanca(t, { satirlar: [satir(1)] }); boz(k.k); await k.ac();
+    assert.equal(k.son.canSubmit, false); assert.equal(k.son.kendiOkunamadi, true); assert.equal(k.son.hasError, false);
+    assert.deepEqual(k.idler(), [1]);
+    k.k.kimlik = async () => BEN; k.k.kendi = null;
+    await k.is(() => k.son.refresh()); assert.equal(k.son.canSubmit, true); assert.equal(k.son.kendiOkunamadi, false);
+  }
+});
+
+test('TMDB numarası sonradan gelince kendi incelemem de okunur, o ana dek yazma kapalı', async (t) => {
+  const k = kanca(t, { satirlar: [satir(40, BEN, { show_id: 777 })], yapim: { tmdbId: undefined } }); await k.ac();
+  assert.equal(k.son.canSubmit, false); assert.equal(k.son.kendiOkunamadi, false, 'hata değil, bekliyor');
+  await k.ac({ tmdbId: 2 });
+  assert.equal(k.son.canSubmit, true); assert.equal(k.son.myReview?.note, 'metin-40');
+});
+
+test('yazımdan sonra kendi incelemem okunamazsa pencere boş açılamaz', async (t) => {
+  const k = kanca(t); await k.ac(); assert.equal(k.son.canSubmit, true);
+  k.k.kendi = agYok(); await k.is(() => k.son.submitReview('iyi', false));
+  assert.equal(k.son.canSubmit, false);
+  // Yanıt gelmedi ama sunucu yazdı: hata gösterilir, kayıt yeniden okunur.
+  const z = kanca(t); await z.ac();
+  z.k.yaz = async () => { z.k.satirlar = [...z.k.satirlar, satir(50, BEN)]; throw new Error('timeout'); };
+  await z.is(async () => { assert.equal((await z.son.submitReview('iyi', false)).ok, false); }); await z.otur();
+  assert.equal(z.son.myReview?.note, 'metin-50');
+});
+
+test('silme: önce başlayan okuma kartı da önbelleği de geri getirmez', async (t) => {
+  const k = kanca(t, { satirlar: [satir(1), satir(2, BEN)] }); await k.ac();
+  const liste = beklet(); const silme = beklet(); let sonuc;
+  k.k.kart = liste.soz; await k.is(() => { void k.son.refresh(true); }); await k.otur(); // eski okuma yolda
+  k.k.sil = { bekle: silme.soz };
+  await k.is(() => { sonuc = k.son.removeReview(); }); await k.otur();
+  assert.deepEqual(k.idler(), [1], 'kart hemen kalkar');
+  silme.coz(); await k.is(() => sonuc); assert.equal((await sonuc).ok, true);
+  liste.coz(); await k.otur();
+  assert.deepEqual(k.idler(), [1], 'eski okuma kartı geri getirmedi');
+  k.k.kart = null;
+  const oku = k.load('features/feed/services/akisBaglamOku.ts').fetchMediaReviews;
+  assert.deepEqual(Array.from(await oku(1, 'show'), (x) => x.note), ['metin-1'], 'önbellekte de yok');
+});
+
+test('silme sürerken başlayıp erken biten okuma da kartı geri getirmez; silme düşerse kart döner', async (t) => {
+  const k = kanca(t, { satirlar: [satir(1), satir(2, BEN)] }); await k.ac();
+  const silme = beklet(); let sonuc; k.k.sil = { bekle: silme.soz };
+  await k.is(() => { sonuc = k.son.removeReview(); }); await k.is(() => k.son.refresh(true));
+  assert.deepEqual(k.idler(), [1]);
+  silme.coz(); await k.is(() => sonuc); assert.deepEqual(k.idler(), [1]); assert.equal(k.son.myReview, null);
+  const h = kanca(t, { satirlar: [satir(1), satir(2, BEN)] }); await h.ac(); h.k.sil = { hata: new Error('ağ') };
+  await h.is(async () => { assert.equal((await h.son.removeReview()).ok, false); });
+  assert.deepEqual(h.idler(), [2, 1]);
 });
 
 test('liste okunmadan yazılamaz; sessiz tazelemede liste yerinde kalır', async (t) => {
-  const k = kanca(t); const b = beklet(); k.kontrol.oku = () => b.soz;
+  const k = kanca(t); const b = beklet(); k.k.liste = b.soz;
   await k.ac();
   assert.equal(k.son.canSubmit, false);
-  b.coz([kart('1')]); await k.otur();
+  b.coz(); await k.otur();
   assert.equal(k.son.canSubmit, true);
-  const c = beklet(); k.kontrol.oku = () => c.soz;
+  const c = beklet(); k.k.liste = c.soz;
   await k.is(() => { void k.son.refresh(true); });
   assert.equal(k.son.isLoading, false, 'Bekleme simgesi listeyi kaldırmaz');
   assert.equal(k.son.reviews.length, 1);
   c.dus(new Error('ağ')); await k.otur();
   assert.equal(k.son.hasError, false); assert.equal(k.son.reviews.length, 1);
-  k.kontrol.oku = async () => { throw new Error('ağ'); };
+  k.k.liste = agYok();
   await k.is(() => k.son.refresh()); await k.otur();
   assert.equal(k.son.hasError, true, 'Elle denemede hata söylenir');
+});
+
+test('inceleme ayrıntısı: kendi incelememde kütüphanemdeki puan ve gizlilik notu; başkasında gelen puan', async (t) => {
+  for (const [benimki, kartEk, yazan, not] of [
+    [true, { showId: 33, mediaType: 'show', rating: 4 }, 9, true], [true, { showId: 33, mediaType: 'show', episodeNumber: 'S01E02', rating: 6 }, 6, true],
+    [true, { showId: 34, mediaType: 'show', rating: 4 }, 4, true], [false, { showId: 33, mediaType: 'show', rating: 4 }, 4, false],
+  ]) {
+    const o = ekranOrtami(t, { sahte: {
+      'expo-router': { useNavigation: () => ({ addListener: () => () => {} }), useFocusEffect: (f) => { React.useEffect(f, [f]); } },
+      '../../hooks/useActivityActions': { useActivityActions: () => ({ isOwnActivity: benimki, menuProps: {} }) },
+      '../../hooks/useFeedComments': { useFeedComments: () => ({ comments: [], likedCommentIds: new Set() }) },
+      '../../hooks/useActivityCommentTarget': { useActivityCommentTarget: () => ({}) }, '../../../../hooks/useAppBack': { useAppBack: () => () => {} },
+      '../../../../utils/confirmDialog': {}, '../../../notifications/services/notificationRoutes': { normalizeNotificationId: (x) => x },
+      '../../../../context/LibraryContext': { useLibrarySelector: (f) => f({ userRatingsShows: [{ rating: 9, show: { ids: { trakt: 33 } } }] }) },
+      '../../../context/LibraryContext': { useLibrarySelector: (f) => f({ userRatingsShows: [{ rating: 9, show: { ids: { trakt: 33 } } }] }) },
+      '../../../../context/AuthContext': {}, '../context/AuthContext': { useAuth: () => ({ accessToken: 'A', isGuest: false }) },
+      '../features/feed/services/feedPrivacy': { getFeedPrivacySettings: async () => ({ publishRatings: false }) },
+    } });
+    const rn = o.load('features/feed/components/detail/PublishedActivityDetail.tsx');
+    o.native.Platform.OS = 'android'; t.after(() => { o.native.Platform.OS = 'web'; });
+    await o.goster(rn.default, { activity: kart('1', kartEk), patchLocal() {}, onCardIdChanged() {} }); await o.otur();
+    assert.deepEqual([o.son.ActivityDetailHero.activity.rating, !!o.son.ActivityDetailHero.puanGizli], [yazan, not], JSON.stringify(kartEk));
+  }
 });
 
 test('klavye açıkken «Paylaş»a ilk dokunuş yutulmaz: yazma penceresini saran kaydırma alanları dokunuşu geçirir', () => {

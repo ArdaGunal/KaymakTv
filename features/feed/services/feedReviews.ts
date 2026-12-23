@@ -23,6 +23,7 @@ import {
  *    "Trakt'ta var ama bizde yok" diye bir ara durum artık mümkün DEĞİL.
  *  - `deleteFeedItemsRouted` (tipe göre silme yönlendiricisi) — silme artık
  *    tüm aktivite tipleri için tek yol: `/feed/delete`.
+ *  - `rating` alanı (K-80): inceleme puan TAŞIMAZ; puan `user_ratings`'tedir, karta okunurken eklenir.
  *  - `invalidateUserCommentsCache` çağrısı — o önbellek Trakt'taki yorum
  *    listesinindi; inceleme akışı ona artık hiç dokunmuyor.
  */
@@ -51,8 +52,6 @@ export interface PublishableReview {
    * türetilmiş kolonu bunları akış sorgusundan otomatik eliyor.
    */
   episodeNumber?: string;
-  /** 1–10; verilmezse kartta puan olmaz (düzenlemede sunucu eskisini siler). */
-  rating?: number;
 }
 
 export type ReviewResult =
@@ -107,7 +106,6 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
         showTitle: input.showTitle,
         tmdbId: input.tmdbId,
         episodeNumber: input.episodeNumber,
-        rating: input.rating,
       },
       { headers: { 'Content-Type': 'application/json' }, timeout: 15000 }
     );

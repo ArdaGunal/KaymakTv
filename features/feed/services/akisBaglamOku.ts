@@ -7,12 +7,15 @@ import type { FeedActivity, FeedMediaType } from '../types';
 import { REVIEW_LIST_LIMIT } from '../../../utils/reviewLimits';
 
 const incelemeler = new Map<string, { kartlar: FeedActivity[]; an: number }>();
+/** Yazım ya da silme olunca artar: ondan önce başlayan okuma eski listeyi önbelleğe koyamaz. */
+let surum = 0;
 const incelemeAnahtari = (showId: number, mediaType: FeedMediaType, episode?: string) =>
   `${mediaType}:${showId}:${episode ?? ''}`;
 
 onOturumKusagiDegisti(() => incelemeler.clear());
 
 export function invalidateMediaReviewsCache(showId: number, mediaType: FeedMediaType, episode?: string) {
+  surum++;
   incelemeler.delete(incelemeAnahtari(showId, mediaType, episode));
 }
 
@@ -24,6 +27,7 @@ export async function fetchMediaReviews(
   const key = incelemeAnahtari(showId, mediaType, episodeNumber);
   const cached = incelemeler.get(key);
   if (!force && cached && Date.now() - cached.an < CACHE_TTL.SHORT) return cached.kartlar;
+  const okunanSurum = surum;
   await akisUyeBelgesiniDogrula();
   if (epoch !== oturumKusagi()) return [];
   const query = supabase.from('feed_posts').select('id,activity_at').eq('tur', 'inceleme')
@@ -38,6 +42,6 @@ export async function fetchMediaReviews(
     kart.kartTuru === 'gonderi' && kart.activityType === 'reviewed');
   if (epoch !== oturumKusagi()) return [];
   begeniOkumasiniUygula(begeniSurumu, kartlar);
-  incelemeler.set(key, { kartlar, an: Date.now() });
+  if (okunanSurum === surum) incelemeler.set(key, { kartlar, an: Date.now() });
   return kartlar;
 }

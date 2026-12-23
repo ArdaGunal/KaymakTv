@@ -22,7 +22,8 @@ const native = {
   View: kutu, Text: kutu, ScrollView: kutu, ActivityIndicator: () => h('div', null, '<bekliyor>'),
   TouchableOpacity: dugme, Pressable: ({ children }) => h('div', null, children),
   Modal: ({ visible, children }) => (visible ? h('div', null, children) : null),
-  FlatList: ({ data, renderItem, ListEmptyComponent: Bos }) => h('div', null, data.length
+  Keyboard: { addListener: () => ({ remove() {} }), dismiss() {} }, KeyboardAvoidingView: kutu,
+  FlatList: ({ data, renderItem, ListHeaderComponent: Ust, ListEmptyComponent: Bos }) => h('div', null, React.isValidElement(Ust) ? Ust : null, data.length
     ? data.map((item, index) => h('div', { key: index }, renderItem({ item, index }))) : React.isValidElement(Bos) ? Bos : Bos ? h(Bos) : null),
   RefreshControl: () => null, StatusBar: () => null,
 };
@@ -56,6 +57,8 @@ export function ekranOrtami(t, { sahte = {}, gercek = [], params = {} } = {}) {
   const metin = () => dom.document.body.textContent;
   return {
     dom, load, son, params, gidilen, metin,
+    /** `expo-router` yer tutucusu; test kendi davranışını buraya yazar. */
+    router: temel['expo-router'], native,
     goster: (F, p) => React.act(async () => { await dom.goster(h(F, p)); }),
     otur: () => React.act(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); }),
     is: (f) => React.act(async () => { await f(); }),

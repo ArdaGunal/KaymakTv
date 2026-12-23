@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { PenLine, AlertTriangle } from '../icons';
 import { useTranslation } from 'react-i18next';
 import { incelemeHataMetni } from '../../hooks/useMediaReviews';
+import { usePuanGizli } from '../../hooks/usePuanGizli';
 import { useAuth } from '../../context/AuthContext';
 import { UseMediaReviewsResult } from '../../hooks/useMediaReviews';
 import { notify } from '../../utils/confirmDialog';
@@ -117,9 +118,11 @@ export default function MediaCommentsSection({
     removeReview,
     toggleReviewLike,
     refresh,
-    puanGizli,
-    puanIzniniOku,
+    kendiOkunamadi,
   } = reviewsState;
+
+  // Yalnız puanı olan kendi incelemem ya da açık yazma penceresi için sorulur.
+  const puanGizli = usePuanGizli(mobil && !!puan?.deger && (!!myReview || sheetVisible));
 
   // Yanıt sayfasından dönünce yanıt sayısı (ya da silinen inceleme) güncellensin.
   const yanitaGidildi = useRef(false);
@@ -135,8 +138,6 @@ export default function MediaCommentsSection({
     router.push((`/activity/${id}` + (yanitVar || isGuest ? '' : '?yorum=1')) as any);
   };
 
-  useEffect(() => { if (sheetVisible) puanIzniniOku(); }, [sheetVisible]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // ⚠️ v2: Burada eskiden `onPublished?.()` çağrısı vardı — ekranın Trakt
   // verisini tazelemesi için. İki gerekçesi de düştü: (1) inceleme artık
   // Trakt'a yazılmıyor, yani Trakt listesi bayatlamıyor; (2) bu bölümün kendi
@@ -144,7 +145,7 @@ export default function MediaCommentsSection({
   // Kalan tek etkisi, ekranın özet/sezon/benzer yapımları GEREKSİZ yere
   // yeniden çekmesiydi (bkz. MASTER_PLAN "SONRADAN BULUNANLAR" Y1).
   const handleSubmit: typeof submitReview = async (body, spoiler) => {
-    const sonuc = await submitReview(body, spoiler, puan?.deger);
+    const sonuc = await submitReview(body, spoiler);
     if (sonuc.ok && menuden.current) yazma?.yayinlandi(bolumRef.current);
     return sonuc;
   };
@@ -157,11 +158,25 @@ export default function MediaCommentsSection({
     }
   };
 
+  const hataKutusu = (metin: string) => (
+    <View style={styles.errorBox}>
+      <AlertTriangle size={15} color="#f87171" />
+      <Text style={styles.errorText}>{metin}</Text>
+      <TouchableOpacity onPress={() => void refresh()} style={styles.retryBtn} activeOpacity={0.8}>
+        <Text style={styles.retryText}>{t('common:retry')}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const duzenle = canSubmit ? () => setSheetVisible(true) : undefined;
+
   const renderWriteAction = () => {
     if (isGuest) return <IncelemeGirisNotu />;
     if (mobil) {
       // Liste okunmadan yazma satırı çıkmaz: benim incelemem varsa yerini kartı alacak.
       if (isLoading || hasError || myReview) return null;
+      // Kendi incelemem okunamadı: «yok» denmez, yazma açılmaz (boş pencere eskisinin üstüne yazardı).
+      if (kendiOkunamadi) return hataKutusu(t('incelemenOkunamadi'));
       const soru = { dizi: 'incelemeSorDizi', film: 'incelemeSorFilm', bolum: 'incelemeSorBolum' }[yapim.tur];
       return <IncelemeYazSatiri soru={t(soru)} onPress={() => setSheetVisible(true)} disabled={!canSubmit} />;
     }
@@ -191,21 +206,11 @@ export default function MediaCommentsSection({
     // "Yüklenemedi" ile "henüz yok" AYRI durumlar — ikisini aynı boş ekranla
     // göstermek sessiz bir yalan olurdu (docs/AI_RULES.md §2, Madde 142'de
     // Akış için çözülen aynı sorun).
-    if (hasError) {
-      return (
-        <View style={styles.errorBox}>
-          <AlertTriangle size={15} color="#f87171" />
-          <Text style={styles.errorText}>
-            {t('reviewsError', 'İncelemeler yüklenemedi.')}
-          </Text>
-          <TouchableOpacity onPress={() => void refresh()} style={styles.retryBtn} activeOpacity={0.8}>
-            <Text style={styles.retryText}>{t('common:retry')}</Text>
-          </TouchableOpacity>
-        </View>
-      );
-    }
+    if (hasError) return hataKutusu(t('reviewsError', 'İncelemeler yüklenemedi.'));
 
     if (reviews.length === 0) {
+      // «İlk incelemeyi sen yaz» demek, benimkini okuyamamışken yanlış olurdu.
+      if (mobil && kendiOkunamadi) return null;
       // Bugünkü ölçekte neredeyse HER yapımda bu dal çalışacak. Bu yüzden
       // hata gibi DEĞİL, davet gibi görünmeli (docs/design/REVIEWS_PLAN.md §7).
       return (
@@ -226,9 +231,10 @@ export default function MediaCommentsSection({
               review={myReview}
               isOwn
               puan={puan ? puan.deger : myReview.rating}
+              puanGizli={puanGizli}
               onToggleLike={() => toggleReviewLike(myReview.id)}
               onYanit={() => yanitAc(myReview.id, myReview.commentCount > 0)}
-              onEdit={() => setSheetVisible(true)}
+              onEdit={duzenle}
               onDelete={handleDelete}
             />
           ))}
@@ -262,7 +268,7 @@ export default function MediaCommentsSection({
               review={myReview}
               isOwn
               onToggleLike={() => toggleReviewLike(myReview.id)}
-              onEdit={() => setSheetVisible(true)}
+              onEdit={duzenle}
               onDelete={handleDelete}
             />
           )}
