@@ -21,6 +21,7 @@ import {
   setHiddenMovieIds,
 } from './utils';
 import { reconcileHiddenIds } from './hiddenSyncGuard';
+import { puanAni, puanlariKoru } from './puanKorumasi';
 import { oturumKorumasiniAl } from '../auth/sessionEpoch';
 
 /**
@@ -69,6 +70,7 @@ import { yanitiSekillendir } from './kaymakSekil';
 export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
   // 🔒 M538 — istek yoldayken çıkış/hesap silme olduysa yanıt (başarı da hata da) yazılmaz (D8).
   const guncel = oturumKorumasiniAl();
+  const baslangic = puanAni();
   try {
     const yanit = await syncLibrary(true);
     if (!guncel()) return false;
@@ -120,12 +122,16 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
       persistShowProgressMap(showProgressMap);
     }
 
-    setUserRatingsShows(yanit.puanDiziler);
-    safeStorageSet(CACHE_KEYS.userRatingsShows, JSON.stringify(yanit.puanDiziler));
-    setUserRatingsMovies(yanit.puanFilmler);
-    safeStorageSet(CACHE_KEYS.userRatingsMovies, JSON.stringify(yanit.puanFilmler));
-    setUserRatingsEpisodes(yanit.puanBolumler);
-    safeStorageSet(CACHE_KEYS.userRatingsEpisodes, JSON.stringify(yanit.puanBolumler));
+    // İstek yoldayken verilen ya da kaldırılan puan bu yanıtta yoktur; düz atama onu geri alırdı.
+    const puanDiziler = puanlariKoru('show', yanit.puanDiziler, baslangic);
+    const puanFilmler = puanlariKoru('movie', yanit.puanFilmler, baslangic);
+    const puanBolumler = puanlariKoru('episode', yanit.puanBolumler, baslangic);
+    setUserRatingsShows(puanDiziler);
+    safeStorageSet(CACHE_KEYS.userRatingsShows, JSON.stringify(puanDiziler));
+    setUserRatingsMovies(puanFilmler);
+    safeStorageSet(CACHE_KEYS.userRatingsMovies, JSON.stringify(puanFilmler));
+    setUserRatingsEpisodes(puanBolumler);
+    safeStorageSet(CACHE_KEYS.userRatingsEpisodes, JSON.stringify(puanBolumler));
 
     setHasSyncError(false);
     return true;
