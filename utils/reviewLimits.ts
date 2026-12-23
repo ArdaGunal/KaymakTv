@@ -35,3 +35,6 @@ export const MAX_REVIEW_CHARS = 5000;
  * inceleme" unique index'iyle sağlanıyor, uzunluk kuralıyla değil.
  */
 export const MIN_REVIEW_CHARS = 3;
+
+/** Yapım sayfasının okuduğu en yeni inceleme sayısı; liste bu sayıya ulaştıysa daha fazlası olabilir. */
+export const REVIEW_LIST_LIMIT = 20;

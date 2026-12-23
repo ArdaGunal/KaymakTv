@@ -71,7 +71,9 @@ export default function DetayKaydirma({ scrollRef, paylas, bounces, children }: 
       <ScrollView
         ref={scrollRef}
         bounces={bounces}
-        contentContainerStyle={styles.icerik}
+        // İçindeki pencereler (inceleme yazma) de buna bağlı: yoksa klavye açıkken ilk dokunuş yutulur.
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         showsVerticalScrollIndicator={false}
         onScroll={kaydi}
         scrollEventThrottle={32}
@@ -90,7 +92,6 @@ export default function DetayKaydirma({ scrollRef, paylas, bounces, children }: 
 }
 
 const styles = StyleSheet.create({
-  icerik: { paddingBottom: 40 },
   // Yalnız düğmeler dokunuş alır, aralarındaki boşluk sayfaya geçer.
   katman: { position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'box-none' },
   dolgu: { ...StyleSheet.absoluteFillObject, borderRadius: 20, backgroundColor: MOBILE_PALETTE.surface },

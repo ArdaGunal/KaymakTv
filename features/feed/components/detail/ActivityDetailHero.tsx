@@ -58,10 +58,11 @@ export default function ActivityDetailHero({ activity, actions, menuProps, onPre
           accessibilityLabel={`${formatRating(activity.rating)}/5`}
         >
           <View style={styles.stars}>
-            {[1, 2, 3, 4, 5].map((i) => (
+            {/* İncelemede yıldız yok, yapım sayfasındaki kart gibi yalnız sayı (kullanıcı kararı). */}
+            {activity.activityType !== 'reviewed' && [1, 2, 3, 4, 5].map((i) => (
               <Star key={i} size={18} color={i <= dolu ? nativeColor('rating', '#facc15') : nativeColor('border', '#334155')} fill={i <= dolu ? nativeColor('rating', '#facc15') : 'none'} />
             ))}
-            <Text style={styles.starsText}>{`${formatRating(activity.rating)}/5`}</Text>
+            <Text style={[styles.starsText, activity.activityType === 'reviewed' && styles.puanYazi]}>{`${formatRating(activity.rating)}/5`}</Text>
           </View>
           {onPressRating && <Text style={styles.editHint}>{t('detailEditRating', 'Puanını değiştirmek için dokun')}</Text>}
         </TouchableOpacity>
@@ -111,6 +112,7 @@ const styles = StyleSheet.create({
   stars: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   editHint: { color: nativeColor('mutedDeep', '#64748b'), fontSize: 11 },
   starsText: { color: nativeColor('rating', '#facc15'), fontSize: 13, fontWeight: '700', marginLeft: 6 },
+  puanYazi: { fontSize: 16, marginLeft: 0 },
   media: {
     flexDirection: 'row',
     alignItems: 'center',

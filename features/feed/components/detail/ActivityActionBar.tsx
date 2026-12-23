@@ -31,7 +31,9 @@ export default function ActivityActionBar({ activity, onToggleLike, likeDisabled
           {onPressComment && (
             <Text style={styles.countText}>
               <Text style={styles.countNum}>{activity.commentCount}</Text>{' '}
-              {activity.commentCount === 1 ? t('detailCommentOne', 'yorum') : t('detailComments', 'yorum')}
+              {activity.activityType === 'reviewed'
+                ? t(activity.commentCount === 1 ? 'detailReplyOne' : 'detailReplies')
+                : activity.commentCount === 1 ? t('detailCommentOne', 'yorum') : t('detailComments', 'yorum')}
             </Text>
           )}
         </View>

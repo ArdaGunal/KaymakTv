@@ -177,6 +177,9 @@ export default function EpisodeDetailScreen() {
   const commentsSection = (
     <MediaCommentsSection
       bolumSayfasi
+      writeActionVariant={layout.isDesktopWeb ? 'default' : 'input'}
+      yapim={{ ad: `${showName} · ${title}`, tur: 'bolum' }}
+      puan={epTraktId ? { deger: myRating, ver: handleRate, kaldir: handleRemoveRating } : undefined}
       reviewsState={reviewsState}
       focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
@@ -212,7 +215,7 @@ export default function EpisodeDetailScreen() {
 
     return (
       <View style={styles.container}>
-        <ScrollView ref={yorumOdagi.scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 48 }}>
+        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 48 }}>
           <DetailWebLayout
             metrics={layout}
             backdrop={showBackdrop}

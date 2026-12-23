@@ -89,6 +89,7 @@
   "inlineSpoilerUnmatched": "Spoiler işaretleri eşleşmiyor, bir kısım görünür kalabilir.",
   "inlineSpoilerCannotInsert": "Burada spoiler eklenemiyor; birkaç kelime seç.",
   "hideWholeComment": "Tüm yorumu gizle",
+  "hideWholeReply": "Tüm yanıtı gizle",
   "spoilerReveal": "Spoiler var — görmek için dokun",
   "spoilerToggle": "Spoiler içeriyor",
   "unblock": "Engeli Kaldır",
@@ -181,5 +182,9 @@
   "deleteWatch": "İzleme kaydını sil",
   "deleteWatchTitle": "İzleme kaydı silinsin mi?",
   "deleteWatchText": "Bu izleme kütüphanenden kaldırılacak.",
-  "deleteWatchError": "İzleme kaydı silinemedi. Tekrar dene."
+  "deleteWatchError": "İzleme kaydı silinemedi. Tekrar dene.",
+  "detailReplies": "yanıt",
+  "detailReplyOne": "yanıt",
+  "detailReplyPlaceholder": "Yanıtını yaz…",
+  "detailFirstReply": "İlk yanıtı sen yaz."
 }

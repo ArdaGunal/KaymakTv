@@ -51,6 +51,8 @@ export interface PublishableReview {
    * türetilmiş kolonu bunları akış sorgusundan otomatik eliyor.
    */
   episodeNumber?: string;
+  /** 1–10; verilmezse kartta puan olmaz (düzenlemede sunucu eskisini siler). */
+  rating?: number;
 }
 
 export type ReviewResult =
@@ -105,6 +107,7 @@ export async function publishReview(input: PublishableReview): Promise<ReviewRes
         showTitle: input.showTitle,
         tmdbId: input.tmdbId,
         episodeNumber: input.episodeNumber,
+        rating: input.rating,
       },
       { headers: { 'Content-Type': 'application/json' }, timeout: 15000 }
     );

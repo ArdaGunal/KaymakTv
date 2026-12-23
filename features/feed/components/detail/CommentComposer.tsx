@@ -18,6 +18,8 @@ interface Props {
   error: string | null;
   autoFocus?: boolean;
   bottomInset: number;
+  /** İnceleme altında kutu «yorum» değil «yanıt» der. */
+  yanit?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ interface Props {
  * aynı spoiler işareti — anahtar yerine göz ikonu.
  */
 const CommentComposer = forwardRef<TextInput, Props>(function CommentComposer(
-  { value, onChange, spoiler, onToggleSpoiler, onSend, isSubmitting, error, autoFocus, bottomInset },
+  { value, onChange, spoiler, onToggleSpoiler, onSend, isSubmitting, error, autoFocus, bottomInset, yanit },
   ref
 ) {
   const { t } = useTranslation('feed');
@@ -34,7 +36,7 @@ const CommentComposer = forwardRef<TextInput, Props>(function CommentComposer(
   const asim = uzunluk > COMMENT_MAX_LENGTH;
   const gonderilebilir = uzunluk > 0 && !asim && !isSubmitting;
   const sayacGorunur = uzunluk > COMMENT_MAX_LENGTH - 100;
-  const tumYorumEtiketi = t('hideWholeComment');
+  const tumYorumEtiketi = yanit ? t('hideWholeReply') : t('hideWholeComment');
 
   return (
     <View style={[styles.wrap, { paddingBottom: 10 + bottomInset }]}>
@@ -44,7 +46,7 @@ const CommentComposer = forwardRef<TextInput, Props>(function CommentComposer(
           {...girdiProps}
           style={styles.input}
           value={value}
-          placeholder={t('detailCommentPlaceholder', 'Yorumunu yaz…')}
+          placeholder={yanit ? t('detailReplyPlaceholder') : t('detailCommentPlaceholder', 'Yorumunu yaz…')}
           placeholderTextColor={nativeColor('mutedDeep', "#64748b")}
           multiline
           autoFocus={autoFocus}

@@ -89,6 +89,7 @@
   "inlineSpoilerUnmatched": "Spoiler markers don’t match. Some text may remain visible.",
   "inlineSpoilerCannotInsert": "A spoiler can’t be added here. Select a few words.",
   "hideWholeComment": "Hide entire comment",
+  "hideWholeReply": "Hide entire reply",
   "spoilerReveal": "Contains a spoiler — tap to reveal",
   "spoilerToggle": "Contains spoiler",
   "unblock": "Unblock",
@@ -181,5 +182,9 @@
   "deleteWatch": "Delete watch from library",
   "deleteWatchTitle": "Delete this watch?",
   "deleteWatchText": "This watch will be removed from your library.",
-  "deleteWatchError": "Couldn’t delete the watch. Try again."
+  "deleteWatchError": "Couldn’t delete the watch. Try again.",
+  "detailReplies": "replies",
+  "detailReplyOne": "reply",
+  "detailReplyPlaceholder": "Write a reply…",
+  "detailFirstReply": "Write the first reply."
 }

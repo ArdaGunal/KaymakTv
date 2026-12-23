@@ -41,6 +41,7 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
   const yorumlar = useFeedComments(activity.id, true);
   const commentTarget = useActivityCommentTarget(yorumlar.comments, targetCommentId, !yorumlar.isLoading && !yorumlar.hasError);
   const geri = useAppBack();
+  const inceleme = activity.activityType === 'reviewed';
   // C3 · Kendi yayınının düzenle/sil yolları (bugün var olanlar).
   // Silme onayı metni (DIL-05) `actions.menuProps.deleteConfirm`'den gelir.
   const menuProps = {
@@ -133,12 +134,12 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
   ) : (
     <View style={styles.empty}>
       <MessageSquare size={26} color={nativeColor('border', "#334155")} />
-      <Text style={styles.emptyText}>{t('detailFirstComment', 'İlk yorumu sen yaz.')}</Text>
+      <Text style={styles.emptyText}>{inceleme ? t('detailFirstReply') : t('detailFirstComment', 'İlk yorumu sen yaz.')}</Text>
     </View>
   );
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding" enabled={Platform.OS === 'ios' || klavyeAcik}>
       <FlatList
         ref={commentTarget.listRef}
         onLayout={commentTarget.onLayout}
@@ -175,6 +176,7 @@ export default function PublishedActivityDetail({ activity, patchLocal, focusCom
             isSubmitting={yorumlar.isSubmitting}
             error={submitError}
             autoFocus={focusComposer}
+            yanit={inceleme}
             bottomInset={klavyeAcik ? 0 : insets.bottom}
           />
         </View>

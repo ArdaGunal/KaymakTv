@@ -246,6 +246,8 @@ export default function ShowDetailScreen() {
       focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
       yazma={yorumOdagi.yazma}
+      yapim={{ ad: gorunenBaslik(showData, i18n.language), tur: 'dizi' }}
+      puan={{ deger: userRating, ver: handleRate, kaldir: handleRemoveRating }}
     />
   );
 
@@ -288,7 +290,7 @@ export default function ShowDetailScreen() {
     return (
       <View style={styles.container}>
         <Stack.Screen options={{ headerShown: false }} />
-        <ScrollView ref={yorumOdagi.scrollRef} contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
           <DetailWebLayout
             metrics={layout}
             backdrop={backdrop}

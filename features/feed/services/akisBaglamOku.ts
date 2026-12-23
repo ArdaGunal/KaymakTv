@@ -4,8 +4,7 @@ import { begeniOkumaSurumu, begeniOkumasiniUygula } from './begeniKuyrugu';
 import { akisKartlariniOku } from './akisOku';
 import { akisUyeBelgesiniDogrula, supabase } from './supabaseClient';
 import type { FeedActivity, FeedMediaType } from '../types';
-
-const INCELEME_LIMIT = 20;
+import { REVIEW_LIST_LIMIT } from '../../../utils/reviewLimits';
 
 const incelemeler = new Map<string, { kartlar: FeedActivity[]; an: number }>();
 const incelemeAnahtari = (showId: number, mediaType: FeedMediaType, episode?: string) =>
@@ -29,7 +28,7 @@ export async function fetchMediaReviews(
   if (epoch !== oturumKusagi()) return [];
   const query = supabase.from('feed_posts').select('id,activity_at').eq('tur', 'inceleme')
     .eq('show_id', showId).eq('media_type', mediaType)
-    .order('activity_at', { ascending: false }).order('id', { ascending: false }).limit(INCELEME_LIMIT);
+    .order('activity_at', { ascending: false }).order('id', { ascending: false }).limit(REVIEW_LIST_LIMIT);
   const { data, error } = await (episodeNumber ? query.eq('episode_number', episodeNumber) : query.is('episode_number', null));
   if (epoch !== oturumKusagi()) return [];
   if (error) throw error;

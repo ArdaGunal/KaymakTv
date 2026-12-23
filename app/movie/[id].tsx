@@ -228,10 +228,10 @@ export default function MovieDetailScreen() {
   const commentsSection = (
     <MediaCommentsSection
       writeActionVariant={Platform.OS === 'web' && layout.isDesktopWeb ? 'default' : 'input'}
-      reviewsState={reviewsState}
-      focusReviewId={yorumOdagi.focusId}
+      reviewsState={reviewsState} focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
-      yazma={yorumOdagi.yazma}
+      yazma={yorumOdagi.yazma} yapim={{ ad: gorunenBaslik(movieData, i18n.language), tur: 'film' }}
+      puan={{ deger: userRating, ver: handleRate, kaldir: handleRemoveRating }}
     />
   );
 
@@ -265,7 +265,7 @@ export default function MovieDetailScreen() {
     return (
       <View style={styles.container}>
         <Stack.Screen options={{ headerShown: false }} />
-        <ScrollView ref={yorumOdagi.scrollRef} contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
           <DetailWebLayout
             metrics={layout}
             backdrop={backdrop}
