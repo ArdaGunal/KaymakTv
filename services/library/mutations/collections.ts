@@ -8,10 +8,6 @@ import {
   safeStorageSet,
   setWatchedShows,
   setWatchedMovies,
-  setFavShows,
-  setFavMovies,
-  setWatchlistShows,
-  setWatchlistMovies,
   setShowProgressMap,
   persistShowProgressMap,
   setCalendarShows,
@@ -21,97 +17,46 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { logError } from '../../../utils/errorLog';
 import { recordMutationResult } from '../../../utils/metrics';
 import { heryereYaz } from './yazimKapisi';
+import { koleksiyonuDegistir } from './koleksiyonGeriAl';
 import { watchlistEklemeKotasiniDogrula } from '../watchlistKotasi';
 
 export const toggleWatchlistStatus = async (id: number, type: 'show' | 'movie', isCurrentlyWatchlisted: boolean, mediaData: any) => {
   const guncel = oturumKorumasiniAl();
   if (!isCurrentlyWatchlisted) watchlistEklemeKotasiniDogrula();
-  let previousWatchlistShows: any[] | null = null;
-  let previousWatchlistMovies: any[] | null = null;
-
-  if (type === 'show') {
-    setWatchlistShows((prev: any) => {
-      previousWatchlistShows = prev;
-      const newWatchlist = isCurrentlyWatchlisted
-        ? prev.filter((p: any) => p.show?.ids?.trakt !== id)
-        : [{ listed_at: new Date().toISOString(), show: mediaData }, ...prev];
-      safeStorageSet(CACHE_KEYS.watchlistShows, JSON.stringify(newWatchlist));
-      return newWatchlist;
-    });
-  } else {
-    setWatchlistMovies((prev: any) => {
-      previousWatchlistMovies = prev;
-      const newWatchlist = isCurrentlyWatchlisted
-        ? prev.filter((p: any) => p.movie?.ids?.trakt !== id)
-        : [{ listed_at: new Date().toISOString(), movie: mediaData }, ...prev];
-      safeStorageSet(CACHE_KEYS.watchlistMovies, JSON.stringify(newWatchlist));
-      return newWatchlist;
-    });
-  }
+  const degisiklik = koleksiyonuDegistir('watchlist', type, id, isCurrentlyWatchlisted, mediaData);
 
   try {
     const konum = libraryApi.traktKonumu(id, type);
     await (isCurrentlyWatchlisted ? libraryApi.removeFromWatchlist(konum) : libraryApi.addToWatchlist(konum));
     guncel.dogrula();
+    degisiklik.tamamla();
     recordMutationResult('toggleWatchlistStatus', true);
   } catch (err) {
     guncel.dogrula();
     console.error('Toggle watchlist hatası, rollback yapılıyor:', err);
     logError('mutations.collections.toggleWatchlistStatus', err);
     recordMutationResult('toggleWatchlistStatus', false);
-    if (type === 'show' && previousWatchlistShows !== null) {
-      setWatchlistShows(previousWatchlistShows);
-      safeStorageSet(CACHE_KEYS.watchlistShows, JSON.stringify(previousWatchlistShows));
-    } else if (type === 'movie' && previousWatchlistMovies !== null) {
-      setWatchlistMovies(previousWatchlistMovies);
-      safeStorageSet(CACHE_KEYS.watchlistMovies, JSON.stringify(previousWatchlistMovies));
-    }
+    degisiklik.geriAl();
     throw err;
   }
 };
 
 export const toggleFavoriteStatus = async (id: number, type: 'show' | 'movie', isCurrentlyFavorited: boolean, mediaData: any) => {
   const guncel = oturumKorumasiniAl();
-  let previousFavShows: any[] | null = null;
-  let previousFavMovies: any[] | null = null;
-
-  if (type === 'show') {
-    setFavShows((prev: any) => {
-      previousFavShows = prev;
-      const newFavs = isCurrentlyFavorited
-        ? prev.filter((p: any) => p.show?.ids?.trakt !== id)
-        : [{ listed_at: new Date().toISOString(), show: mediaData }, ...prev];
-      safeStorageSet(CACHE_KEYS.favShows, JSON.stringify(newFavs));
-      return newFavs;
-    });
-  } else {
-    setFavMovies((prev: any) => {
-      previousFavMovies = prev;
-      const newFavs = isCurrentlyFavorited
-        ? prev.filter((p: any) => p.movie?.ids?.trakt !== id)
-        : [{ listed_at: new Date().toISOString(), movie: mediaData }, ...prev];
-      safeStorageSet(CACHE_KEYS.favMovies, JSON.stringify(newFavs));
-      return newFavs;
-    });
-  }
+  const degisiklik = koleksiyonuDegistir('favori', type, id, isCurrentlyFavorited, mediaData);
 
   try {
     const konum = libraryApi.traktKonumu(id, type);
     await (isCurrentlyFavorited ? libraryApi.removeFromFavorites(konum) : libraryApi.addToFavorites(konum));
     guncel.dogrula();
+    degisiklik.tamamla();
     recordMutationResult('toggleFavoriteStatus', true);
   } catch (err) {
     guncel.dogrula();
     console.error('Toggle favorite hatası, rollback yapılıyor:', err);
     logError('mutations.collections.toggleFavoriteStatus', err);
     recordMutationResult('toggleFavoriteStatus', false);
-    if (type === 'show' && previousFavShows !== null) {
-      setFavShows(previousFavShows);
-      safeStorageSet(CACHE_KEYS.favShows, JSON.stringify(previousFavShows));
-    } else if (type === 'movie' && previousFavMovies !== null) {
-      setFavMovies(previousFavMovies);
-      safeStorageSet(CACHE_KEYS.favMovies, JSON.stringify(previousFavMovies));
-    }
+    degisiklik.geriAl();
     throw err;
   }
 };
