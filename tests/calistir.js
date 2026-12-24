@@ -113,6 +113,8 @@ const TAKIMLAR = [
   { ad: 'yazim-kapisi', grup: 'arayuz', dosya: 'arayuz/yazim-kapisi.test.mjs', aciklama: 'M575: Trakt yazimi yalniz cift yazim kapisindan, puan yalniz bizde' },
   { ad: 'liste-b1', grup: 'arayuz', dosya: 'arayuz/liste-b1.test.mjs', aciklama: 'KaymakTV listeleri, A9 uyelik, oturum ve aktarim' },
   { ad: 'liste-b0', grup: 'arayuz', dosya: 'arayuz/liste-b0.test.mjs', aciklama: 'K-58: Trakt kusak yalitimi ve Worker koleksiyonlari' },
+  { ad: 'takip-geri-al', grup: 'arayuz', dosya: 'arayuz/takip-geri-al.test.mjs', aciklama: 'A2: dusen takip/favori istegi yalniz kendi yapimini geri alir (dort dal, art arda basma, esitleme, magaza = disk)' },
+  { ad: 'gecmis-geri-al', grup: 'arayuz', dosya: 'arayuz/gecmis-geri-al.test.mjs', aciklama: 'Gecmisten Sil dusunce yalniz o yapim geri gelir (bes dilim, art arda silme, yeniden izleme, esitleme, magaza = disk)' },
   { ad: 'liste-bolumu', grup: 'arayuz', dosya: 'arayuz/liste-bolumu.test.mjs', aciklama: 'M722: profil liste bolumu basligi sabit Listelerim, basliga kota donmez' },
   { ad: 'liste-m722', grup: 'arayuz', dosya: 'arayuz/liste-m722.test.mjs', aciklama: 'M722: varsayilan acik, yerinde iyimser silme, duzenleme kipi, menu gizlilik, Listeye Ekle cekmecesi' },
   { ad: 'misafir-1b', grup: 'arayuz', dosya: 'arayuz/misafir-1b.test.mjs', aciklama: 'MISAFIR-1B: misafir profili ve acik listeler, kimlik yedegi Worker, oturum gecisi, gizli hesap Trakt uyarisi' },

@@ -117,8 +117,8 @@ const kanca = oku('hooks', 'useEpisodeActions.ts');
 T.ok('Bolum detayi da plani kullaniyor', /atlananPlan\(showProgressMap\[showTraktId\], sNum, eNum, evren\)/.test(kanca) /* M463: tam sezon evreniyle */);
 
 const kol = oku('services', 'library', 'mutations', 'collections.ts');
-T.ok('Gecmis silmede GERCEK geri alma var',
-  /setWatchedShows\(onceki\.watchedShows\)/.test(kol) && /setShowProgressMap\(onceki\.showProgressMap\)/.test(kol));
+// Davranis: `gecmis-geri-al.test.mjs`.
+T.ok('Gecmis silmede GERCEK geri alma var', /silme\.geriAl\(\);\s*throw err;/.test(kol));
 // Yorum metninde gecebilir; aranan GERCEK CAGRI (satir basinda).
 T.ok('Olu telafi cagrisi (fetchFreshData(null)) KALMADI', !/^\s*fetchFreshData\(null/m.test(kol));
 T.ok('fetchFreshData artik bu dosyaya hic IMPORT edilmiyor', !/import \{ fetchFreshData \}/.test(kol));
