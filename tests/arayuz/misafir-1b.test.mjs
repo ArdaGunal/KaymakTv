@@ -133,8 +133,9 @@ test('I-c: üye isteği birebir aynı; misafir işareti yalnız misafir kipinde'
   await o.api.fetchKaymakProfile('ayse');
   assert.deepEqual(duz(o.istekler.pop().govde), { username: 'ayse', traktAccessToken: 'A' }, 'belge varsa üye yolu');
   o.disk.clear();
-  await o.api.fetchKaymakProfile('ayse');
-  assert.deepEqual(duz(o.istekler.pop().govde), { username: 'ayse', traktAccessToken: null }, 'misafir değilse bugünkü istek');
+  const sayi = o.istekler.length;
+  await assert.rejects(o.api.fetchKaymakProfile('ayse'), (e) => e.tur === 'oturum_yok');
+  assert.equal(o.istekler.length, sayi, 'kip kapalı + belge yok: belgesiz üye isteği atılmaz');
 });
 
 test('I-c: üyenin belgesi okunamazsa misafir isteği ATILMAZ', async () => {
@@ -172,15 +173,22 @@ function sahteReact() {
   return { react, ciz: (kanca) => { i = 0; const s = kanca(); const e = etkiler; etkiler = []; e.forEach((f) => f()); return s; } };
 }
 
-function kimlikKancasi() {
+/**
+ * `odakta: true` iken sahte odak react-navigation gibi davranır: geri çağırım değişince eskisini
+ * temizler, yenisini çalıştırır. `sosyal` verilirse gerçek `kaymakSocial` yüklenir.
+ */
+function kimlikKancasi({ odakta = false, sosyal = null } = {}) {
   const { react, ciz } = sahteReact();
-  const d = { odak: null, misafir: false, uygulanan: [], yanit: async (ad) => ({ profile: { userId: ad, username: ad }, iliski: 'takip', kendisi: false }) };
+  const d = { odak: null, odakta, temizle: null, okuma: 0, misafir: false, uygulanan: [],
+    yanit: async (ad) => ({ profile: { userId: ad, username: ad }, iliski: 'takip', kendisi: false }) };
   class KaymakAramaHatasi extends Error { constructor(tur, neden) { super(tur); this.tur = tur; this.neden = neden; } }
   const load = tsLoader(root, {
     react,
     'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
-    'expo-router': { useFocusEffect: (f) => { d.odak = f; } },
-    '../../../services/api/kaymakSocial': { fetchKaymakProfile: (ad) => d.yanit(ad), KaymakAramaHatasi },
+    'expo-router': { useFocusEffect: (f) => {
+      if (d.odakta && f !== d.odak) { d.temizle?.(); d.odak = f; d.temizle = f(); } else d.odak = f;
+    } },
+    ...(sosyal ? sosyal : { '../../../services/api/kaymakSocial': { fetchKaymakProfile: (ad) => { d.okuma++; return d.yanit(ad); }, KaymakAramaHatasi } }),
     './usePublicProfile': {},
     '../../../context/AuthContext': { useAuth: () => ({ isGuest: d.misafir }) },
     '../../../store/followStore': { takipMutasyonNesli: () => 0, useFollowStore: { getState: () => ({
@@ -239,6 +247,63 @@ test('I-e: profil — yoldaki yanıt yeni oturuma yazılmaz; dönüşte öncekin
   await bekle(); kapat();
   assert.equal(k.al('ayse').profile?.about, null);
   assert.equal(k.al('ayse').takipIliskisi, 'yok');
+});
+
+test('I-e: odaktayken oturum değişirse (ör. benKimliginiDogrula) profil yeni kuşakla kendiliğinden bir kez okunur', async () => {
+  const k = kimlikKancasi({ odakta: true });
+  k.al('ayse'); await bekle();
+  assert.equal(k.d.okuma, 1);
+  assert.equal(k.al('ayse').profile?.username, 'ayse');
+  // Yoldaki bir tazeleme varken kuşak artar; oturum AÇIK, username ve isGuest aynı.
+  const y = beklet();
+  k.d.yanit = () => y.promise;
+  void k.al('ayse').yenile();
+  assert.equal(k.d.okuma, 2);
+  k.epoch.oturumKusaginiIlerlet();
+  k.d.yanit = async (ad) => ({ profile: { userId: ad, username: ad, bio: 'yeni' }, iliski: 'yok', kendisi: false });
+  assert.equal(k.al('ayse').profile, null, 'önceki kuşağın profili hemen kalkar (yeniden çizim)');
+  await bekle();
+  assert.equal(k.d.okuma, 3, 'yeni kuşakla kendiliğinden bir kez okundu');
+  assert.equal(k.al('ayse').profile?.about, 'yeni');
+  assert.equal(k.al('ayse').isLoading, false);
+  y.coz({ profile: { userId: 'ayse', username: 'ayse', bio: 'eski' }, iliski: 'takip', kendisi: false });
+  await bekle();
+  assert.equal(k.al('ayse').profile?.about, 'yeni', 'eski kuşağın geç yanıtı yazılmaz');
+  await bekle(); k.al('ayse');
+  assert.equal(k.d.okuma, 3, 'tek yeniden okuma, döngü yok');
+});
+
+test('I-e: çıkışta yoldaki üye okuması yazılmaz; yeni okuma eski belgeyle gitmez; hata ekranı yok; sonraki giriş yeni belgeyle okur', async () => {
+  const disk = new Map([['traktAccessToken', 'A']]);
+  const istekler = [];
+  let cevap = async (govde) => ({ success: true, profile: { userId: 'u-ayse', username: 'ayse', bio: 'takipciye' }, iliski: 'takip', kendisi: false, govde });
+  const k = kimlikKancasi({ odakta: true, sosyal: {
+    axios: { default: { post: async (url, govde) => { istekler.push(govde); return { data: await cevap(govde) }; } } },
+    '../../utils/secureStorage': { getItemAsync: async (a) => disk.get(a) ?? null },
+  } });
+  const yolda = beklet();
+  cevap = async () => { await yolda.promise; return { success: true, profile: { userId: 'u-ayse', username: 'ayse', bio: 'takipciye' }, iliski: 'takip', kendisi: false }; };
+  k.al('ayse'); await bekle();
+  assert.deepEqual(duz(istekler), [{ username: 'ayse', traktAccessToken: 'A' }]);
+  // removeKeys sırası: kuşak ÖNCE artar, belge aynı tik içinde sıraya giren disk işiyle sonra silinir.
+  k.epoch.oturumKusaginiIlerlet();
+  const silindi = k.epoch.oturumDiskIsi(async () => { await bekle(); disk.delete('traktAccessToken'); });
+  k.al('ayse');                                // yeniden çizim: odak etkisi yeni kuşakla kurulur
+  yolda.coz();
+  await silindi; await bekle(); await bekle(); k.al('ayse');
+  assert.deepEqual(duz(istekler), [{ username: 'ayse', traktAccessToken: 'A' }], 'çıkıştan sonra eski belgeyle ya da belgesiz istek yok');
+  assert.equal(k.al('ayse').profile, null, 'yoldaki üye yanıtı ekrana yazılmadı');
+  assert.equal(k.d.uygulanan.length, 0, 'takip deposuna da yazılmadı');
+  assert.equal(k.al('ayse').error, null, 'sahte hata ekranı yok');
+  // Ekran odaktayken başka üye girer (saveTokens sırası: kuşak, sonra disk yazımı): yeni belgeyle bir kez okunur.
+  cevap = async () => ({ success: true, profile: { userId: 'u-ayse', username: 'ayse', bio: null }, iliski: 'yok', kendisi: false });
+  k.epoch.oturumKusaginiIlerlet();
+  void k.epoch.oturumDiskIsi(async () => { await bekle(); disk.set('traktAccessToken', 'B'); });
+  k.al('ayse'); await bekle(); await bekle(); await bekle();
+  assert.deepEqual(duz(istekler), [{ username: 'ayse', traktAccessToken: 'A' }, { username: 'ayse', traktAccessToken: 'B' }]);
+  assert.equal(k.al('ayse').takipIliskisi, 'yok', 'yeni üyenin ilişkisi');
+  assert.equal(k.al('ayse').isLoading, false);
+  assert.equal(k.d.uygulanan.length, 1, 'yalnız yeni üyenin ilişkisi takip deposuna');
 });
 
 test('I-e: profil — ekran arkadayken oturum değişirse dönüşte önceki oturumun profili görünmez', async () => {
@@ -308,6 +373,14 @@ test('I-d: misafirde öteki liste uçlarına istek SIFIR', async (t) => {
     () => o.api.traktListesiniAktar(5),
   ];
   for (const f of kapali) await assert.rejects(f(), (e) => e.code === 'oturum_gerekli');
+  assert.deepEqual(o.istekler, []);
+});
+
+test('I-d: kip kapalı ve belge yoksa istek 0, oturum_gerekli', async (t) => {
+  const o = await ortam(t, (yol) => assert.fail(yol));
+  o.disk.delete('traktAccessToken');
+  await assert.rejects(o.api.kullaniciListeleriniOku(id(9)), (e) => e.code === 'oturum_gerekli');
+  await assert.rejects(o.api.listeyiOku(id(1)), (e) => e.code === 'oturum_gerekli');
   assert.deepEqual(o.istekler, []);
 });
 

@@ -45,6 +45,9 @@ export function usePublicProfileIdentity(username: string | null) {
   const [kaymakProfil, setKaymakProfil] = useState<KaymakProfil | null>(null);
   const [kaymakYukleniyor, setKaymakYukleniyor] = useState(true);
   const [kaymakHata, setKaymakHata] = useState<PublicProfileError | null>(null);
+  // Odaktayken oturum değişirse (çıkış, misafir ↔ üye, `benKimliginiDogrula` hesap düzeltmesi)
+  // etki yeni kuşakla yeniden kurulur ve profil BİR KEZ yeniden okunur.
+  const [kusak, setKusak] = useState(oturumKusagi);
 
   // Ekrandaki kimliğin sahibi. Aynı kişiye geri dönülünce (yapım sayfasından
   // «geri», uygulamaya dönüş) profil ekranda kalır, arkada sessizce tazelenir:
@@ -98,8 +101,10 @@ export function usePublicProfileIdentity(username: string | null) {
         })
         .catch((e) => {
           if (cancelled || istekNo !== sonIstek) return;
-          console.warn('[PublicProfile] Kaymak kimliği çözülemedi:', e);
           const tur = e instanceof KaymakAramaHatasi ? e.tur : 'genel';
+          // Ne belge ne misafir kipi (çıkış sürüyor): istek atılmadı, hata ekranı da yok.
+          if (tur === 'oturum_yok') return;
+          console.warn('[PublicProfile] Kaymak kimliği çözülemedi:', e);
           // Bağlantı hatası eldeki profili silmez. Kişi artık yoksa ya da bana
           // kapandıysa (engel) eski bilgi ekranda KALAMAZ.
           if (sessiz && tur !== 'bulunamadi' && tur !== 'yetki') return;
@@ -123,21 +128,23 @@ export function usePublicProfileIdentity(username: string | null) {
       oncekiDurum = durum;
     });
     // MISAFIR-1B I-e: oturum değişince (çıkış, misafir ↔ üye, hesap değişimi) önceki oturumun
-    // profili ekrandan hemen kalkar, yoldaki yanıtı yazılmaz. Yeni oturumun okuması odak ya da
-    // `isGuest` değişimiyle başlar; o zaman sahip farklı olduğu için sessiz tazeleme sayılmaz.
+    // profili ekrandan hemen kalkar, yoldaki yanıtı yazılmaz; `kusak` değişince etki yeniden
+    // kurulur ve yeni oturumla bir kez okunur (sahip farklı: sessiz tazeleme sayılmaz). Okuma
+    // belgeyi çıkış/giriş yazımlarının ARDINDAN okur (`kaymakSocial` → `oturumDiskIsi`).
     const kusakAboneligi = onOturumKusagiDegisti(() => {
       sonIstek++;
       ekrandaki.current = null;
       setKaymakProfil(null);
       setKaymakHata(null);
       setKaymakYukleniyor(true);
+      setKusak(oturumKusagi());
     });
     return () => {
       cancelled = true;
       abonelik.remove();
       kusakAboneligi();
     };
-  }, [username, isGuest]));
+  }, [username, isGuest, kusak]));
 
   // Misafir izleme verisi görmez (K-39): kimlik bütün ekranlar için BURADA kapanır.
   const traktSlug = isGuest ? null : kaymakProfil?.profile.traktSlug ?? null;

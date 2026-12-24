@@ -63,7 +63,8 @@ export interface KaymakUserSonucu {
 }
 
 /** Çağıranın ayırt etmesi gereken hata sınıfları. */
-export type AramaHatasi = 'cok_kisa' | 'yetki' | 'bulunamadi' | 'istek_yok' | 'genel';
+/** `oturum_yok`: profil ucu — ne belge ne misafir kipi var (ör. çıkış sürüyor); istek ATILMADI. */
+export type AramaHatasi = 'cok_kisa' | 'yetki' | 'bulunamadi' | 'istek_yok' | 'oturum_yok' | 'genel';
 
 export class KaymakAramaHatasi extends Error {
   /** DISCORD-01 (M529): kök neden (axios hatası) — `genel` altında 522/zaman aşımı ile gerçek
@@ -114,6 +115,9 @@ const sosyalIstek = async (yol: string, govde: Record<string, unknown>, misafire
       ? await misafirMi()
       : { token: await SecureStore.getItemAsync('traktAccessToken'), misafir: false };
     guncel.dogrula();
+    // Misafire açık uçta belgesiz üye isteği (bugün 400) ATILMAZ: çıkışın ortasında başlayan
+    // okuma sahte bir hata ekranı üretirdi. Öteki uçlar bugünkü gibi.
+    if (misafireAcik && !token && !misafir) throw new KaymakAramaHatasi('oturum_yok', 'Oturum yok.');
 
     const res = await axios.post(
       `${KAYMAK_WORKER_URL}${yol}`,
@@ -123,6 +127,7 @@ const sosyalIstek = async (yol: string, govde: Record<string, unknown>, misafire
     guncel.dogrula();
     return res.data;
   } catch (error: any) {
+    if (error instanceof KaymakAramaHatasi) throw error;
     const durum = error?.response?.status;
     const yanit = error?.response?.data;
 
