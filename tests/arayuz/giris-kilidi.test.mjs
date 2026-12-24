@@ -99,7 +99,7 @@ T.ok('Uyusmazlikta tam sayfa ekran + return; token KAYDEDILMEZ', /onUyusmazlik\(
 T.ok('Uyusmazlik gunlugu kimlik tasimaz (yalniz deneme sayisi)', /logWarning\('girisKilidi\.uyusmazlik', new Error\('trakt_hesap_uyusmazligi'\), \{ deneme: String\(kilit\.beklenen\.deneme\) \}\)/.test(uyusmazlikDali));
 T.ok('Kart dugmesi beklentiyi saklar ve Trakt girisini ZORLAR', /onTraktIleDevam=\{handleKartlaTraktGiris\}/.test(ekran)
   && /handleKartlaTraktGiris = async \(\) => \{\s+if \(google\.bagliHesap\) await beklenenTraktHesabiKaydet\(\{ \.\.\.google\.bagliHesap, deneme: 0 \}\);\s+else await beklenenTraktHesabiSil\(\);\s+await traktGirisiniBaslat\(true\);/.test(ekran));
-T.ok('Duz Trakt dugmesi beklentiyi SILER, zorlamaz', /handleTraktLogin = async \(\) => \{\s+await beklenenTraktHesabiSil\(\);\s+await traktGirisiniBaslat\(false\);/.test(ekran)
+T.ok('Duz Trakt dugmesi beklentiyi SILER, zorlamaz', /handleTraktLogin = async \(\) => \{\s+if \(!onay\.current \|\| kilitli\) return;\s+setTraktBasliyor\(true\);\s+try \{\s+await beklenenTraktHesabiSil\(\);\s+await traktGirisiniBaslat\(false\);/.test(ekran)
   && /<TraktGirisDugmesi[^>]*onPress=\{handleTraktLogin\}/.test(ekran));
 T.ok('Tekrar dene: deneme +1, zorunlu giris', /handleTekrarDene = async \(\) => \{\s+if \(!uyusmazlik\) return;\s+await beklenenTraktHesabiKaydet\(\{ \.\.\.uyusmazlik\.beklenen, deneme: uyusmazlik\.beklenen\.deneme \+ 1 \}\);[\s\S]{0,80}traktGirisiniBaslat\(true\)/.test(ekran));
 T.ok('Kart girisi webde prompt=login, native cihazda kart modunu kullanir', webKanca.includes('zorunluGirisAdresi(adres)') && ekran.includes("cihaz.baslat(zorunluGiris ? 'kart' : 'giris')"));

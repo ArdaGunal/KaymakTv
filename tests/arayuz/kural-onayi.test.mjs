@@ -99,7 +99,7 @@ T.ok('Pencere istenen belgeleri gosterir (varsayilan uc belge)', oku('components
 const giris = oku('app/(public)/settings.tsx');
 T.ok('Giris ekrani: her baglanti kendi belgesini acar, gizlilik kutunun disinda',
   ["setAcikBelge('terms')", "setAcikBelge('rules')", "setAcikBelge('privacy')", 'settings:privacyNotice'].every((p) => giris.includes(p))
-  && giris.indexOf('settings:privacyNotice') > giris.indexOf('</TouchableOpacity>', giris.indexOf('settings:termsAcceptance')));
+  && /accessibilityRole="checkbox"[\s\S]*?<\/TouchableOpacity>[\s\S]*?<Text style=\{styles\.checkboxText\}[^>]*>\s*<Trans\s+i18nKey="settings:termsAcceptance[\s\S]*?<\/View>[\s\S]*?settings:privacyNotice/.test(giris));
 T.ok('Giris kutusu isaretsiz baslar', giris.includes('const [isChecked, setIsChecked] = useState(false);'));
 
 T.H('Icerik yazan her servis kapidan gecer (agdan ONCE)');
@@ -166,7 +166,71 @@ const cikis = oku('services/auth/cikisTemizligi.ts');
 T.ok('Onay kayitlari cikista SILINIR (izin listesinde degil)',
   !cikis.includes(KURAL_ONAYI_ANAHTARI) && !cikis.includes(KURAL_ONAYI_BEKLEYEN_ANAHTARI));
 T.ok('Cikis oturum bayragini da sifirlar', oku('context/AuthContext.tsx').includes('kuralOnayiniUnut()'));
-T.ok('Giris kutusu isaretlenince surum cihaza not edilir', oku('app/(public)/settings.tsx').includes('girisOnayiniIsaretle(isChecked)'));
+T.ok('Giris kutusu isaretlenince surum cihaza not edilir', /const onayiDegistir = [^}]+girisOnayiniIsaretle\(yeni\)/.test(giris)
+  && (giris.match(/girisOnayiniIsaretle\(/g) || []).length === 1
+  && giris.includes('onPress={onayiDegistir}'));
+// Kullanıcı A'nın bekleyen notu ekranın yeniden kurulmasında korunur, çıkışta silinir.
+const disk = new Map();
+const depolama = {
+  setItem: async (k, v) => { disk.set(k, v); },
+  removeItem: async k => { disk.delete(k); },
+  getAllKeys: async () => [...disk.keys()],
+  multiRemove: async keys => keys.forEach(k => disk.delete(k)),
+};
+const cihazYukle = () => tsLoader(root, {
+  '@react-native-async-storage/async-storage': { default: depolama },
+  'react-native': { Platform: { OS: 'web' } }, 'expo-image': {},
+  '../library/outbox/types': {}, '../library/hiddenOutbox/types': {},
+  axios: {}, '../utils/secureStorage': {}, '../locales/index': {}, '../utils/errorLog': {},
+  '../store/kuralOnayiStore': {}, '../utils/confirmDialog': {}, '../utils/constants': {},
+});
+const ilkGiris = cihazYukle()('services/kuralOnayiKapisi.ts');
+await ilkGiris.girisOnayiniIsaretle(true);
+const donus = cihazYukle();
+donus('services/kuralOnayiKapisi.ts');
+T.ok('Yeniden yuklenen servis bekleyen notu silmez', disk.get(KURAL_ONAYI_BEKLEYEN_ANAHTARI) === String(KURALLAR_SURUMU));
+disk.set(KURAL_ONAYI_ANAHTARI, String(KURALLAR_SURUMU));
+await donus('services/auth/cikisTemizligi.ts').cihazAnahtarlariniSil();
+T.ok('Normal cikistan sonra B hesabina cihaz veya bekleyen onay kalmaz',
+  !disk.has(KURAL_ONAYI_BEKLEYEN_ANAHTARI) && !disk.has(KURAL_ONAYI_ANAHTARI));
+await ilkGiris.girisOnayiniIsaretle(true);
+await ilkGiris.girisOnayiniIsaretle(false);
+T.ok('Kutuyu kaldirmak bekleyen surumu siler', !disk.has(KURAL_ONAYI_BEKLEYEN_ANAHTARI));
+disk.set(KURAL_ONAYI_ANAHTARI, String(KURALLAR_SURUMU));
+await Promise.all([ilkGiris.girisOnayiniIsaretle(true), ilkGiris.girisOnayiniIsaretle(false)]);
+T.ok('Beklemeden isaretle + kaldir: not geride kalmaz', disk.size === 0, [...disk.keys()].join());
+
+T.H('E4: oturum suresi dolan A, ayni cihazda giren B');
+const sunucu = {};
+const giden = [];
+let kim = 'A', pencereSayisi = 0;
+Object.assign(depolama, {
+  multiGet: async ks => ks.map(k => [k, disk.get(k) ?? null]),
+  multiSet: async ps => ps.forEach(([k, v]) => disk.set(k, v)),
+});
+const paylasilan = tsLoader(root, {
+  '@react-native-async-storage/async-storage': { default: depolama },
+  axios: { default: { post: async (_, g) => {
+    giden.push(`${kim}:${g.onayla ? 'yaz' : 'oku'}`);
+    if (g.onayla) sunucu[kim] = g.surum;
+    return { status: 200, data: { success: true, onayli: !!sunucu[kim], onaySurumu: sunucu[kim] } };
+  } } },
+  '../utils/secureStorage': { getItemAsync: async () => 'belirtec' }, '../locales/index': {},
+  '../utils/errorLog': { logWarning() {} }, '../utils/confirmDialog': {}, '../utils/constants': {},
+  '../store/kuralOnayiStore': { useKuralOnayiStore: { getState: () => ({ iste: async () => { pencereSayisi++; return false; } }) } },
+})('services/kuralOnayiKapisi.ts');
+await paylasilan.girisOnayiniIsaretle(true);
+T.ok('A: ilk icerik yaziminda onay A adina gider', await paylasilan.kuralOnayiSagla() && giden.join() === 'A:yaz');
+T.ok('Sure dolunca cihaz onayi diskte kalir (senaryonun on kosulu)', disk.has(KURAL_ONAYI_ANAHTARI));
+// Bilerek `kuralOnayiniUnut` yok: geç dönen bir A isteği oturum bayrağını yeniden kaldırmış olabilir.
+kim = 'B';
+await paylasilan.girisOnayiniIsaretle(true);
+T.ok('B kutuyu isaretleyince A notu silinir, bekleyen not yazilir',
+  !disk.has(KURAL_ONAYI_ANAHTARI) && disk.get(KURAL_ONAYI_BEKLEYEN_ANAHTARI) === String(KURALLAR_SURUMU));
+T.ok('B: ilk icerik yaziminda onay B adina kaydedilir, pencere cikmaz',
+  await paylasilan.kuralOnayiSagla() && giden.join() === 'A:yaz,B:yaz' && sunucu.B === KURALLAR_SURUMU && pencereSayisi === 0, giden.join());
+await paylasilan.kuralOnayiSagla();
+T.ok('Sonraki yazim yeniden istek atmaz', giden.length === 2);
 const workerDosyasi = path.resolve(root, '..', 'kaymaktv-feedback-worker', 'src', 'lib', 'kurallar.js');
 if (fs.existsSync(workerDosyasi)) {
   const m = fs.readFileSync(workerDosyasi, 'utf8').match(/export const KURALLAR_SURUMU = (\d+);/);

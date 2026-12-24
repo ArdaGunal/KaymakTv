@@ -143,11 +143,20 @@ export async function kuralOnayiZorunlu(): Promise<void> {
  * Giriş ekranındaki «…Topluluk Kuralları… okudum, onaylıyorum» kutusu.
  * İşaretlenince bu sürüm cihaza not edilir; girişten sonraki ilk içerik yazımında sunucuya
  * yazılır ve pencere ayrıca çıkmaz. Kutu kaldırılırsa not silinir.
+ *
+ * Oturum süresi dolunca önceki hesabın cihaz onayı diskte kalır. Onu da burada sileriz: kalırsa kapı
+ * «onaylı» sayar ve yeni girenin onayı kendi hesabına hiç yazılmaz.
  */
 export async function girisOnayiniIsaretle(isaretli: boolean): Promise<void> {
   try {
-    if (isaretli) await AsyncStorage.setItem(KURAL_ONAYI_BEKLEYEN_ANAHTARI, String(KURALLAR_SURUMU));
-    else await AsyncStorage.removeItem(KURAL_ONAYI_BEKLEYEN_ANAHTARI);
+    if (isaretli) {
+      oturumdaOnayli = false;
+      // İkisi de beklemeden sıraya girer: kutu hemen kaldırılırsa silme, bu yazmanın ardından koşar.
+      await Promise.all([
+        AsyncStorage.removeItem(KURAL_ONAYI_ANAHTARI),
+        AsyncStorage.setItem(KURAL_ONAYI_BEKLEYEN_ANAHTARI, String(KURALLAR_SURUMU)),
+      ]);
+    } else await AsyncStorage.removeItem(KURAL_ONAYI_BEKLEYEN_ANAHTARI);
   } catch {
     // Not düşülemedi: pencere ilk içerik yazımında sorar.
   }

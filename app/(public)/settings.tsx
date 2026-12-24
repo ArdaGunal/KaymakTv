@@ -1,5 +1,5 @@
 import { nativeColor } from '../../constants/mobilePalette';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, Platform, useWindowDimensions, ScrollView } from 'react-native';
 
 import { useRouter } from 'expo-router';
@@ -18,7 +18,6 @@ import TraktIleGirKutusu from '../../components/auth/TraktIleGirKutusu';
 import TraktHesapUyusmazligiEkrani from '../../components/auth/TraktHesapUyusmazligiEkrani';
 import { useGoogleHesapGiris } from '../../hooks/useGoogleHesapGiris';
 
-// M502 Faz 0 + D10 — yalnız --google-test APK'sında açık (bkz. utils/googleGirisBayragi.ts).
 import { GOOGLE_GIRIS_ACIK } from '../../utils/googleGirisBayragi';
 import { useTraktGirisiniTamamla, type Uyusmazlik } from '../../hooks/useTraktGirisiniTamamla';
 import { useTraktCihazGirisi } from '../../hooks/useTraktCihazGirisi';
@@ -40,13 +39,12 @@ export default function Login() {
   const [isLangMenuVisible, setIsLangMenuVisible] = useState(false);
   const [acikBelge, setAcikBelge] = useState<YasalBelge | null>(null);
   const [isChecked, setIsChecked] = useState(false);
-  // Adım 4b (M609): kutu Topluluk Kuralları'nı da kapsar; işaretlenen sürüm cihaza not edilir ve
-  // girişten sonraki ilk içerik yazımında sunucuya yazılır (services/kuralOnayiKapisi.ts).
-  useEffect(() => { void girisOnayiniIsaretle(isChecked); }, [isChecked]);
+  const onay = useRef(false);
+  const [traktBasliyor, setTraktBasliyor] = useState(false);
   const router = useRouter();
   // GIRIS-TASARIM-01 (M536): Google giriş durumu BU EKRANDA tutulur — «Trakt ile devam et»
   // kutusu açılınca diğer bütün giriş seçenekleri gizlenir (kullanıcı: tek birincil düğme kalsın).
-  const google = useGoogleHesapGiris();
+  const google = useGoogleHesapGiris(onay);
   // GIRIS-KILIT-02: kartın hesabıyla Trakt'tan dönen farklıysa tam sayfa sakin ekran (diğer seçenekler gizli).
   const [uyusmazlik, setUyusmazlik] = useState<Uyusmazlik | null>(null);
   // Hesap kilidi → bağlama → Google bağlama → oturum: web yönlendirmesi ve cihaz kodu AYNI yoldan.
@@ -67,6 +65,16 @@ export default function Login() {
   const uyariAcik = uyusmazlik !== null;
   const kutuAcik = (GOOGLE_GIRIS_ACIK && google.durum === 'trakt_ile_gir') || uyariAcik || cihazAcik;
   const { width } = useWindowDimensions();
+  const kilitli = isGenerating || traktBasliyor || google.durum === 'calisiyor' || kutuAcik;
+  const onayGerekli = !kilitli && !isChecked;
+  const onayiDegistir = () => {
+    if (kilitli) return;
+    const yeni = !onay.current;
+    onay.current = yeni;
+    setIsChecked(yeni);
+    // Web Trakt dönüşünde ekran yeniden kurulur. Bekleyen not yalnız kullanıcı eylemiyle değişir.
+    void girisOnayiniIsaretle(yeni);
+  };
   const isDesktop = Platform.OS === 'web' && width >= 768;
   const { t, i18n } = useTranslation(['settings', 'common', 'legal']);
 
@@ -77,8 +85,14 @@ export default function Login() {
 
   // Kartla giriş ve yeniden deneme, web'de Trakt'ın hesap seçimini açar.
   const handleTraktLogin = async () => {
-    await beklenenTraktHesabiSil();
-    await traktGirisiniBaslat(false);
+    if (!onay.current || kilitli) return;
+    setTraktBasliyor(true);
+    try {
+      await beklenenTraktHesabiSil();
+      await traktGirisiniBaslat(false);
+    } finally {
+      setTraktBasliyor(false);
+    }
   };
   const handleKartlaTraktGiris = async () => {
     if (google.bagliHesap) await beklenenTraktHesabiKaydet({ ...google.bagliHesap, deneme: 0 });
@@ -152,62 +166,73 @@ export default function Login() {
                   {t('girisAciklama')}
                 </Text>
 
-                {/* 2026-08-21 — kullanım koşulları onayı artık İKİ girişin de
-                    (Trakt + Google) ÜSTÜNDE, tek bir kapı olarak duruyor —
-                    eskiden Trakt butonuyla Google seçeneği arasına sıkışmış
-                    olması, Google'ın ikincil/gizli bir seçenekmiş gibi
-                    algılanmasının bir parçasıydı. */}
-                <TouchableOpacity
-                  style={styles.checkboxContainer}
-                  activeOpacity={0.7}
-                  onPress={() => setIsChecked(!isChecked)}
-                >
-                  {isChecked ? (
-                    <CheckSquare size={20} color={nativeColor('steel', "#3b82f6")} />
-                  ) : (
-                    <Square size={20} color={nativeColor('mutedDeep', "#64748b")} />
-                  )}
-                  <Text style={styles.checkboxText}>
+                <View style={styles.checkboxContainer}>
+                  <TouchableOpacity
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={t('termsAcceptance').replace(/<\/?[12]>/g, '')}
+                    aria-checked={isChecked}
+                    accessibilityState={{ checked: isChecked, disabled: kilitli }}
+                    disabled={kilitli}
+                    style={styles.onayKutusu}
+                    activeOpacity={0.7}
+                    onPress={onayiDegistir}
+                    {...(Platform.OS === 'web' && {
+                      onKeyDownCapture: (e: React.KeyboardEvent) => {
+                        if (e.key !== ' ' && e.key !== 'Enter') return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!e.repeat) onayiDegistir();
+                      },
+                    })}
+                  >
+                    {isChecked ? (
+                      <CheckSquare size={20} color={nativeColor('steel', "#3b82f6")} />
+                    ) : (
+                      <Square size={20} color={nativeColor('mutedDeep', "#64748b")} />
+                    )}
+                  </TouchableOpacity>
+                  {/* Yazı da kutuyu değiştirir. Bağlantılar dokunmayı kendi alır, onay vermez. Ekran okuyucuda
+                      eylem yalnız kutudadır: `accessible` kapalıyken yazı düz metin kalır. */}
+                  <Text style={styles.checkboxText} accessible={false} onPress={onayiDegistir}>
                     <Trans
                       i18nKey="settings:termsAcceptance"
                       components={{
-                        1: <Text onPress={() => setAcikBelge('terms')} style={styles.linkText} />,
-                        2: <Text onPress={() => setAcikBelge('rules')} style={styles.linkText} />,
+                        1: <Text accessibilityRole="link" onPress={() => setAcikBelge('terms')} style={styles.linkText} />,
+                        2: <Text accessibilityRole="link" onPress={() => setAcikBelge('rules')} style={styles.linkText} />,
                       }}
                     />
                   </Text>
-                </TouchableOpacity>
+                </View>
                 {/* M611 · KVKK: Gizlilik Politikası aydınlatmadır, kutuyla ONAYLATILMAZ; yalnız bilgi bağlantısı. */}
                 <Text style={styles.privacyNoticeText}>
                   <Trans
                     i18nKey="settings:privacyNotice"
-                    components={{ 1: <Text onPress={() => setAcikBelge('privacy')} style={styles.linkText} /> }}
+                    components={{ 1: <Text accessibilityRole="link" onPress={() => setAcikBelge('privacy')} style={styles.linkText} /> }}
                   />
                 </Text>
               </>
             </>}
 
-            {/* 🔴 Buradaki `!awaitingTraktLink` KAPISI KALDIRILDI (2026-08-23).
-                Google köprü kartı bu ekrandan gidince, AsyncStorage'ında eski
-                bir bekleyen kayıt taşıyan kullanıcıda o bayrak `true` kalıyor
-                ve Trakt butonunu GİZLİYORDU — yani giriş ekranı HİÇBİR giriş
-                seçeneği göstermeyen bir çıkmaza dönüşürdü. Trakt butonu artık
-                KOŞULSUZ çiziliyor. */}
-            {/* M536: Google + Trakt AYNI ölçüde, alt alta (`TraktGirisDugmesi.tsx`). Kutu açıkken gizli —
-                Google konteyneri ise ASLA unmount edilmez (Madde 231), kendisi gizlenir. */}
+            {/* Yeri hep ayrılır: kutu işaretlenince düğmeler parmağın altından kaymasın. */}
             {!kutuAcik && (
-              <TraktGirisDugmesi etkin={(nativeGiris || webGirisi.etkin) && isChecked} yukleniyor={isGenerating} onPress={handleTraktLogin} />
+              <Text
+                accessibilityLiveRegion="polite"
+                aria-hidden={!onayGerekli}
+                accessibilityElementsHidden={!onayGerekli}
+                importantForAccessibility={onayGerekli ? 'auto' : 'no-hide-descendants'}
+                style={[styles.privacyNoticeText, !onayGerekli && styles.gorunmez]}
+              >
+                {t('common:loginConsentRequired')}
+              </Text>
+            )}
+            {/* M231: GIS hep bağlı kalır. Geçici durumlarda yalnız görünürlüğü değişir. */}
+            {GOOGLE_GIRIS_ACIK && <GoogleGirisDugmesi etkin={isChecked && !kilitli} giris={google} gizli={uyariAcik || cihazAcik} />}
+            {!kutuAcik && (
+              <TraktGirisDugmesi etkin={(nativeGiris || webGirisi.etkin) && isChecked && !kilitli} yukleniyor={isGenerating} onPress={handleTraktLogin} />
             )}
 
             {isGenerating && <Text style={styles.pollingText}>{t('pollingAuth')}</Text>}
             {baglamaModu && !cihazAcik && <Text style={styles.pollingText}>{t('settings:baglamaModuNotu')}</Text>}
-
-            {/* M501 · Google girişi. 🔴 M502 FAZ 0 (kullanıcı, 2026-10-12): KAPALI —
-                düğme `create_new`'i doğrudan çağırıyor → Trakt'lı kullanıcı Google'a
-                basınca İKİNCİ, boş hesap açılıyordu (veri bölünmesi). Kimlik planı
-                Faz 3 (docs/design/KIMLIK_BIRLIGI_PLANI.md) bitince açılır.
-                D10 (2026-10-13): Faz 4–5 testleri için yalnız test APK'sında açık. */}
-            {GOOGLE_GIRIS_ACIK && <GoogleGirisDugmesi etkin={isChecked && !isGenerating} giris={google} gizli={uyariAcik || cihazAcik} />}
 
             {/* Misafir/Vitrin de aynı gerekçeyle koşulsuz görünür (kutu açıkken değil — tek seçenek kalsın). */}
             {!kutuAcik && <>

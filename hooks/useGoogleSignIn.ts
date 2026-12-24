@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform } from 'react-native';
 
 // F8 — Google Identity Services (GIS) entegrasyonu.
@@ -94,6 +95,8 @@ interface UseGoogleSignInResult {
  * doğruluyor (bkz. Worker `HISTORY.md` Madde 201).
  */
 export function useGoogleSignIn(onCredential: (idToken: string, nonce: string) => void): UseGoogleSignInResult {
+  const { i18n } = useTranslation();
+  const locale = i18n.language;
   const [isReady, setIsReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Yeniden çizim tetikleyicisi — `requestRender()` bunu artırır ve aşağıdaki
@@ -182,6 +185,7 @@ export function useGoogleSignIn(onCredential: (idToken: string, nonce: string) =
       // ZATEN DOLU: tekrar çizmek GIS'in mevcut iframe'ini çoğaltırdı.
       if (container.childElementCount > 0) return true;
       google.accounts.id.renderButton(container, {
+        locale,
         type: 'standard',
         // 2026-08-21 — Trakt butonuyla aynı 'filled_blue' iki butonu ayırt
         // edilemez kılıyordu ("Trakt kabak gibi ortada, Google gizli"
@@ -210,7 +214,7 @@ export function useGoogleSignIn(onCredential: (idToken: string, nonce: string) =
       if (tryRender() || attempts >= 20) clearInterval(timer);
     }, 100);
     return () => clearInterval(timer);
-  }, [isReady, renderNonce, buttonElementId]);
+  }, [isReady, renderNonce, buttonElementId, locale]);
 
   return { buttonElementId, isReady, loadError, requestRender };
 }

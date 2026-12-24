@@ -1,6 +1,6 @@
 import React, { useRef, memo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { notify } from '../utils/confirmDialog';
+import { useMisafirGirisIste } from '../hooks/useMisafirGirisIste';
 import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { eylemHatasiniBildir } from '../utils/eylemHatasi';
 import { Star, Plus, Check } from './icons';
@@ -35,6 +35,7 @@ const ShowCard = memo(({ data, progressStatus }: { data: any; progressStatus?: S
   }));
   const { toggleWatchlistStatus } = useLibraryActions();
   const { isGuest } = useAuth();
+  const girisIste = useMisafirGirisIste();
 
   const media = data?.show || data?.movie;
   
@@ -80,10 +81,7 @@ const ShowCard = memo(({ data, progressStatus }: { data: any; progressStatus?: S
     // dönüyor, istek 401 alıyor, geri alınıyordu ve kullanıcı "listeye
     // eklenemedi" gibi YANLIŞ TEŞHİS eden bir mesaj görüyordu. Proje
     // genelindeki desen (EpisodeCheckButton, MediaHero, OptionsModal…).
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return;
-    }
+    if (isGuest) return girisIste();
     if (!traktId || busyRef.current) return;
 
     busyRef.current = true;
