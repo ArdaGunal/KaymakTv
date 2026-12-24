@@ -5,7 +5,8 @@
 // Bölüm puanı sunucuya KONUMLA gider (dizi + sezon + bölüm), bölümün trakt numarası gönderilmez: numara yanlışsa
 // puan sessizce başka bir bölüme yazılıyordu. Numara yalnız yerel mağazanın anahtarıdır.
 import { useLibraryStore } from '../../../store/useLibraryStore';
-import { oturumKorumasiniAl, oturumKusagi } from '../../auth/sessionEpoch';
+import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
+import { puanKaydi, puanOnaylandi } from '../puanKorumasi';
 import { rateEpisodeMedia, rateMedia, removeLocalRating, setLocalRating, unrateEpisodeMedia, unrateMedia } from './ratings';
 
 export type PuanHedefi =
@@ -41,20 +42,18 @@ const sunucuyaYaz = (h: PuanHedefi, puan: number | null) => h.tur === 'episode'
   : (puan == null ? unrateMedia(h.id, h.tur) : rateMedia(h.id, h.tur, puan));
 
 /**
- * Yoldaki yazımlar, kayıt başına. Aynı kayda art arda verilen puanlar SIRAYLA gider: sunucuya son verilen en son varır
- * ve `onayli` her zaman sunucunun kabul ettiği son puandır.
+ * Aynı kayda art arda verilen puanlar SIRAYLA gider: sunucuya son verilen en son varır ve `onayli` her zaman sunucunun
+ * bilinen son puanıdır. Kayıt `puanKorumasi.ts`'te durur; süren eşitleme de ona bakar.
+ *
+ * `puan: null` siler. `bilinen`: mağazada kayıt yokken geri dönülecek puan (akış kartı gösteriyor olabilir).
+ * ASLA THROW ETMEZ.
  */
-const yoldakiler = new Map<string, { zincir: Promise<unknown>; sonSira: number; acik: number; onayli: number | null }>();
-
-/** `puan: null` siler. `bilinen`: mağazada kayıt yokken geri dönülecek puan (akış kartı gösteriyor olabilir). ASLA THROW ETMEZ. */
 export async function puaniYaz(hedef: PuanHedefi, puan: number | null, bilinen: number | null = null): Promise<PuanSonucu> {
   if (!yazilabilir(hedef)) return { durum: 'kimliksiz' };
   const guncel = oturumKorumasiniAl();
-  // Kuşak anahtarda: çıkıştan sonra gelen hesap, öncekinin yoldaki yazımını beklemez.
-  const anahtar = `${oturumKusagi()}:${hedef.tur}:${hedef.id}`;
-  const kayit = yoldakiler.get(anahtar)
-    ?? { zincir: Promise.resolve(), sonSira: 0, acik: 0, onayli: yerelPuan(hedef) ?? bilinen };
-  yoldakiler.set(anahtar, kayit);
+  const kayit = puanKaydi(hedef.tur, hedef.id);
+  if (!kayit.acik) kayit.onayli = yerelPuan(hedef) ?? bilinen;
+  kayit.istenen = puan;
   const sira = ++kayit.sonSira;
   kayit.acik++;
   yereleYaz(hedef, puan);
@@ -66,13 +65,13 @@ export async function puaniYaz(hedef: PuanHedefi, puan: number | null, bilinen: 
   kayit.zincir = is.catch(() => {});
   try {
     await is;
-    kayit.onayli = puan;
+    puanOnaylandi(kayit, puan);
     return { durum: guncel() ? 'tamam' : 'asildi' };
   } catch (hata) {
     if (!guncel() || sira !== kayit.sonSira) return { durum: 'asildi' };
     yereleYaz(hedef, kayit.onayli);
     return { durum: 'hata', hata, onceki: kayit.onayli };
   } finally {
-    if (--kayit.acik === 0) yoldakiler.delete(anahtar);
+    kayit.acik--;
   }
 }

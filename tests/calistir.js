@@ -91,6 +91,7 @@ const TAKIMLAR = [
   { ad: 'ilk-takip', grup: 'arayuz', dosya: 'arayuz/ilk-takip.test.mjs', aciklama: 'Ilk takip notu hesap basina bir kez; tek dolu bolum acilir, kullanici tercihi korunur' },
   { ad: 'puan-sozlesmesi', grup: 'arayuz', dosya: 'arayuz/puan-sozlesmesi.test.mjs', aciklama: 'v1.0.4: bolum puani dizi + sezon + bolum ile gider, tek yazim kapisi, hata / art arda puan / hesap degisimi, Bitirdin paneli' },
   { ad: 'akis-bos', grup: 'arayuz', dosya: 'arayuz/akis-bos.test.mjs', aciklama: 'v1.0.4 Akis bos hali: kimseyi takip etmeyene davet, Topluluga gecis, okunurken iddia yok' },
+  { ad: 'puan-esitleme', grup: 'arayuz', dosya: 'arayuz/puan-esitleme.test.mjs', aciklama: 'v1.0.4: suren esitleme yeni puani ezmez; dusen yazim sunucu puanina doner, magaza ve disk ayni, hesap degisimi' },
   { ad: 'oz-denetim', grup: 'arayuz', dosya: 'arayuz/oz-denetim.test.mjs', aciklama: 'v1.0.4 oz-denetim: takipci ekrani kimligi, cift basma, engel bilgisi beklenir, web rotasi tek istek, okunamadi metinleri' },
   { ad: 'inceleme-sayfasi', grup: 'arayuz', dosya: 'arayuz/inceleme-sayfasi.test.mjs', aciklama: 'v1.0.4 «Tumunu gor» sayfasi: sayfa sayfa okuma, siralama, kendi incelemem, baglantiyla gelinen' },
   { ad: 'inceleme-bolumu', grup: 'arayuz', dosya: 'arayuz/inceleme-bolumu.test.mjs', aciklama: 'v1.0.4 mobil inceleme bolumu: puan ve gizliligi, ilk uc kart, yanit donusu, misafir, okunmadan yazma yok' },
