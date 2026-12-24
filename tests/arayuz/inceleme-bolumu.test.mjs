@@ -62,16 +62,32 @@ test('kendi kartım sayfanın üstündeki canlı puanı gösterir, başkasında 
   assert.equal(e.metin().match(/\/5/g).length, 1, 'Puanı kaldırınca kartımdan da kalkar');
 });
 
-test('ilk üç inceleme görünür, gerisi düğmeyle açılır; bağlantıyla gelinen dördüncü ise liste açıktır', async (t) => {
+const adres = { tur: 'show', id: '1-dark', tmdbId: '2' };
+test('en çok üç kart görünür (benimki dahil); «Tümünü gör» ayrı sayfayı açar, dönünce liste tazelenir', async (t) => {
   const e = bolum(t);
   const liste = ['1', '2', '3', '4', '5'].map((n) => kart(n));
-  await e.ciz(e.durum(liste));
-  assert.doesNotMatch(e.metin(), /metin-4/);
+  await e.ciz(e.durum(liste), { tumuAdres: adres });
+  assert.match(e.metin(), /metin-3/); assert.doesNotMatch(e.metin(), /metin-4/);
+  await e.ciz(e.durum(liste, benim), { tumuAdres: adres });
+  assert.match(e.metin(), /metin-ben.*metin-1.*metin-2/); assert.doesNotMatch(e.metin(), /metin-3/);
   await e.bas('incelemeTumu');
-  assert.match(e.metin(), /metin-5/);
-  const f = bolum(t);
-  await f.ciz(f.durum(liste), { focusReviewId: '4' });
-  assert.match(f.metin(), /metin-4/);
+  assert.deepEqual(JSON.parse(JSON.stringify(e.gidilen)), [{ pathname: '/reviews/[tur]/[id]', params: adres }]);
+  assert.doesNotMatch(e.metin(), /metin-3/, 'liste yerinde uzamaz');
+  await e.don(); assert.deepEqual(e.yenilemeler, [true]);
+  await e.ciz(e.durum(liste.slice(0, 2), benim), { tumuAdres: adres });
+  assert.doesNotMatch(e.metin(), /incelemeTumu/, 'hepsi görünüyorsa düğme yok');
+});
+
+test('bağlantıyla gelinen inceleme burada görünüyorsa kalınır; gerideyse tüm liste onunla BİR kez açılır', async (t) => {
+  const liste = Array.from({ length: 20 }, (_, i) => kart(String(i + 1)));
+  const giden = async (diger, ben, odak) => { const e = bolum(t); const p = { focusReviewId: odak, tumuAdres: adres };
+    await e.ciz(e.durum(diger, ben, { isLoading: true }), p); assert.deepEqual(e.gidilen, [], 'okunmadan gidilmez');
+    await e.ciz(e.durum(diger, ben), p); await e.ciz(e.durum(diger, ben), p); return e.gidilen.map((g) => g.params.yorum); };
+  assert.deepEqual(await giden(liste, null, '2'), []);
+  assert.deepEqual(await giden(liste, benim, 'ben'), []);
+  assert.deepEqual(await giden(liste, null, '7'), ['7']);
+  assert.deepEqual(await giden(liste, null, 'eski'), ['eski'], 'ilk 20 içinde değil');
+  assert.deepEqual(await giden(liste.slice(0, 5), null, 'silinmis'), [], 'liste tam, inceleme yok');
 });
 
 test('liste okunurken ve okunamayınca yazma satırı çıkmaz', async (t) => {

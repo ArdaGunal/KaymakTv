@@ -247,6 +247,7 @@ export default function ShowDetailScreen() {
       onFocusTarget={yorumOdagi.onFocusTarget}
       yazma={yorumOdagi.yazma}
       yapim={{ ad: gorunenBaslik(showData, i18n.language), tur: 'dizi' }}
+      tumuAdres={{ tur: 'show', id: idStr as string, tmdbId: etkinTmdbId }}
       puan={{ deger: userRating, ver: handleRate, kaldir: handleRemoveRating }}
     />
   );

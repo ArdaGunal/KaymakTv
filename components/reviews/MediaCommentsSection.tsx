@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { PenLine, AlertTriangle } from '../icons';
+import { PenLine, AlertTriangle, ChevronRight } from '../icons';
 import { useTranslation } from 'react-i18next';
 import { incelemeHataMetni } from '../../hooks/useMediaReviews';
 import { usePuanGizli } from '../../hooks/usePuanGizli';
@@ -11,12 +11,13 @@ import { notify } from '../../utils/confirmDialog';
 import ReviewItem from './ReviewItem';
 import IncelemeKarti from './IncelemeKarti';
 import { IncelemeGirisNotu, IncelemeYazSatiri } from './IncelemeGiris';
+import type { IncelemeTuru } from '../../hooks/useIncelemeYapimi';
 import WriteReviewSheet, { type IncelemePuani } from './WriteReviewSheet';
 import { REVIEW_LIST_LIMIT } from '../../utils/reviewLimits';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
 import { styles } from './mediaComments.styles';
 
-/** Mobilde ilk açılışta görünen başkalarının incelemesi; gerisi «Tümünü gör»le açılır. */
+/** Mobilde yapım sayfasında görünen kart (benimki dahil); hepsi «Tümünü gör» sayfasında. */
 const ILK_KART = 3;
 
 /**
@@ -43,6 +44,10 @@ interface MediaCommentsSectionProps {
   yapim: { ad: string; tur: 'dizi' | 'film' | 'bolum' };
   /** Sayfanın üstündeki puanla AYNI değer ve aynı kaydetme yolu. */
   puan?: IncelemePuani;
+  /** «Tümünü gör» sayfasının adresi (`app/reviews/[tur]/[id]`); yapım sayfasıyla aynı kimliği taşır. */
+  tumuAdres?: { tur: IncelemeTuru; id: string; tmdbId?: string };
+  /** «Tümünü gör» sayfasının üstü: yalnız kendi kartım ya da yazma satırı. */
+  yalnizBenim?: boolean;
   // ⚠️ Veri kaynağı (F12/Y6, Madde 244): `useMediaReviews` ekranda
   // (`app/{show,movie,episode}/[id].tsx`) bir kez çağrılıp buraya geçilir.
   reviewsState: UseMediaReviewsResult & { canSubmit: boolean };
@@ -65,6 +70,8 @@ export default function MediaCommentsSection({
   bolumSayfasi,
   yapim,
   puan,
+  tumuAdres,
+  yalnizBenim = false,
 }: MediaCommentsSectionProps) {
   const { t } = useTranslation(['media', 'common']);
   const router = useRouter();
@@ -79,7 +86,6 @@ export default function MediaCommentsSection({
     yazma.acildi();
   }, [yazma]);
   const mobil = writeActionVariant === 'input';
-  const [tumu, setTumu] = useState(false);
   // C4 · Vurgu birkaç saniye sonra söner (kalıcı bir çerçeve dikkat dağıtırdı).
   const [vurguAcik, setVurguAcik] = useState(!!focusReviewId);
   const vurguRef = useRef<View>(null);
@@ -137,6 +143,24 @@ export default function MediaCommentsSection({
     yanitaGidildi.current = true;
     router.push((`/activity/${id}` + (yanitVar || isGuest ? '' : '?yorum=1')) as any);
   };
+
+  const tumunuAc = (yorum?: string) => {
+    if (!tumuAdres) return;
+    yanitaGidildi.current = true;
+    const { tur, id, tmdbId } = tumuAdres;
+    router.push({ pathname: '/reviews/[tur]/[id]', params: { tur, id, ...(tmdbId ? { tmdbId } : {}), ...(yorum ? { yorum } : {}) } } as any);
+  };
+  const ilkKartlar = otherReviews.slice(0, myReview ? ILK_KART - 1 : ILK_KART);
+  // Bağlantıyla gelinen inceleme burada görünmüyorsa (geride ya da ilk 20'nin dışında) tüm liste onunla açılır.
+  const odakGizli = mobil && !yalnizBenim && !isGuest && !!focusReviewId && !isLoading && !hasError
+    && myReview?.id !== focusReviewId && !ilkKartlar.some((r) => r.id === focusReviewId)
+    && (reviews.length >= REVIEW_LIST_LIMIT || otherReviews.some((r) => r.id === focusReviewId));
+  const acilanOdak = useRef<string | null>(null);
+  useEffect(() => {
+    if (!odakGizli || !focusReviewId || acilanOdak.current === focusReviewId) return;
+    acilanOdak.current = focusReviewId;
+    tumunuAc(focusReviewId);
+  }, [odakGizli, focusReviewId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ⚠️ v2: Burada eskiden `onPublished?.()` çağrısı vardı — ekranın Trakt
   // verisini tazelemesi için. İki gerekçesi de düştü: (1) inceleme artık
@@ -198,7 +222,7 @@ export default function MediaCommentsSection({
   };
 
   const renderBody = () => {
-    if (isGuest) return null;
+    if (isGuest || (yalnizBenim && !myReview)) return null;
     if (isLoading) {
       return <ActivityIndicator size="small" style={styles.loader} />;
     }
@@ -221,9 +245,7 @@ export default function MediaCommentsSection({
     }
 
     if (mobil) {
-      const odakSirasi = otherReviews.findIndex((review) => review.id === focusReviewId);
-      const hepsi = tumu || odakSirasi >= ILK_KART;
-      const gorunen = hepsi ? otherReviews : otherReviews.slice(0, ILK_KART);
+      const gorunen = yalnizBenim ? [] : ilkKartlar;
       return (
         <View style={styles.kartlar}>
           {myReview && sar(myReview.id, (
@@ -248,9 +270,10 @@ export default function MediaCommentsSection({
               onEngellendi={() => void refresh(true)}
             />
           )))}
-          {gorunen.length < otherReviews.length && (
-            <TouchableOpacity style={styles.tumuBtn} onPress={() => setTumu(true)} activeOpacity={0.8} accessibilityRole="button">
+          {!yalnizBenim && gorunen.length < otherReviews.length && (
+            <TouchableOpacity style={styles.tumuBtn} onPress={() => tumunuAc()} activeOpacity={0.8} accessibilityRole="button">
               <Text style={styles.tumuYazi}>{t('incelemeTumu', { sayi: toplam })}</Text>
+              <ChevronRight size={17} color={MOBILE_PALETTE.steel} />
             </TouchableOpacity>
           )}
         </View>
@@ -285,13 +308,13 @@ export default function MediaCommentsSection({
   const toplam = reviews.length >= REVIEW_LIST_LIMIT ? `${REVIEW_LIST_LIMIT}+` : reviews.length;
 
   return (
-    <View ref={bolumRef} style={styles.section}>
-      <View style={styles.headerRow}>
+    <View ref={bolumRef} style={yalnizBenim ? undefined : styles.section}>
+      {!yalnizBenim && <View style={styles.headerRow}>
         <Text style={styles.sectionTitle}>
           {t('kaymakReviewsTitle', 'İncelemeler')}
         </Text>
         {reviews.length > 0 && <Text style={styles.count}>{toplam}</Text>}
-      </View>
+      </View>}
 
       {renderWriteAction()}
 

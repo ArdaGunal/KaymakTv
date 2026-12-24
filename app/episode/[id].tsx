@@ -179,6 +179,7 @@ export default function EpisodeDetailScreen() {
       bolumSayfasi
       writeActionVariant={layout.isDesktopWeb ? 'default' : 'input'}
       yapim={{ ad: `${showName} · ${title}`, tur: 'bolum' }}
+      tumuAdres={{ tur: 'episode', id: idStr as string, tmdbId: showTmdbId }}
       puan={epTraktId ? { deger: myRating, ver: handleRate, kaldir: handleRemoveRating } : undefined}
       reviewsState={reviewsState}
       focusReviewId={yorumOdagi.focusId}

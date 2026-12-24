@@ -231,6 +231,7 @@ export default function MovieDetailScreen() {
       reviewsState={reviewsState} focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
       yazma={yorumOdagi.yazma} yapim={{ ad: gorunenBaslik(movieData, i18n.language), tur: 'film' }}
+      tumuAdres={{ tur: 'movie', id: idStr as string, tmdbId: movieData?.ids?.tmdb ? String(movieData.ids.tmdb) : (tmdbId as string | undefined) }}
       puan={{ deger: userRating, ver: handleRate, kaldir: handleRemoveRating }}
     />
   );

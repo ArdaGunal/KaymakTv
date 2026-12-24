@@ -481,5 +481,8 @@
   "incelemenOkunamadi": "Couldn't load your own review.",
   "incelemePuanYalnizSen": "Only you can see your rating.",
   "incelemePuanGizli": "Your ratings are hidden in the feed; only you see it on your review.",
+  "incelemeSirala": "Sort by",
+  "incelemeEnYeni": "Newest",
+  "incelemeEnBegenilen": "Most liked",
   "incelemePaylas": "Post"
 }

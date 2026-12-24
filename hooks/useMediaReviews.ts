@@ -64,6 +64,8 @@ export interface UseMediaReviewsResult {
   isTmdbIdPending: boolean;
   /** Kendi incelemem okunamadı: yazma kapalı, «yok» sayılmaz; `refresh` yeniden dener. */
   kendiOkunamadi: boolean;
+  /** Kendi kimliğim; kendi incelemem başka bir listede de çıkarsa ayıklamak için. */
+  kullanici: string | null;
   submitReview: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }>;
   removeReview: () => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number }>;
   toggleReviewLike: (activityId: string) => Promise<void>;
@@ -87,6 +89,8 @@ interface UseMediaReviewsOptions {
    * listelenir ve yazılan inceleme de bölüme bağlanır (ana akışa düşmez).
    */
   episodeNumber?: string;
+  /** Yalnız kendi incelemem okunur; listeyi çağıran kendisi sayfa sayfa okur (`useIncelemeListesi`). */
+  yalnizKendi?: boolean;
 }
 
 export function useMediaReviews({
@@ -95,6 +99,7 @@ export function useMediaReviews({
   mediaTitle,
   tmdbId,
   episodeNumber,
+  yalnizKendi = false,
 }: UseMediaReviewsOptions): UseMediaReviewsResult & { canSubmit: boolean } {
   const { accessToken, isGuest } = useAuth();
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
@@ -144,7 +149,7 @@ export function useMediaReviews({
       try {
         const uye = !!accessToken && !isGuest;
         const [liste, sonuc] = await Promise.all([
-          fetchMediaReviews(mediaId, mediaType, episodeNumber, force, !uye),
+          yalnizKendi ? [] : fetchMediaReviews(mediaId, mediaType, episodeNumber, force, !uye),
           uye ? kendiIncelememiOku({ showId: mediaId, mediaType, tmdbId, episodeNumber }) : UYE_DEGIL,
         ]);
         if (!guncel()) return;
@@ -167,7 +172,7 @@ export function useMediaReviews({
         if (guncel()) setIsLoading(false);
       }
     },
-    [mediaId, mediaType, episodeNumber, tmdbId, epoch, accessToken, isGuest, anahtar]
+    [mediaId, mediaType, episodeNumber, tmdbId, yalnizKendi, epoch, accessToken, isGuest, anahtar]
   );
 
   useEffect(() => {
@@ -264,6 +269,7 @@ export function useMediaReviews({
     submitReview,
     removeReview,
     toggleReviewLike,
+    kullanici: kendi?.kullanici ?? null,
     kendiOkunamadi: !!accessToken && kendi?.durum === 'okunamadi',
     refresh: (sessiz = false) => load(true, sessiz),
   };

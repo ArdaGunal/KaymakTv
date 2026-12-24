@@ -20,6 +20,8 @@ export const styles = StyleSheet.create({
   kartlar: { gap: 10, marginTop: 10 },
   tumuBtn: {
     minHeight: 46,
+    flexDirection: 'row',
+    gap: 4,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

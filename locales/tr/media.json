@@ -473,5 +473,8 @@
   "incelemenOkunamadi": "Kendi incelemen yüklenemedi.",
   "incelemePuanYalnizSen": "Puanını yalnız sen görüyorsun.",
   "incelemePuanGizli": "Puanların akışta gizli; incelemende yalnız sen görürsün.",
+  "incelemeSirala": "Sırala",
+  "incelemeEnYeni": "En yeni",
+  "incelemeEnBegenilen": "En beğenilen",
   "incelemePaylas": "Paylaş"
 }
