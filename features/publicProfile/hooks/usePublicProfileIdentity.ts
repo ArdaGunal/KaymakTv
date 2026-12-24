@@ -10,6 +10,7 @@ import { useAuth } from '../../../context/AuthContext';
 import type { ProfilKimligi } from '../../../components/profile/ProfileHeader';
 import { type PublicProfileError } from './usePublicProfile';
 import { takipMutasyonNesli, useFollowStore } from '../../../store/followStore';
+import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 
 /**
  * Başkasının profili için KİMLİK — Faz T · T3.3 (M338).
@@ -48,13 +49,17 @@ export function usePublicProfileIdentity(username: string | null) {
   // Ekrandaki kimliğin sahibi. Aynı kişiye geri dönülünce (yapım sayfasından
   // «geri», uygulamaya dönüş) profil ekranda kalır, arkada sessizce tazelenir:
   // eskiden her dönüşte iskelet çiziliyor, sekme ve kaydırma yeri kayboluyordu.
+  // MISAFIR-1B I-e: sahip OTURUMLA birlikte tutulur (`kuşak:ad`). Misafir → üye → başka
+  // üye geçişinden sonra öncekinin gördüğü profil (ilişki, gizli bio) «aynı kişi» sayılıp
+  // sessizce ekranda kalmaz.
   const ekrandaki = useRef<string | null>(null);
   const tazeleRef = useRef<() => Promise<void>>(async () => {});
 
   useFocusEffect(useCallback(() => {
+    const sahip = () => oturumKusagi() + ':' + username;
     // Profilden profile geçişte ÖNCEKİ kişinin kimliği bir an bile kalmasın —
     // o arada takip düğmesi eski `userId`'yi hedefleyebilirdi.
-    if (ekrandaki.current !== username) {
+    if (ekrandaki.current !== sahip()) {
       ekrandaki.current = null;
       setKaymakProfil(null);
       setKaymakHata(null);
@@ -68,7 +73,8 @@ export function usePublicProfileIdentity(username: string | null) {
     const tazele = () => {
       const istekNo = ++sonIstek;
       const baslangicNesli = takipMutasyonNesli();
-      const sessiz = ekrandaki.current === username;
+      const istekSahibi = sahip();
+      const sessiz = ekrandaki.current === istekSahibi;
       if (!sessiz) {
         setKaymakYukleniyor(true);
         setKaymakHata(null);
@@ -78,13 +84,16 @@ export function usePublicProfileIdentity(username: string | null) {
           if (cancelled || istekNo !== sonIstek) return;
           // M434: gizlilik kilidi taze /profile ilişkisini, düğme ise TTL'li
           // /graph kopyasını okuyordu. Kabul edilmiş istek "bekliyor" kalıyordu.
-          await useFollowStore.getState().applyProfileConnection(
-            p.profile.userId,
-            p.iliski === 'takip' ? 'following' : p.iliski === 'bekliyor' ? 'pending' : 'none',
-            baslangicNesli,
-          );
+          // MISAFIR-1B I-c: misafirin takip deposu yok; misafir yanıtı (`iliski:'yok'`) depoya yazılmaz.
+          if (!isGuest) {
+            await useFollowStore.getState().applyProfileConnection(
+              p.profile.userId,
+              p.iliski === 'takip' ? 'following' : p.iliski === 'bekliyor' ? 'pending' : 'none',
+              baslangicNesli,
+            );
+          }
           if (cancelled || istekNo !== sonIstek) return;
-          ekrandaki.current = username;
+          ekrandaki.current = istekSahibi;
           setKaymakProfil(p);
         })
         .catch((e) => {
@@ -96,8 +105,9 @@ export function usePublicProfileIdentity(username: string | null) {
           if (sessiz && tur !== 'bulunamadi' && tur !== 'yetki') return;
           ekrandaki.current = null;
           setKaymakProfil(null);
-          // Sunucu bugün profili yalnız üyeye veriyor (400, belge yok): misafire «yüklenemedi»
-          // demek yanlış olur. Uç misafire açılınca bu dala kendiliğinden düşülmez.
+          // Misafir ucu henüz yayında olmayan Worker profili yalnız üyeye veriyor (400, belge
+          // yok): misafire «yüklenemedi» demek yanlış olur. MISAFIR-1B Worker'ı yayına girince
+          // bu dala kendiliğinden düşülmez.
           const girisIster = isGuest && (tur === 'yetki' || (e?.neden as any)?.response?.status === 400);
           setKaymakHata(tur === 'bulunamadi' ? 'not_found' : girisIster ? 'giris_gerekli' : 'generic');
         })
@@ -112,9 +122,20 @@ export function usePublicProfileIdentity(username: string | null) {
       if (durum === 'active' && oncekiDurum !== 'active') void tazele();
       oncekiDurum = durum;
     });
+    // MISAFIR-1B I-e: oturum değişince (çıkış, misafir ↔ üye, hesap değişimi) önceki oturumun
+    // profili ekrandan hemen kalkar, yoldaki yanıtı yazılmaz. Yeni oturumun okuması odak ya da
+    // `isGuest` değişimiyle başlar; o zaman sahip farklı olduğu için sessiz tazeleme sayılmaz.
+    const kusakAboneligi = onOturumKusagiDegisti(() => {
+      sonIstek++;
+      ekrandaki.current = null;
+      setKaymakProfil(null);
+      setKaymakHata(null);
+      setKaymakYukleniyor(true);
+    });
     return () => {
       cancelled = true;
       abonelik.remove();
+      kusakAboneligi();
     };
   }, [username, isGuest]));
 

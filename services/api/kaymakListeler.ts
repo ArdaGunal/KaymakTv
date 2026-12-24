@@ -70,17 +70,32 @@ export function listeHatasiniEsle(govde: unknown, status?: number) {
 const kaymakKimligiGecerli = (id: unknown): id is string =>
   typeof id === 'string' && /^(show|movie)_[0-9a-f]{32}$/.test(id);
 
+/**
+ * MISAFIR-1B I-d · Misafire açık TEK kapı (K-39, K-62). Yalnız iki okuma ucu ve onların depo
+ * anahtarları: başkasının açık listeleri (`user:`) ve liste detayı (`detail:`). Kendi listelerim
+ * (`mine`), eski Trakt bağlantısı (`trakt:`), üyelik, ekleme, düzenleme, taşıma, bildirme ve
+ * aktarım KAPALI. Kanca (`useKaymakListeleri`) ve `gonder` bu tabloyu okur; başka kopya yok.
+ */
+const MISAFIRE_ACIK = { '/list/user': 'user:', '/list/detail': 'detail:' } as const;
+export const misafireAcikListeAnahtariMi = (anahtar: string) =>
+  Object.values(MISAFIRE_ACIK).some(onek => anahtar.startsWith(onek));
+const misafireAcikUcMu = (yol: string) => Object.prototype.hasOwnProperty.call(MISAFIRE_ACIK, yol);
+
 const worker = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL;
 async function gonder<T>(yol: string, govde: object, timeout = 15000): Promise<T> {
   const guncel = oturumKorumasiniAl();
-  const [token, misafir] = await oturumDiskIsi(() => Promise.all([
+  const [token, kip] = await oturumDiskIsi(() => Promise.all([
     SecureStore.getItemAsync('traktAccessToken'), SecureStore.getItemAsync('traktGuestMode'),
   ]));
   guncel.dogrula();
-  if (!token || misafir === 'true') throw new KaymakListeHatasi('oturum_gerekli');
+  // Misafir: kip açık VE belge yok. Belgesiz istek yalnız açık iki uca gider (sunucu zaten
+  // belgesiz okumaya hazır); gövdeye belge alanı hiç konmaz.
+  const misafir = kip === 'true' && !token;
+  if (misafir ? !misafireAcikUcMu(yol) : !token || kip === 'true') throw new KaymakListeHatasi('oturum_gerekli');
   if (!worker) throw new KaymakListeHatasi('sunucu_hatasi');
   try {
-    const { data } = await axios.post<T & { success: boolean }>(worker + yol, { ...govde, traktAccessToken: token }, { timeout });
+    const { data } = await axios.post<T & { success: boolean }>(worker + yol,
+      misafir ? { ...govde } : { ...govde, traktAccessToken: token }, { timeout });
     guncel.dogrula();
     if (data?.success !== true) throw listeHatasiniEsle(data);
     return data;

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
+  Text,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../hooks/useSettings';
 import { useProfilePrivacy } from '../../hooks/useProfilePrivacy';
 import { useDigerCihazlardanCik } from '../../hooks/useDigerCihazlardanCik';
+import { useGirisYontemleri } from '../../hooks/useGirisYontemleri';
 
 const DESKTOP_BREAKPOINT = 768;
 
@@ -34,6 +36,8 @@ export default function AccountSettingsScreen() {
   const { handleLogout, handleDeleteAccount, isLoggingOut, isDeletingAccount } = useSettings();
   const profilePrivacy = useProfilePrivacy();
   const digerCihazlar = useDigerCihazlardanCik();
+  // MISAFIR-1B I-f: Trakt bağlıysa gizlilik yalnız bizde geçerli; Trakt'taki açık profil ayrı.
+  const { traktBagli } = useGirisYontemleri();
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;
 
@@ -111,7 +115,12 @@ export default function AccountSettingsScreen() {
         {!isGuest && accessToken && (
           <SettingsSection
             title={t('settings:privacySection', 'Gizlilik')}
-            footer={profilePrivacy.okunamadi && <OkunamadiNotu onRetry={profilePrivacy.yenidenDene} />}
+            footer={(profilePrivacy.okunamadi || traktBagli) && (
+              <>
+                {profilePrivacy.okunamadi && <OkunamadiNotu onRetry={profilePrivacy.yenidenDene} />}
+                {traktBagli && <Text style={styles.traktUyarisi}>{t('settings:gizliHesapTraktUyarisi')}</Text>}
+              </>
+            )}
           >
             <SettingsSwitchRow
               icon={<Lock size={20} color={nativeColor('steel', "#60a5fa")} />}
@@ -198,5 +207,13 @@ const styles = StyleSheet.create({
     maxWidth: 600,
     alignSelf: 'center',
     paddingHorizontal: 0,
+  },
+  // SettingsSection `footerText` ile aynı görünüm.
+  traktUyarisi: {
+    color: nativeColor('mutedDeep', '#64748b'),
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 6,
+    paddingHorizontal: 4,
   },
 });

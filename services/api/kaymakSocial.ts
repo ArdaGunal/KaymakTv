@@ -1,4 +1,4 @@
-import { oturumKorumasiniAl, oturumKusagi } from '../auth/sessionEpoch';
+import { oturumDiskIsi, oturumKorumasiniAl, oturumKusagi } from '../auth/sessionEpoch';
 import axios from 'axios';
 import { tekUcus } from '../../utils/tekUcus';
 import { geciciseBirKezDaha } from '../../utils/geciciseTekrarla';
@@ -88,7 +88,20 @@ export class KaymakAramaHatasi extends Error {
 export const aramaCokKisaMi = (yanit: any): boolean =>
   yanit?.code === 'cok_kisa' || /en az \d+ karakter/i.test(String(yanit?.message || ''));
 
-const sosyalIstek = async (yol: string, govde: Record<string, unknown>): Promise<any> => {
+/**
+ * MISAFIR-1B I-c · Misafir isteği ancak misafir kipi AÇIK **ve** belge YOKKEN kurulur: gövdede
+ * `misafir: true`, belge alanı hiç yok (sözleşme). Üyenin belgesi okunamazsa (depolama hatası)
+ * buraya gelinmez; hata çağırana gider, misafir gibi istek ATILMAZ. Kip ve belge giriş/çıkış
+ * yazımlarıyla aynı sırada okunur (`oturumDiskIsi`): geçiş anında yarım durum görülmez.
+ */
+async function misafirMi(): Promise<{ token: string | null; misafir: boolean }> {
+  const [token, kip] = await oturumDiskIsi(() => Promise.all([
+    SecureStore.getItemAsync('traktAccessToken'), SecureStore.getItemAsync('traktGuestMode'),
+  ]));
+  return { token, misafir: kip === 'true' && !token };
+}
+
+const sosyalIstek = async (yol: string, govde: Record<string, unknown>, misafireAcik = false): Promise<any> => {
   const guncel = oturumKorumasiniAl();
   if (!KAYMAK_WORKER_URL) throw new Error('EXPO_PUBLIC_KAYMAK_WORKER_URL tanımlı değil.');
 
@@ -97,12 +110,14 @@ const sosyalIstek = async (yol: string, govde: Record<string, unknown>): Promise
     // `Error` olarak kaçıyor ve çağıran onu `genel`e düşürüyordu — kullanıcı
     // "Bir şeyler ters gitti" görüyor, hangi katmanın düştüğü ise hiçbir
     // yerde yazmıyordu (canlıda ısırdı, M333).
-    const token = await SecureStore.getItemAsync('traktAccessToken');
+    const { token, misafir } = misafireAcik
+      ? await misafirMi()
+      : { token: await SecureStore.getItemAsync('traktAccessToken'), misafir: false };
     guncel.dogrula();
 
     const res = await axios.post(
       `${KAYMAK_WORKER_URL}${yol}`,
-      { ...govde, traktAccessToken: token },
+      misafir ? { ...govde, misafir: true } : { ...govde, traktAccessToken: token },
       { headers: { 'Content-Type': 'application/json' }, timeout: 15000 },
     );
     guncel.dogrula();
@@ -163,9 +178,12 @@ export interface KaymakProfil {
  *
  * ⛔ İzleme geçmişi/istatistik DÖNMEZ — onlar hâlâ `usePublicProfile*`
  * ailesinde ve Trakt'tan okunuyor.
+ *
+ * 👤 Misafire açık TEK sosyal uç (MISAFIR-1B I-c, K-39): misafirde yanıt `traktSlug`/`kaymakNo`
+ * taşımaz, `iliski` hep `yok`, gizli hesapta `bio: null`. Öteki `/social/*` uçları belgesiz kalır.
  */
 export const fetchKaymakProfile = async (username: string): Promise<KaymakProfil> => {
-  return (await sosyalIstek('/social/profile', { username })) as KaymakProfil;
+  return (await sosyalIstek('/social/profile', { username }, true)) as KaymakProfil;
 };
 
 /** `/social/graph` yanıtı. `pendingOut` yalnızca KENDİ grafında dolu. */
