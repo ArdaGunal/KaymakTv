@@ -32,5 +32,5 @@ const maraton = Array.from({ length: 47 }, (_, i) => ({
   episodeNumber: `S01E${String(48 - i).padStart(2, '0')}`, activityAt: new Date(t0 - i * 30 * 60_000).toISOString(), likeCount: 0, commentCount: 0,
 }));
 const eskiKayit = { id: 'eski', user: u('B'), activityType: 'watched_movie', showId: 9, mediaType: 'movie', showTitle: 'X', activityAt: new Date(t0 - 5 * 86_400_000).toISOString(), likeCount: 0, commentCount: 0 };
-T.ok('Akis ekrani ayraci ciziyor', /<DaySeparator label=/.test(fs.readFileSync(path.join(root, 'app/(protected)/(tabs)/feed.tsx'), 'utf8')));
+T.ok('Akis ekrani ayraci ciziyor', /<DaySeparator label=/.test(fs.readFileSync(path.join(root, 'features/feed/components/AkisSayfasi.tsx'), 'utf8')));
 T.bitir();

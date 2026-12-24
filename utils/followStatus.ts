@@ -130,3 +130,23 @@ export function resolveFollowAction(status: MediaFollowStatus): FollowAction {
   if (!status.isFollowing) return 'addToWatchlist';
   return status.isWatched ? 'drop' : 'removeFromWatchlist';
 }
+
+/**
+ * Detay sayfasındaki üç nokta menüsünde hangi satırlar ANLAMLI (kullanıcı kararı 2026-12-22:
+ * «zaten izlemiyorsan o yapımı izlemeyi bırakamazsın»). Listeye Ekle ve Paylaş her zaman vardır;
+ * takibe alınıp başlanmamış yapım «Takip Ediliyor» düğmesinden çıkarılır.
+ *   - fragman      → henüz izlenmemişse (karar verirken); izlenince sayfadaki kapak yeter.
+ *   - birak        → yalnız dizi; izleniyorsa «İzlemeyi Bırak», bırakılmışsa «Devam Et».
+ *   - inceleme     → izlenmişse.
+ *   - yenidenIzle  → yalnız film; izlenmişse.
+ *   - gecmisiSil   → silinecek izleme kaydı varsa.
+ */
+export function yapimMenusu(type: MediaType, durum: MediaFollowStatus) {
+  return {
+    fragman: !durum.isWatched,
+    birak: type === 'show' && (durum.isWatched || durum.isDropped),
+    inceleme: durum.isWatched,
+    yenidenIzle: type === 'movie' && durum.isWatched,
+    gecmisiSil: durum.isWatched,
+  };
+}

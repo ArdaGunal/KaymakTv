@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    color: '#dee2f1',
+    color: nativeColor('text', '#dee2f1'),
     fontSize: 24,
     fontWeight: '800',
     letterSpacing: -0.4,

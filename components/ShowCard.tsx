@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { generateMediaSlug } from '../utils/slugHelper';
 import { getProgressBarColor, type ShowProgressStatus } from '../utils/progressBarColor';
 import { getMediaFollowStatus } from '../utils/followStatus';
+import { ilkTakipNotuyla } from '../utils/ilkTakip';
 import { useTranslation } from 'react-i18next';
 import { formatRating } from '../utils/formatRating';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
@@ -88,7 +89,7 @@ const ShowCard = memo(({ data, progressStatus }: { data: any; progressStatus?: S
     busyRef.current = true;
     const guncel = oturumKorumasiniAl();
     try {
-      await toggleWatchlistStatus(traktId, type, isWatchlisted, media);
+      await ilkTakipNotuyla(type, !isWatchlisted, () => toggleWatchlistStatus(traktId, type, isWatchlisted, media));
     } catch (error) {
       if (guncel()) eylemHatasiniBildir(error);
     } finally {
@@ -149,7 +150,7 @@ const ShowCard = memo(({ data, progressStatus }: { data: any; progressStatus?: S
           {data.watchers !== undefined && (
             <>
               <View style={styles.separator} />
-              <Text style={styles.watchersText}>{data.watchers} {t('watching')}</Text>
+              <Text style={styles.watchersText} numberOfLines={1}>{data.watchers} {t('watching')}</Text>
             </>
           )}
         </View>
@@ -267,6 +268,7 @@ const styles = StyleSheet.create({
   watchersText: {
     color: nativeColor('muted', '#a3a3a3'),
     fontSize: 12,
+    flexShrink: 1,
   },
   overviewText: {
     color: '#d4d4d4',

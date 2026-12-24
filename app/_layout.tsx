@@ -17,6 +17,7 @@ import { useWatchedOutbox } from '../hooks/useWatchedOutbox';
 import { usePushRegistration } from '../features/notifications/hooks/usePushRegistration';
 import { useHiddenOutbox } from '../hooks/useHiddenOutbox';
 import WatchedOutboxBanner from '../components/WatchedOutboxBanner';
+import IlkTakipNotu from '../components/IlkTakipNotu';
 import ConfirmHost from '../components/ConfirmHost';
 import KuralOnayiHost from '../components/rules/KuralOnayiHost';
 
@@ -73,6 +74,7 @@ function RootLayoutNav() {
       <SoftUpdateBanner />
       <OfflineBanner />
       <WatchedOutboxBanner />
+      <IlkTakipNotu />
     </>
   );
 }

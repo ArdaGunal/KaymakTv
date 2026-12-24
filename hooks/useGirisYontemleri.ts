@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
+import { useOneGelince } from '../features/feed/hooks/useOneGelince';
 import { getMyProfile } from '../features/feed/services/profile';
 import { googleBagla, GirisYontemiHatasi } from '../services/api/girisYontemi';
 import { traktBaglamaNiyetiYaz } from '../services/auth/baglamaNiyeti';
+import { oturumKusagi } from '../services/auth/sessionEpoch';
 import { hesapSecDurumuKoy } from '../store/hesapSecStore';
 import { notify } from '../utils/confirmDialog';
 import { girisYontemiHataMetni } from '../utils/girisYontemiHataMetni';
@@ -23,16 +25,24 @@ export function useGirisYontemleri() {
   const { accessToken, authProvider, isGuest } = useAuth();
   const router = useRouter();
   const { t } = useTranslation(['settings', 'common']);
-  const [sunucu, setSunucu] = useState<{ googleBagli: boolean; traktBagli: boolean } | null>(null);
+  /**
+   * Son okumanın sonucu, ait olduğu oturumla (`veri: null` = okunamadı). Başka oturumunki
+   * yok sayılır: hesap değişince eskisinin «bağlı» bilgisi görünmez, geç yanıtı da yazılmaz.
+   */
+  const [sonuc, setSonuc] = useState<{ kusak: number; veri: { googleBagli: boolean; traktBagli: boolean } | null } | null>(null);
+  const okundu = sonuc?.kusak === oturumKusagi();
+  const sunucu = okundu ? sonuc?.veri ?? null : null;
   const [calisiyor, setCalisiyor] = useState(false);
   const traktAdi = useBagliTraktHesabi(authProvider === 'trakt');
   const bekleyenIsOnayi = useBekleyenIsOnayi();
 
   const tazele = useCallback(() => {
     if (!accessToken || isGuest) return;
+    const kusak = oturumKusagi();
     getMyProfile(accessToken)
-      .then((p) => setSunucu({ googleBagli: p.googleBagli, traktBagli: p.traktBagli }))
-      .catch(() => setSunucu(null));
+      .then((p) => ({ googleBagli: p.googleBagli, traktBagli: p.traktBagli }))
+      .catch(() => null)
+      .then((veri) => { if (kusak === oturumKusagi()) setSonuc({ kusak, veri }); });
   }, [accessToken, isGuest]);
   useEffect(tazele, [tazele]);
 
@@ -68,5 +78,15 @@ export function useGirisYontemleri() {
     [accessToken, calisiyor, router, t, tazele]
   );
 
-  return { traktBagli, googleBagli, traktAdi, calisiyor, traktBaglaBaslat, googleIleBagla };
+  // Bitmeden «Bağla» düğmesi çizilirse bağlı hesapta yanlış görünür.
+  const yukleniyor = !okundu && !!accessToken && !isGuest;
+  /** Okunamadı: oturum türünden bilinmeyen yöntem «bağlı değil» diye gösterilmez. */
+  const okunamadi = okundu && !sunucu;
+  const yenidenDene = useCallback(() => {
+    setSonuc(null);
+    tazele();
+  }, [tazele]);
+  useOneGelince(yenidenDene, okunamadi);
+
+  return { traktBagli, googleBagli, yukleniyor, okunamadi, yenidenDene, traktAdi, calisiyor, traktBaglaBaslat, googleIleBagla };
 }

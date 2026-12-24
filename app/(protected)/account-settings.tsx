@@ -10,15 +10,15 @@ import { useTranslation } from 'react-i18next';
 
 
 import { useAppBack } from '../../hooks/useAppBack';
-import { useRouter } from 'expo-router';
 import { SettingsHeader } from '../../components/settings/SettingsHeader';
 import { SettingsSection, SettingsSectionDivider } from '../../components/settings/SettingsSection';
 import SettingsRow from '../../components/settings/SettingsRow';
 import SettingsSwitchRow from '../../components/settings/SettingsSwitchRow';
+import OkunamadiNotu from '../../components/settings/OkunamadiNotu';
 import DeleteAccountModal from '../../components/settings/DeleteAccountModal';
 import { GirisYontemleriSection } from '../../components/settings/GirisYontemleriSection';
 import TraktImportSection from '../../components/settings/TraktImportSection';
-import { Lock, LogOut, Trash2 } from '../../components/icons';
+import { Lock, LogOut, MonitorSmartphone, Trash2 } from '../../components/icons';
 import { confirmAsync, notify } from '../../utils/confirmDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../hooks/useSettings';
@@ -30,7 +30,6 @@ const DESKTOP_BREAKPOINT = 768;
 export default function AccountSettingsScreen() {
   const { t } = useTranslation(['settings', 'common']);
   const navigateBack = useAppBack();
-  const router = useRouter();
   const { accessToken, isGuest } = useAuth();
   const { handleLogout, handleDeleteAccount, isLoggingOut, isDeletingAccount } = useSettings();
   const profilePrivacy = useProfilePrivacy();
@@ -103,8 +102,6 @@ export default function AccountSettingsScreen() {
             {/* Kimlik Faz 5 (M520): «Giriş yöntemleri» — eski «Trakt Hesabı» bölümünün yerine. */}
             <GirisYontemleriSection />
             <TraktImportSection />
-            {!!accessToken && <SettingsRow icon={<Lock size={20} color={nativeColor('steel', '#60a5fa')} />}
-              label={t('media:listeAktarBaslik')} onPress={() => router.push('/liste-aktar')} />}
           </>
         )}
 
@@ -112,7 +109,10 @@ export default function AccountSettingsScreen() {
             Eskiden Trakt'tan salt okunuyor ve «Trakt.tv'de yönet» bağlantısı
             veriliyordu; Google-only hesap hiç gizli olamıyordu. */}
         {!isGuest && accessToken && (
-          <SettingsSection title={t('settings:privacySection', 'Gizlilik')}>
+          <SettingsSection
+            title={t('settings:privacySection', 'Gizlilik')}
+            footer={profilePrivacy.okunamadi && <OkunamadiNotu onRetry={profilePrivacy.yenidenDene} />}
+          >
             <SettingsSwitchRow
               icon={<Lock size={20} color={nativeColor('steel', "#60a5fa")} />}
               label={t('settings:privateAccountSwitch', 'Gizli hesap')}
@@ -120,26 +120,24 @@ export default function AccountSettingsScreen() {
                 'settings:privateAccountHint',
                 'Gizli hesapta izlediklerini ve paylaşımlarını yalnızca onayladığın takipçiler görür.'
               )}
-              tintColor={nativeColor('steel', "#60a5fa")}
               value={profilePrivacy.isPrivate}
               onValueChange={gizliligiDegistir}
               disabled={profilePrivacy.isLoading || profilePrivacy.isSaving}
               isLoading={profilePrivacy.isLoading || profilePrivacy.isSaving}
+              okunamadi={profilePrivacy.okunamadi}
             />
           </SettingsSection>
         )}
 
-        {/* Bölüm 2: Hesap Seçenekleri */}
-        <SettingsSection title={t('settings:accountOptions', 'Hesap Seçenekleri')}>
+        {/* Bölüm 2: Oturum */}
+        <SettingsSection title={t('settings:accountOptions', 'Oturum')}>
           <SettingsRow
-            icon={<LogOut size={20} color="#fb923c" />}
+            icon={<LogOut size={20} color={nativeColor('steel', "#60a5fa")} />}
             label={
               isGuest
                 ? t('settings:exitGuestMode', 'Misafir Modundan Çık')
                 : t('logoutReset', 'Çıkış Yap')
             }
-            tintColor="#fb923c"
-            isDestructive
             onPress={handleLogout}
             disabled={isLoggingOut}
           />
@@ -149,26 +147,27 @@ export default function AccountSettingsScreen() {
               <SettingsSectionDivider />
 
               <SettingsRow
-                icon={<LogOut size={20} color={nativeColor('steel', "#60a5fa")} />}
+                icon={<MonitorSmartphone size={20} color={nativeColor('steel', "#60a5fa")} />}
                 label={t('settings:digerCihazlarBaslik')}
-                tintColor={nativeColor('steel', "#60a5fa")}
                 onPress={digerCihazlar.calistir}
                 disabled={digerCihazlar.calisiyor}
-              />
-
-              <SettingsSectionDivider />
-
-              <SettingsRow
-                icon={<Trash2 size={20} color="#f87171" />}
-                label={t('settings:deleteAccount', 'Hesabı Sil')}
-                tintColor="#f87171"
-                isDestructive
-                onPress={() => setDeleteModalVisible(true)}
-                disabled={isDeletingAccount}
               />
             </>
           )}
         </SettingsSection>
+
+        {/* Kırmızı yalnız burada: geri dönüşü olmayan tek eylem. */}
+        {!isGuest && (
+          <SettingsSection>
+            <SettingsRow
+              icon={<Trash2 size={20} color="#f87171" />}
+              label={t('settings:deleteAccount', 'Hesabı Sil')}
+              isDestructive
+              onPress={() => setDeleteModalVisible(true)}
+              disabled={isDeletingAccount}
+            />
+          </SettingsSection>
+        )}
       </ScrollView>
 
       <DeleteAccountModal

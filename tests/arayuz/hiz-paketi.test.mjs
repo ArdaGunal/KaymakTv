@@ -17,7 +17,7 @@ T.ok('Degisiklik yoksa ayni', g(10, 'takip', 'following', false) === 10 && g(10,
 T.ok('Bekleyen istek sayilmaz', g(10, 'yok', 'pending', false) === 10);
 T.ok('Baglanti yuklenirken olcum', g(10, 'takip', 'none', true) === 10);
 T.ok('Eksiye dusmez', g(0, 'takip', 'none', false) === 0);
-for (const f of ['screens/PublicProfileMobile.tsx', 'app/(protected)/user/[slug].web.tsx']) {
+for (const f of ['screens/PublicProfileMobile.tsx', 'screens/PublicProfileDesktop.tsx']) {
   T.ok(`${f}: sayi yardimcidan`, /gosterilenTakipci\(olculenTakipci, takipIliskisi, connectionState, isLoadingConnection\)/.test(oku(f)));
 }
 

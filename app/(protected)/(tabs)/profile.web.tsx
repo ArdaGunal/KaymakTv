@@ -21,6 +21,7 @@ import ListCard from '../../../components/profile/ListCard';
 import { listeBolumu } from '../../../utils/listeBolumu';
 import ListCardSkeleton from '../../../components/profile/ListCardSkeleton';
 import ListsEmptyCard from '../../../components/profile/ListsEmptyCard';
+import { TekrarDeneDugmesi } from '../../../components/settings/OkunamadiNotu';
 import LoginPaywall from '../../../components/LoginPaywall';
 import ProfileStats from '../../../components/profile/ProfileStats';
 import ProfileTabs, { ProfileTabKey } from '../../../components/profile/ProfileTabs';
@@ -191,7 +192,7 @@ export default function ProfileScreenWeb() {
                 <View style={styles.listsSection}>
                   <Text style={styles.carouselTitle}>{t('myLists', 'Listelerim')}</Text>
                   {listeRafi.hata ? (
-                  <TouchableOpacity onPress={listeRafi.yenile}><Text>{t('common:retry')}</Text></TouchableOpacity>
+                  <TekrarDeneDugmesi onPress={listeRafi.yenile} />
                 ) : isListsLoading ? (
                     <ListCardSkeleton cardWidth={DESKTOP_CARD_WIDTH} cardHeight={DESKTOP_CARD_HEIGHT} gap={DESKTOP_CARD_GAP} />
                   ) : (

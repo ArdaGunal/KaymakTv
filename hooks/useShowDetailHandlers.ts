@@ -5,6 +5,9 @@ import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi
 import { notify } from '../utils/confirmDialog';
 import { useLibrarySelector, useLibraryActions } from '../context/LibraryContext';
 import { useAuth } from '../context/AuthContext';
+import { usePuanYaz } from './usePuanYaz';
+
+type PuanlananBolum = { season: number; episode: number; traktId?: number };
 
 interface UseShowDetailHandlersProps {
   traktIdNum: number;
@@ -17,22 +20,15 @@ export function useShowDetailHandlers({
 }: UseShowDetailHandlersProps) {
   // Granüler: yalnızca kullanıcının dizi puanları izlenir — kütüphanedeki
   // ilerleme/watchlist/yorum gibi ilgisiz dilimler artık bu hook'u tetiklemez.
-  const userRatingsEpisodes = useLibrarySelector((s) => s.userRatingsEpisodes);
   const userRatingsShows = useLibrarySelector((s) => s.userRatingsShows);
   // Aksiyon fonksiyonları store'a abone olmaz (bkz. useLibraryActions).
   const {
-    setLocalRating,
-    removeLocalRating,
     unwatchEpisode,
     unwatchLastEpisodePlay,
     rewatchEpisode,
-    // Puan yalnız bizde durur, Trakt'a gitmez (bkz. mutations/ratings.ts).
-    rateMedia,
-    unrateMedia,
-    rateEpisodeMedia,
-    unrateEpisodeMedia,
   } = useLibraryActions();
   const { isGuest } = useAuth();
+  const puanYaz = usePuanYaz();
 
   const [localLoadingOption, setLocalLoadingOption] = useState<'remove' | 'rewatch' | 'last' | null>(null);
   const [snackbarData, setSnackbarData] = useState<{showId: number, season: number, episode: number} | null>(null);
@@ -47,82 +43,13 @@ export function useShowDetailHandlers({
   // token olmadan doğrudan buraya ulaşırsa (örn. ileride eklenecek yeni bir
   // tetikleyici korumayı unutursa) Trakt'a token'sız istek gidip genel bir
   // hata mesajı göstermek yerine, burada da net bir uyarı verilir.
-  const handleRate = useCallback(async (rating: number) => {
-    const guncel = oturumKorumasiniAl();
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return;
-    }
-    // StarSlider zaten 1-10 dahili ölçekte değer döndürür (Trakt ile aynı) — tekrar ×2 yapılmamalı.
-    try {
-      setLocalRating(traktIdNum, 'show', rating);
-      await rateMedia(traktIdNum, 'show', rating);
-    } catch (e) {
-      if (!guncel()) return false;
-      if (userRating != null) setLocalRating(traktIdNum, 'show', userRating);
-      else removeLocalRating(traktIdNum, 'show');
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingSaveError'));
-      console.error(e);
-    }
-  }, [isGuest, traktIdNum, setLocalRating, removeLocalRating, rateMedia, userRating, t]);
+  const handleRate = useCallback((rating: number) => puanYaz({ tur: 'show', id: traktIdNum }, rating), [puanYaz, traktIdNum]);
+  const handleRemoveRating = useCallback(() => puanYaz({ tur: 'show', id: traktIdNum }, null), [puanYaz, traktIdNum]);
 
-  const handleRateEpisode = useCallback(async (episodeTraktId: number, rating: number) => {
-    const guncel = oturumKorumasiniAl();
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return false;
-    }
-    const onceki = userRatingsEpisodes?.find((r: any) => r.episode?.ids?.trakt === episodeTraktId)?.rating;
-    try {
-      setLocalRating(episodeTraktId, 'episode', rating);
-      await rateEpisodeMedia(episodeTraktId, rating);
-      return guncel();
-    } catch (e) {
-      if (!guncel()) return false;
-      if (onceki != null) setLocalRating(episodeTraktId, 'episode', onceki);
-      else removeLocalRating(episodeTraktId, 'episode');
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingSaveError'));
-      console.error(e);
-      return false;
-    }
-  }, [isGuest, setLocalRating, removeLocalRating, rateEpisodeMedia, userRatingsEpisodes, t]);
-
-  const handleRemoveEpisodeRating = useCallback(async (episodeTraktId: number) => {
-    const guncel = oturumKorumasiniAl();
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return false;
-    }
-    const onceki = userRatingsEpisodes?.find((r: any) => r.episode?.ids?.trakt === episodeTraktId)?.rating;
-    try {
-      removeLocalRating(episodeTraktId, 'episode');
-      await unrateEpisodeMedia(episodeTraktId);
-      return guncel();
-    } catch (e) {
-      if (!guncel()) return false;
-      if (onceki != null) setLocalRating(episodeTraktId, 'episode', onceki);
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingRemoveError'));
-      console.error(e);
-      return false;
-    }
-  }, [isGuest, removeLocalRating, unrateEpisodeMedia, t]);
-
-  const handleRemoveRating = useCallback(async () => {
-    const guncel = oturumKorumasiniAl();
-    if (isGuest) {
-      notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
-      return;
-    }
-    try {
-      removeLocalRating(traktIdNum, 'show');
-      await unrateMedia(traktIdNum, 'show');
-    } catch (e) {
-      if (!guncel()) return false;
-      if (userRating != null) setLocalRating(traktIdNum, 'show', userRating);
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:ratingRemoveError'));
-      console.error(e);
-    }
-  }, [isGuest, traktIdNum, removeLocalRating, unrateMedia, t]);
+  const bolumPuani = useCallback((b: PuanlananBolum, rating: number | null) =>
+    puanYaz({ tur: 'episode', id: b.traktId ?? 0, diziId: traktIdNum, sezon: b.season, bolum: b.episode }, rating), [puanYaz, traktIdNum]);
+  const handleRateEpisode = useCallback((bolum: PuanlananBolum, rating: number) => bolumPuani(bolum, rating), [bolumPuani]);
+  const handleRemoveEpisodeRating = useCallback((bolum: PuanlananBolum) => bolumPuani(bolum, null), [bolumPuani]);
 
   const handleUnwatchEpisode = useCallback(async (selectedEpisode: {season: number, episode: number, playCount?: number} | null) => {
     const guncel = oturumKorumasiniAl();

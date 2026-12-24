@@ -1,6 +1,7 @@
 import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo, useRef, useState } from 'react';
 import { eylemHatasiGoster } from '../../utils/eylemHatasi';
+import { tekIslem, yapimKilidi } from '../../utils/tekIslem';
 import {
   View,
   Text,
@@ -106,7 +107,7 @@ const TrackingCardMenu = memo(
         return;
       }
       try {
-        await onToggleDropped();
+        await tekIslem(yapimKilidi('takip', mediaType, id), onToggleDropped);
       } catch (error) {
         console.error('Bırak (gizle) hatası:', error);
         notify(t('common:error'), t('common:actionFailedMessage'));
@@ -115,10 +116,10 @@ const TrackingCardMenu = memo(
 
     const handleToggleFavorite = () => {
       closeMenu();
-      void eylemHatasiGoster(toggleFavoriteStatus(id, mediaType, isFavorited, {
+      void tekIslem(yapimKilidi('favori', mediaType, id), () => eylemHatasiGoster(toggleFavoriteStatus(id, mediaType, isFavorited, {
         ids: { trakt: id, tmdb: tmdbId, slug },
         title,
-      }));
+      })));
     };
 
     const handleShare = async () => {

@@ -18,7 +18,7 @@
 import { useEffect, useState } from 'react';
 import { getUserProfile, TraktUserProfile } from '../../../services/api/social';
 
-export type PublicProfileError = 'not_found' | 'generic';
+export type PublicProfileError = 'not_found' | 'giris_gerekli' | 'generic';
 
 export function usePublicProfile(traktSlug: string | null) {
   const [profile, setProfile] = useState<TraktUserProfile | null>(null);

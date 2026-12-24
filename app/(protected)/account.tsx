@@ -2,7 +2,7 @@ import { nativeColor } from '../../constants/mobilePalette';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useAppBack } from '../../hooks/useAppBack';
-import { Activity, Bell, FileText, Globe, MessageCircle, Rss, ShieldCheck, User, Users } from '../../components/icons';
+import { Activity, Bell, FileText, Globe, MessageCircle, ShieldCheck, User, Users } from '../../components/icons';
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -104,7 +104,7 @@ export default function SettingsScreen() {
 
 
   const dilSatiri = dilBilgisi(currentLanguage);
-  const languageLabel = `${dilSatiri.bayrak} ${dilSatiri.ad}`; // dil adı kendi dilinde (dil kaydı)
+  const languageLabel = dilSatiri.ad; // dil adı kendi dilinde (dil kaydı)
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -123,55 +123,49 @@ export default function SettingsScreen() {
               DEĞİL — Hesap Ayarları'nda (kullanıcı kararı, 2026-09-12): ana
               ekran sadeleşsin. Bkz. app/(protected)/account-settings.tsx. */}
 
-          {/* Yalnızca Google-only kullanıcı için görünür — kendi kendine
-              yeterli bir bileşen, bkz. ProfileUsernameSection.tsx başlığı. */}
-          <ProfileUsernameSection />
-
           {/* M541: eski `GoogleLinkSection` (kalıcı kapalıydı, `GOOGLE_LINK_ENABLED = false`) silindi —
               Google/Trakt bağlama artık Hesap Ayarları → «Giriş yöntemleri» (Kimlik Faz 5, M520). */}
 
-          <SettingsSection title={t('settings:accountPreferences', 'Hesap Tercihleri')}>
+          <SettingsSection title={t('settings:accountPreferences', 'Hesap')}>
+            {/* Misafirde kendi içinde null döner (bkz. bileşen başlığı). */}
+            <ProfileUsernameSection />
             <SettingsRow
               icon={<User size={20} color={nativeColor('steel', "#60a5fa")} />}
               label={t('settings:accountSettings', 'Hesap Ayarları')}
-              tintColor={nativeColor('steel', "#60a5fa")}
               showChevron
               onPress={() => router.push('/(protected)/account-settings')}
             />
           </SettingsSection>
 
-          <SettingsSection title={t('settings:appPreferences', 'Uygulama Tercihleri')}>
-            <SettingsRow
-              icon={<Globe size={20} color={nativeColor('steel', "#60a5fa")} />}
-              label={t('language', 'Dil')}
-              tintColor={nativeColor('steel', "#60a5fa")}
-              value={languageLabel}
-              showChevron
-              onPress={() => setLanguageModalVisible(true)}
-            />
+          <SettingsSection title={t('settings:appPreferences', 'Uygulama')}>
             {/* Bildirimler ve Akış Ayarları (docs/design/notifications.md).
                 Misafire GÖSTERİLMEZ: bildirimler ve akış ayarları kullanıcının
                 Trakt hesabına dayanır, misafirin böyle bir hesabı yoktur. */}
             {!isGuest && accessToken && (
               <>
-                <SettingsSectionDivider />
                 <SettingsRow
                   icon={<Bell size={20} color={nativeColor('steel', "#3b82f6")} />}
                   label={t('notifications:screenTitle', 'Bildirimler')}
-                  tintColor={nativeColor('steel', "#3b82f6")}
                   showChevron
                   onPress={() => router.push('/(protected)/notification-settings')}
                 />
                 <SettingsSectionDivider />
                 <SettingsRow
-                  icon={<Rss size={20} color={nativeColor('steel', '#c084fc')} />}
+                  icon={<Users size={20} color={nativeColor('steel', '#c084fc')} />}
                   label={t('settings:feedSettings', 'Akış Ayarları')}
-                  tintColor={nativeColor('steel', '#c084fc')}
                   showChevron
                   onPress={() => router.push('/(protected)/feed-settings')}
                 />
+                <SettingsSectionDivider />
               </>
             )}
+            <SettingsRow
+              icon={<Globe size={20} color={nativeColor('steel', "#60a5fa")} />}
+              label={t('language', 'Dil')}
+              value={languageLabel}
+              showChevron
+              onPress={() => setLanguageModalVisible(true)}
+            />
             {/* TODO.md → Performans: F13'ten sonra (expo-image + disk cache)
                 disk kullanımı arttı, bu buton artık anlamlı. Web'de
                 kendi içinde null döner (bkz. ClearCacheRow başlığı). */}
@@ -186,51 +180,22 @@ export default function SettingsScreen() {
               in-app modal olarak kalıyor (mevcut bileşen); Gizlilik
               Politikası ise KENDİ URL'i olan (public)/gizlilik.tsx'e
               yönlendiriyor — Play Console'un istediği bağımsız, girişsiz
-              erişilebilen bağlantı budur. */}
-          <SettingsSection title={t('settings:legalSection', 'Yasal')}>
-            <SettingsRow
-              icon={<FileText size={20} color={nativeColor('steel', "#60a5fa")} />}
-              label={t('settings:termsOfUseRowLabel', 'Kullanım Koşulları')}
-              tintColor={nativeColor('steel', "#60a5fa")}
-              showChevron
-              onPress={() => setLegalModalVisible(true)}
-            />
+              erişilebilen bağlantı budur.
+              (v1.0.4 UI: yasal satırlar «Destek ve Yasal» bölümünde.)
 
-            <SettingsSectionDivider />
-
-            <SettingsRow
-              icon={<Users size={20} color={nativeColor('steel', "#60a5fa")} />}
-              label={t('settings:communityRulesRowLabel', 'Topluluk Kuralları')}
-              tintColor={nativeColor('steel', "#60a5fa")}
-              showChevron
-              onPress={() => router.push('/(public)/topluluk-kurallari')}
-            />
-
-            <SettingsSectionDivider />
-
-            <SettingsRow
-              icon={<ShieldCheck size={20} color={nativeColor('steel', "#60a5fa")} />}
-              label={t('settings:privacyPolicyRowLabel', 'Gizlilik Politikası')}
-              tintColor={nativeColor('steel', "#60a5fa")}
-              showChevron
-              onPress={() => router.push('/(public)/gizlilik')}
-            />
-          </SettingsSection>
-
-          {/* Tanılama artık HER ZAMAN görünür (eskiden yalnızca gizli
+              Tanılama artık HER ZAMAN görünür (eskiden yalnızca gizli
               Geliştirici Modu açıkken görünürdü) — "İstek/Öneri/Şikayet"
-              satırı normal kullanıcı için de burada, her zaman en altta.
+              satırı normal kullanıcı için de burada.
               "Geliştirici Paneli" satırı ise hâlâ yalnızca sürüm numarasına
               7 hızlı dokunmayla açılan gizli modda belirir (bkz. yukarıdaki
               handleVersionTap — o jest zaten panele DOĞRUDAN yönlendirir,
               bu satır yalnızca SONRAKİ ziyaretler için kalıcı bir kısayol). */}
-          <SettingsSection title={t('settings:diagnostics', 'Destek & Geri Bildirim')}>
+          <SettingsSection title={t('settings:diagnostics', 'Destek ve Yasal')}>
             {isDeveloperMode && (
               <>
                 <SettingsRow
                   icon={<Activity size={20} color={nativeColor('steel', "#60a5fa")} />}
                   label={t('settings:devPanelRowLabel', 'Geliştirici Paneli')}
-                  tintColor={nativeColor('steel', "#60a5fa")}
                   showChevron
                   onPress={() => router.push('/(protected)/dev-panel')}
                 />
@@ -242,9 +207,35 @@ export default function SettingsScreen() {
             <SettingsRow
               icon={<MessageCircle size={20} color={nativeColor('steel', "#60a5fa")} />}
               label={t('settings:feedbackRowLabel', 'İstek / Öneri / Şikayet')}
-              tintColor={nativeColor('steel', "#60a5fa")}
               showChevron
               onPress={() => setReportModalVisible(true)}
+            />
+
+            <SettingsSectionDivider />
+
+            <SettingsRow
+              icon={<Users size={20} color={nativeColor('steel', "#60a5fa")} />}
+              label={t('settings:communityRulesRowLabel', 'Topluluk Kuralları')}
+              showChevron
+              onPress={() => router.push('/(public)/topluluk-kurallari')}
+            />
+
+            <SettingsSectionDivider />
+
+            <SettingsRow
+              icon={<FileText size={20} color={nativeColor('steel', "#60a5fa")} />}
+              label={t('settings:termsOfUseRowLabel', 'Kullanım Koşulları')}
+              showChevron
+              onPress={() => setLegalModalVisible(true)}
+            />
+
+            <SettingsSectionDivider />
+
+            <SettingsRow
+              icon={<ShieldCheck size={20} color={nativeColor('steel', "#60a5fa")} />}
+              label={t('settings:privacyPolicyRowLabel', 'Gizlilik Politikası')}
+              showChevron
+              onPress={() => router.push('/(public)/gizlilik')}
             />
           </SettingsSection>
 
@@ -315,7 +306,6 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    gap: 20,
     width: '100%',
   },
   contentDesktop: {
@@ -329,7 +319,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   versionText: {
-    color: '#424654',
+    color: nativeColor('mutedDeep', '#748898'),
     fontSize: 12,
     fontWeight: '500',
   },

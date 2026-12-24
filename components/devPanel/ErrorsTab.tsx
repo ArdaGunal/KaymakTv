@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { Copy, Trash2 } from '../icons';
@@ -57,7 +58,7 @@ export default function ErrorsTab({
       {hasEntries && (
         <View style={styles.actions}>
           <TouchableOpacity style={styles.actionButtonSecondary} onPress={onCopy} activeOpacity={0.7}>
-            <Copy size={15} color="#60a5fa" />
+            <Copy size={15} color={nativeColor('steel', '#60a5fa')} />
             <Text style={styles.actionTextSecondary}>{t('settings:errorLogCopyAction')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionButton} onPress={onClear} activeOpacity={0.7}>

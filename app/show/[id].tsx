@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { View, StyleSheet, ScrollView, Platform, UIManager, LayoutAnimation } from 'react-native';
 import DetailHeroSkeleton from '../../components/skeletons/DetailHeroSkeleton';
 
@@ -14,7 +14,9 @@ import { useLibrarySelector, useLibraryActions } from '../../context/LibraryCont
 import { parseMediaSlug } from '../../utils/slugHelper';
 import { paylasimSezonunuAyristir } from '../../utils/paylasimUrl';
 import { eylemHatasiGoster } from '../../utils/eylemHatasi';
+import { ilkTakipNotuyla } from '../../utils/ilkTakip';
 import MediaHero from '../../components/MediaHero';
+import DetayKaydirma from '../../components/detail/DetayKaydirma';
 import { useAppBack } from '../../hooks/useAppBack';
 import MediaCast from '../../components/MediaCast';
 import HorizontalMediaList from '../../components/HorizontalMediaList';
@@ -92,7 +94,7 @@ export default function ShowDetailScreen() {
     tmdbId: Number(showData?.ids?.tmdb ?? tmdbId) || undefined,
   });
 
-  const { backdrop, poster, trailerId } = useShowTmdbGorselleri(etkinTmdbId);
+  const { backdrop, poster, fragman } = useShowTmdbGorselleri(etkinTmdbId);
 
   const sezonOdagi = paylasimSezonunuAyristir(season);
   const [expandedSeasons, setExpandedSeasons] = useState<Record<number, boolean>>({});
@@ -103,6 +105,14 @@ export default function ShowDetailScreen() {
   }, [traktIdNum, sezonOdagi]);
   const [selectedEpisode, setSelectedEpisode] = useState<SelectedEpisode | null>(null);
   const [episodeRatingModalVisible, setEpisodeRatingModalVisible] = useState(false);
+  /** Şu an penceresi açık olan bölüm; geç biten puan yalnız KENDİ penceresini kapatır. */
+  const acikBolum = useRef(selectedEpisode);
+  acikBolum.current = selectedEpisode;
+  const bolumPenceresiniKapat = (bolum: SelectedEpisode) => {
+    if (acikBolum.current !== bolum) return;
+    setEpisodeRatingModalVisible(false);
+    setSelectedEpisode(null);
+  };
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   // "Tekrar İzle" isteği aslında Trakt'a doğru gidiyordu ama kullanıcıya HİÇBİR
   // görsel geri bildirim yoktu (modal kapanıp bitiyordu) — bu yüzden "çalışmıyor
@@ -164,21 +174,13 @@ export default function ShowDetailScreen() {
   };
 
   const handleRateEpisode = async (rating: number) => {
-    if (!selectedEpisode?.traktId) return;
-    const success = await hookHandleRateEpisode(selectedEpisode.traktId, rating);
-    if (success) {
-      setEpisodeRatingModalVisible(false);
-      setSelectedEpisode(null);
-    }
+    if (!selectedEpisode) return;
+    if (await hookHandleRateEpisode(selectedEpisode, rating)) bolumPenceresiniKapat(selectedEpisode);
   };
 
   const handleRemoveEpisodeRating = async () => {
-    if (!selectedEpisode?.traktId) return;
-    const success = await hookHandleRemoveEpisodeRating(selectedEpisode.traktId);
-    if (success) {
-      setEpisodeRatingModalVisible(false);
-      setSelectedEpisode(null);
-    }
+    if (!selectedEpisode) return;
+    if (await hookHandleRemoveEpisodeRating(selectedEpisode)) bolumPenceresiniKapat(selectedEpisode);
   };
 
   const toggleSeason = (seasonNum: number) => {
@@ -214,7 +216,8 @@ export default function ShowDetailScreen() {
         data={showData}
         backdrop={backdrop}
         poster={poster}
-        trailerId={trailerId}
+        fragman={fragman}
+        inceleme={reviewsState.canSubmit ? { ac: yorumOdagi.yazmayiAc, duzenle: !!reviewsState.myReview } : undefined}
         userRating={userRating}
         isWatchlisted={isWatchlisted}
         isWatched={isWatched}
@@ -222,7 +225,7 @@ export default function ShowDetailScreen() {
         isHidden={!!isHidden}
         onRate={handleRate}
         onRemoveRating={handleRemoveRating}
-        onToggleWatchlist={() => eylemHatasiGoster(toggleWatchlistStatus(traktIdNum, 'show', isWatchlisted, showData))}
+        onToggleWatchlist={() => eylemHatasiGoster(ilkTakipNotuyla('show', !isWatchlisted, () => toggleWatchlistStatus(traktIdNum, 'show', isWatchlisted, showData)))}
         onToggleFavorite={() => eylemHatasiGoster(toggleFavoriteStatus(traktIdNum, 'show', isFavorited, showData))}
         onHideFromProgress={() => eylemHatasiGoster(toggleHiddenFromProgress(traktIdNum, 'show', !!isHidden))}
         onDeleteFromHistory={() => eylemHatasiGoster(deleteMediaFromHistory(traktIdNum, 'show'))}
@@ -242,6 +245,10 @@ export default function ShowDetailScreen() {
       reviewsState={reviewsState}
       focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
+      yazma={yorumOdagi.yazma}
+      yapim={{ ad: gorunenBaslik(showData, i18n.language), tur: 'dizi' }}
+      tumuAdres={{ tur: 'show', id: idStr as string, tmdbId: etkinTmdbId }}
+      puan={{ deger: userRating, ver: handleRate, kaldir: handleRemoveRating }}
     />
   );
 
@@ -256,6 +263,7 @@ export default function ShowDetailScreen() {
 
   const overlays = (
     <ShowDetailOverlays
+      incelemeNotu={yorumOdagi.yayinNotu}
       selectedEpisode={selectedEpisode}
       onCloseEpisodeOptions={() => setSelectedEpisode(null)}
       loadingOption={localLoadingOption}
@@ -283,7 +291,7 @@ export default function ShowDetailScreen() {
     return (
       <View style={styles.container}>
         <Stack.Screen options={{ headerShown: false }} />
-        <ScrollView ref={yorumOdagi.scrollRef} contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
           <DetailWebLayout
             metrics={layout}
             backdrop={backdrop}
@@ -322,7 +330,7 @@ export default function ShowDetailScreen() {
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView ref={yorumOdagi.scrollRef} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+      <DetayKaydirma scrollRef={yorumOdagi.scrollRef}>
         
         {/* Y20: MediaHero Trakt/TMDB HAM verisini en çok okuyan bileşen
             (yayın tarihi, süre, tür listesi, puan) — yani beklenmedik bir
@@ -344,8 +352,8 @@ export default function ShowDetailScreen() {
               bölümünden BİLİNÇLİ olarak ayrı (bkz. docs/design/REVIEWS_PLAN.md §4.2). */}
           {diziSayfaSirasi(layout.isDesktopWeb ? 'web' : 'native').map((bolum) => (
             <React.Fragment key={bolum}>
-              {bolum === 'oyuncular' && castSection}
-              {bolum === 'fragman' && <MediaTrailer trailerId={trailerId} noPadding />}
+              {bolum === 'oyuncular' && <View style={styles.webFlush}>{castSection}</View>}
+              {bolum === 'fragman' && <MediaTrailer fragman={fragman} yapimAdi={gorunenBaslik(showData, i18n.language)} noPadding />}
               {bolum === 'yorumlar' && <View style={styles.section}>{commentsSection}</View>}
               {bolum === 'sezonlar' && (
                 <SeasonsListMobile
@@ -362,11 +370,11 @@ export default function ShowDetailScreen() {
                   showMedia={showData}
                 />
               )}
-              {bolum === 'benzerler' && relatedSection}
+              {bolum === 'benzerler' && <View style={styles.webFlush}>{relatedSection}</View>}
             </React.Fragment>
           ))}
         </View>
-      </ScrollView>
+      </DetayKaydirma>
 
       {overlays}
     </View>
@@ -379,7 +387,7 @@ const styles = StyleSheet.create({
   section: { marginBottom: 24 },
   // Masaustu sol sutununda bloklar arasi dikey ritim.
   webBlock: { marginTop: 28 },
-  // MediaCast/HorizontalMediaList kendi 16px yatay dolgusunu tasiyor —
-  // masaustunde ozete gore icerlek kaliyordu, negatif margin hizaliyor.
+  // MediaCast/HorizontalMediaList kendi 16px yatay dolgusunu tasiyor — icerlek
+  // kaliyor, kartlar kenardan akmiyordu; negatif margin hizaliyor (mobil + masaustu).
   webFlush: { marginHorizontal: -16 },
 });

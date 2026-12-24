@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useOneGelince } from '../features/feed/hooks/useOneGelince';
 import { getMyProfile, MyProfile } from '../features/feed/services/profile';
 import { setMySupabaseUserId } from '../features/feed/services/userBlocks';
 
@@ -36,6 +37,7 @@ export function useMyProfile() {
   const { accessToken, isGuest } = useAuth();
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [deneme, setDeneme] = useState(0);
 
   useEffect(() => {
     if (!accessToken || isGuest) {
@@ -63,7 +65,14 @@ export function useMyProfile() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isGuest]);
+  }, [accessToken, isGuest, deneme]);
 
-  return { profile, isLoading, setProfile };
+  const okunamadi = !isLoading && !profile && !!accessToken && !isGuest;
+  const yenidenDene = useCallback(() => {
+    setIsLoading(true);
+    setDeneme((n) => n + 1);
+  }, []);
+  useOneGelince(yenidenDene, okunamadi);
+
+  return { profile, isLoading, okunamadi, yenidenDene, setProfile };
 }

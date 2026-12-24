@@ -6,6 +6,9 @@ import { ChevronLeft, Home, MoreVertical, Play, Star, Heart, Bookmark } from '..
 import ProgressBar from '../ProgressBar';
 import ExpandableText from '../ExpandableText';
 import { formatRuntime } from '../../utils/formatters';
+import { turAdlari } from '../../utils/turAdi';
+import { youtubeAdresi, type Fragman } from '../../utils/fragmanSec';
+import FragmanDilRozeti from '../fragman/FragmanDilRozeti';
 import { formatRating } from '../../utils/formatRating';
 import { MediaFollowStatus } from '../../utils/followStatus';
 import { webHeroStyles as s } from './mediaHeroWeb.styles';
@@ -18,7 +21,7 @@ interface MediaHeroWebViewProps {
   type: 'show' | 'movie';
   data: any;
   poster?: string | null;
-  trailerId?: string | null;
+  fragman?: Fragman | null;
   userRating?: number | null;
   isFavorited?: boolean;
   hasProgress: boolean;
@@ -54,7 +57,7 @@ export default function MediaHeroWebView({
   type,
   data,
   poster,
-  trailerId,
+  fragman,
   userRating,
   isFavorited,
   hasProgress,
@@ -111,7 +114,7 @@ export default function MediaHeroWebView({
           </Text>
 
           {!!data?.genres?.length && (
-            <Text style={s.genres} numberOfLines={1}>{data.genres.join(', ')}</Text>
+            <Text style={s.genres} numberOfLines={1}>{turAdlari(data.genres, t)}</Text>
           )}
 
           {!!kotaMetni && <Text style={s.pillText}>{kotaMetni}</Text>}
@@ -180,16 +183,19 @@ export default function MediaHeroWebView({
         </View>
       </View>
 
-      {!!trailerId && trailerId !== 'null' && (
+      {!!fragman && (
         <View style={s.trailerSection}>
-          <Text style={s.sectionTitle}>{t('trailer')}</Text>
+          <View style={s.trailerBaslik}>
+            <Text style={s.sectionTitle}>{t('trailer')}</Text>
+            <FragmanDilRozeti dil={fragman.dil} />
+          </View>
           <TouchableOpacity
             style={s.trailerCard}
             activeOpacity={0.85}
-            onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${trailerId}`)}
+            onPress={() => Linking.openURL(youtubeAdresi(fragman.key))}
           >
             <Image
-              source={{ uri: `https://img.youtube.com/vi/${trailerId}/hqdefault.jpg` }}
+              source={{ uri: `https://img.youtube.com/vi/${fragman.key}/hqdefault.jpg` }}
               style={s.trailerImage}
               contentFit="cover"
               transition={200}

@@ -4,4 +4,5 @@
 export * from './mutations/progress';
 export * from './mutations/collections';
 export * from './mutations/ratings';
+export * from './mutations/puanYazimi';
 export * from './mutations/sonIzleme';

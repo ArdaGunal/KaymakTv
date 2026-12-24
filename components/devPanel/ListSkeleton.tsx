@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import SkeletonLoader from '../SkeletonLoader';
@@ -20,10 +21,10 @@ export default function ListSkeleton() {
 
 const styles = StyleSheet.create({
   row: {
-    backgroundColor: '#111827',
+    backgroundColor: nativeColor('surface', '#111827'),
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: nativeColor('border', 'rgba(255,255,255,0.06)'),
     padding: 14,
   },
 });

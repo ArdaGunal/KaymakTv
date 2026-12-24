@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { ilerlemedenBolumSayisi } from '../utils/izlemeSayisi';
 import { geriAlmaSor } from '../utils/izlemeGeriAlma';
 import { usePaylasim } from './usePaylasim';
+import { usePuanYaz } from './usePuanYaz';
 import { chooseAsync, notify } from '../utils/confirmDialog';
 import { useTranslation } from 'react-i18next';
 import { useLibrary } from '../context/LibraryContext';
@@ -11,15 +12,17 @@ import { atlananPlan, planToplami, planTekBolumMu, SezonListesi } from '../utils
 import { sezonEvreniKur } from '../utils/sezonEvreni';
 import { getShowSeasons } from '../services/traktApi';
 import { logWarning } from '../utils/errorLog';
+import { generateEpisodeSlug } from '../utils/slugHelper';
 import { useAuth } from '../context/AuthContext';
 
 interface UseEpisodeActionsArgs {
   showTraktId: number;
   season: number;
   episode: number;
+  /** Yalnız yerel puan anahtarı; sunucuya dizi + sezon + bölüm gider. Bilinmiyorsa 0. */
   epTraktId: number;
-  /** Paylaş bağlantısı için ham slug (URL'deki `id` parametresi). */
-  slug: string;
+  /** Dizinin adresteki adı; paylaşım bağlantısı bununla kurulur (adresin kendisiyle değil). */
+  showSlug: string;
   showName: string;
   /** Ekranda hazır tam sezon listesi (masaüstü web rayı). Yoksa basışta çekilir. */
   tumSezonlar?: SezonListesi[] | null;
@@ -65,7 +68,7 @@ export function useEpisodeActions({
   season,
   episode,
   epTraktId,
-  slug,
+  showSlug,
   showName,
   tumSezonlar,
 }: UseEpisodeActionsArgs) {
@@ -73,56 +76,28 @@ export function useEpisodeActions({
   const paylasHedefi = usePaylasim();
   const { isGuest } = useAuth();
   const {
-    setLocalRating,
-    removeLocalRating,
-    rateEpisodeMedia,
-    unrateEpisodeMedia,
     showProgressMap,
-    userRatingsEpisodes,
     unwatchEpisode,
     unwatchLastEpisodePlay,
     markEpisodeAsWatched,
     planiIsaretle,
   } = useLibrary();
 
+  const puanYaz = usePuanYaz();
   const [isCheckLoading, setIsCheckLoading] = useState(false);
 
   /** Bu bölümün izleme sayısı (0 = izlenmedi) — 1.0.1 Dal 4 `2x` rozeti ve geri alma seçimi. */
   const playCount = ilerlemedenBolumSayisi(showProgressMap[showTraktId], season, episode);
   const isWatchedLocal = playCount > 0;
 
-  const oncekiPuan = userRatingsEpisodes?.find((r: any) => r.episode?.ids?.trakt === epTraktId)?.rating;
-  const rate = useCallback(async (val: number) => {
-    const guncel = oturumKorumasiniAl();
-    // StarSlider zaten 1-10 dahili ölçekte değer döndürür (Trakt ile aynı) — tekrar ×2 yapılmamalı.
-    try {
-      setLocalRating(epTraktId, 'episode', val);
-      await rateEpisodeMedia(epTraktId, val);
-      return guncel();
-    } catch (e) {
-      if (!guncel()) return false;
-      if (oncekiPuan != null) setLocalRating(epTraktId, "episode", oncekiPuan);
-      else removeLocalRating(epTraktId, "episode");
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingSaveError'));
-      console.error(e);
-      return false;
-    }
-  }, [epTraktId, rateEpisodeMedia, setLocalRating, removeLocalRating, oncekiPuan, t]);
-
-  const clearRating = useCallback(async () => {
-    const guncel = oturumKorumasiniAl();
-    try {
-      removeLocalRating(epTraktId, 'episode');
-      await unrateEpisodeMedia(epTraktId);
-      return guncel();
-    } catch (e) {
-      if (!guncel()) return false;
-      if (oncekiPuan != null) setLocalRating(epTraktId, 'episode', oncekiPuan);
-      notify(t('common:error'), t(akisYazimHataAnahtari(e) ?? 'common:episodeRatingRemoveError'));
-      console.error(e);
-      return false;
-    }
-  }, [epTraktId, unrateEpisodeMedia, removeLocalRating, setLocalRating, oncekiPuan, t]);
+  const rate = useCallback(
+    (val: number) => puanYaz({ tur: 'episode', id: epTraktId, diziId: showTraktId, sezon: season, bolum: episode }, val),
+    [puanYaz, epTraktId, showTraktId, season, episode]
+  );
+  const clearRating = useCallback(
+    () => puanYaz({ tur: 'episode', id: epTraktId, diziId: showTraktId, sezon: season, bolum: episode }, null),
+    [puanYaz, epTraktId, showTraktId, season, episode]
+  );
 
   const toggleWatched = useCallback(async () => {
     const guncel = oturumKorumasiniAl();
@@ -204,11 +179,14 @@ export function useEpisodeActions({
   }, [isGuest, season, episode, isWatchedLocal, playCount, showProgressMap, showTraktId, unwatchEpisode, unwatchLastEpisodePlay, markEpisodeAsWatched, planiIsaretle, t, tumSezonlar]);
 
   const share = useCallback(async () => {
-    await paylasHedefi(
-      { tur: 'episode', id: slug },
+    // Adresteki son sayıya güvenilmez: kartlar 0, eski bağlantılar DİZİNİN kimliğini taşıyor; önizleme sunucusu
+    // bölümün kendi kimliğini arıyor. Kimlik 0 ise bağlantı kurulmaz, sonuç `basarisiz` gelir.
+    const sonuc = await paylasHedefi(
+      { tur: 'episode', id: generateEpisodeSlug(showTraktId, showSlug, showName, season, episode, epTraktId) },
       `${showName} S${season} E${episode} ${t('shareEpisodeMsg', 'bölümüne göz at!')}`,
     );
-  }, [paylasHedefi, slug, showName, season, episode, t]);
+    if (sonuc === 'basarisiz') notify(t('common:error'), t('common:paylasilamadi'));
+  }, [paylasHedefi, showTraktId, showSlug, showName, season, episode, epTraktId, t]);
 
   /** Misafirse uyarır ve `false` döner — puanlama yüzeyleri bunu kullanır. */
   const guardGuest = useCallback(() => {

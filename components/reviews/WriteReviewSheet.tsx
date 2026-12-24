@@ -1,24 +1,37 @@
 import SpoilerDugmesi, { SpoilerUyarisi } from '../../components/SpoilerDugmesi';
+import RatingModal from '../modals/RatingModal';
+import { formatRating } from '../../utils/formatRating';
 import { useSpoilerEditor } from '../../hooks/useSpoilerEditor';
-import { nativeColor, nativeTint } from '../../constants/mobilePalette';
-import React, { useState, useEffect, useMemo } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   Modal,
   TouchableOpacity,
   TextInput,
-  KeyboardAvoidingView,
+  ScrollView,
+  Keyboard,
   Platform,
+  KeyboardAvoidingView,
   Switch,
   ActivityIndicator,
 } from 'react-native';
-import { X, Send, AlertTriangle } from '../icons';
+import { X, AlertTriangle, ChevronRight } from '../icons';
 import { useTranslation } from 'react-i18next';
 import { incelemeHataMetni, IncelemeHataNedeni } from '../../hooks/useMediaReviews';
 import { MAX_REVIEW_CHARS, MIN_REVIEW_CHARS } from '../../utils/reviewLimits';
 import { confirmAsync } from '../../utils/confirmDialog';
+import { styles, SPOILER_IZI } from './writeReview.styles';
+import { MOBILE_PALETTE } from '../../constants/mobilePalette';
+
+/** Yapım sayfasının puanı: değer kütüphaneden gelir, kaydetme sayfanın kendi yoludur. */
+export interface IncelemePuani {
+  /** 1–10; puan yoksa boş. */
+  deger: number | null | undefined;
+  ver: (puan: number) => unknown;
+  kaldir: () => unknown;
+}
 
 /**
  * İnceleme yazma/düzenleme ekranı.
@@ -44,6 +57,12 @@ interface WriteReviewSheetProps {
   /** Düzenleme modunda mevcut inceleme metni (bizim DB'mizden). */
   initialBody?: string;
   initialSpoiler?: boolean;
+  /** Bölüm incelemesi ana akışa düşmez (`in_feed`); alttaki not buna göre değişir. */
+  bolumSayfasi?: boolean;
+  yapimAdi: string;
+  puan?: IncelemePuani;
+  /** Puanlarım akışta gizli: puan satırında söylenir. */
+  puanGizli?: boolean;
   onSubmit: (body: string, spoiler: boolean) => Promise<{ ok: true } | { ok: false; neden: IncelemeHataNedeni; durum?: number; askiMetni?: string | null }>;
 }
 
@@ -53,9 +72,22 @@ export default function WriteReviewSheet({
   isSubmitting,
   initialBody,
   initialSpoiler,
+  bolumSayfasi = false,
+  yapimAdi,
+  puan,
+  puanGizli = false,
   onSubmit,
 }: WriteReviewSheetProps) {
-  const { t } = useTranslation(['media', 'common']);
+  const { t } = useTranslation(['media', 'common', 'feed']);
+  const insets = useSafeAreaInsets();
+  const girdiRef = useRef<TextInput>(null);
+  const [puanAcik, setPuanAcik] = useState(false);
+  const [klavyeAcik, setKlavyeAcik] = useState(false);
+  useEffect(() => {
+    const ac = Keyboard.addListener('keyboardDidShow', () => setKlavyeAcik(true));
+    const kapa = Keyboard.addListener('keyboardDidHide', () => setKlavyeAcik(false));
+    return () => { ac.remove(); kapa.remove(); };
+  }, []);
   const [inputText, setInputText] = useState('');
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -66,7 +98,7 @@ export default function WriteReviewSheet({
   // önlenmeliydi. Trakt'a yazmayı bıraktığımız için (docs/design/REVIEWS_PLAN.md v2)
   // tek gerçek kaynak KENDİ satırımız — çağıran onu `initialBody` ile geçiyor.
   const trimmed = inputText.trim();
-  const { girdiProps, spoilerEkle, uyari, degismedi, uzunluk: charCount } = useSpoilerEditor(inputText, setInputText);
+  const { girdiProps, spoilerEkle, uyari, degismedi, uzunluk: charCount } = useSpoilerEditor(inputText, setInputText, girdiRef);
   const isTooShort = charCount > 0 && charCount < MIN_REVIEW_CHARS;
   const isTooLong = charCount > MAX_REVIEW_CHARS;
   const canSend = charCount >= MIN_REVIEW_CHARS && !isTooLong && !isSubmitting;
@@ -78,6 +110,7 @@ export default function WriteReviewSheet({
       setInputText(initialBody ?? '');
       setIsSpoiler(!!initialSpoiler);
       setErrorMessage(null);
+      setPuanAcik(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -116,7 +149,7 @@ export default function WriteReviewSheet({
       t('reviewDiscardTitle', 'İncelemeden çıkılsın mı?'),
       t('reviewDiscardText', 'Yazdıkların kaydedilmeyecek.'),
       t('reviewDiscardConfirm', 'Vazgeç'),
-      t('common:cancel')
+      t('feed:keepEditing')
     );
     if (confirmed) onClose();
   };
@@ -137,234 +170,122 @@ export default function WriteReviewSheet({
     return { text: t('reviewHintCount', { chars: charCount, max: MAX_REVIEW_CHARS }), isError: false };
   }, [charCount, isTooShort, isTooLong, t]);
 
+  const puanSec = () => {
+    Keyboard.dismiss();
+    setPuanAcik(true);
+  };
+
   // onRequestClose = Android geri tuşu — o da onay akışından geçmeli.
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleRequestClose}>
-      {/* iOS: padding; Android: height — bkz. WriteCommentSheet'teki aynı not. */}
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleRequestClose}
+      // `autoFocus` Android penceresinde imleci koyuyor ama klavyeyi açmıyordu.
+      onShow={() => { if (!initialBody) setTimeout(() => girdiRef.current?.focus(), 80); }}>
+      {/* Android kapanan klavyeye gezinme çubuğu kadar yükseklik bildiriyor; kapalıyken pay eklenmezse boşluk kalmaz. */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.modalOverlay}
+        behavior="padding"
+        enabled={Platform.OS === 'ios' || klavyeAcik}
+        style={[styles.modalOverlay, { paddingTop: insets.top + 8 }]}
       >
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { paddingBottom: klavyeAcik ? 12 : insets.bottom + 16 }]}>
           <View style={styles.header}>
-            <Text style={styles.title}>
-              {initialBody ? t('editReview', 'İncelemeni Düzenle') : t('writeReview', 'İnceleme Yaz')}
-            </Text>
+            <View style={styles.basliklar}>
+              <Text style={styles.title}>
+                {initialBody ? t('editReview', 'İncelemeni Düzenle') : t('writeReview', 'İnceleme Yaz')}
+              </Text>
+              <Text style={styles.yapim} numberOfLines={1}>{yapimAdi}</Text>
+            </View>
             <TouchableOpacity
               onPress={handleRequestClose}
               style={styles.closeBtn}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={t('close')}
             >
-              <X color="#fff" size={24} />
+              <X color={MOBILE_PALETTE.muted} size={22} />
             </TouchableOpacity>
           </View>
 
-          <View style={styles.inputSection}>
-              <View style={styles.inputHeader}>
-                <SpoilerDugmesi onPress={spoilerEkle} disabled={isSubmitting} />
-                {/* Switch'i TouchableOpacity ile SARMAMAK önemli — bkz.
-                    WriteCommentSheet'teki aynı not (çift tetikleme). */}
-                <View style={styles.spoilerToggle}>
-                  <Switch
-                    value={isSpoiler}
-                    onValueChange={setIsSpoiler}
-                    trackColor={{ false: '#3f3f46', true: nativeColor('primary', '#3b82f6') }}
-                    thumbColor={Platform.OS === 'ios' ? '#fff' : isSpoiler ? '#fff' : nativeColor('muted', '#a3a3a3')}
-                  />
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => setIsSpoiler((v) => !v)}
-                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-                  >
-                    <Text style={styles.spoilerText}>{t('containsSpoiler')}</Text>
+          {/* Klavye açık küçük ekranda orta kısım kayar; «Paylaş» hep görünür kalır. */}
+          <ScrollView style={styles.orta} contentContainerStyle={styles.ortaIcerik} keyboardShouldPersistTaps="handled">
+            <TextInput
+              style={[styles.textInput, hint.isError && styles.inputError]}
+              placeholder={t('reviewPlaceholder', 'Bu yapım hakkında ne düşünüyorsun?')}
+              placeholderTextColor={MOBILE_PALETTE.mutedDeep}
+              value={inputText}
+              {...girdiProps}
+              multiline
+              textAlignVertical="top"
+              editable={!isSubmitting}
+              // `maxLength` YOK — bilinçli: kullanıcı sınırı aşan metnini
+              // sessizce kırpmak yerine, ne kadar aştığını ipucu satırında
+              // görüp kendisi kısaltsın.
+            />
+            <View style={styles.hintRow}>
+              <SpoilerDugmesi onPress={spoilerEkle} disabled={isSubmitting} />
+              <View style={styles.hint}>
+                {hint.isError && <AlertTriangle size={13} color="#ef4444" />}
+                <Text style={[styles.hintText, hint.isError && styles.hintTextError]}>{hint.text}</Text>
+              </View>
+            </View>
+            <SpoilerUyarisi gorunur={uyari} degismedi={degismedi} />
+
+            <View style={styles.satirlar}>
+              {puan && (
+                <>
+                  <TouchableOpacity style={styles.satir} onPress={puanSec} disabled={isSubmitting} activeOpacity={0.7} accessibilityRole="button">
+                    <Text style={[styles.satirAd, styles.satirBosluk]}>{t('incelemePuanin')}</Text>
+                    <Text style={[styles.satirDeger, !!puan.deger && styles.puanDeger]}>
+                      {puan.deger ? `${formatRating(puan.deger)}/5` : t('incelemePuanVer')}
+                    </Text>
+                    <ChevronRight size={18} color={MOBILE_PALETTE.mutedDeep} />
                   </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={[styles.inputRow, hint.isError && styles.inputError]}>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder={t('reviewPlaceholder', 'Bu yapım hakkında ne düşünüyorsun?')}
-                  placeholderTextColor={nativeColor('muted', "#a3a3a3")}
-                  value={inputText}
-                  {...girdiProps}
-                  multiline
-                  // `maxLength` YOK — bilinçli: kullanıcı sınırı aşan metnini
-                  // sessizce kırpmak yerine, ne kadar aştığını ipucu satırında
-                  // görüp kendisi kısaltsın.
-                  autoFocus={!initialBody}
-                />
-                <TouchableOpacity
-                  style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
-                  onPress={handleSend}
-                  disabled={!canSend}
-                >
-                  {isSubmitting ? (
-                    <ActivityIndicator size="small" />
-                  ) : (
-                    <Send size={20} color={canSend ? '#fb923c' : nativeColor('mutedDeep', '#475569')} />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              <SpoilerUyarisi gorunur={uyari} degismedi={degismedi} />
-              <View style={styles.hintRow}>
-                {hint.isError && (
-                  <AlertTriangle size={13} color="#ef4444" style={{ marginRight: 5 }} />
-                )}
-                <Text style={[styles.hintText, hint.isError && styles.hintTextError]}>
-                  {hint.text}
-                </Text>
-              </View>
-
-              {errorMessage && (
-                <View style={styles.errorBox}>
-                  <AlertTriangle size={13} color="#ef4444" />
-                  <Text style={styles.errorText}>{errorMessage}</Text>
-                </View>
+                  {puanGizli && !!puan.deger && <Text style={styles.gizliNot}>{t('incelemePuanGizli')}</Text>}
+                  <View style={styles.cizgi} />
+                </>
               )}
+              {/* Switch'i TouchableOpacity ile SARMAMAK önemli (çift tetikleme). */}
+              <View style={styles.satir}>
+                <TouchableOpacity style={styles.satirAdAlani} onPress={() => setIsSpoiler((v) => !v)} disabled={isSubmitting} activeOpacity={0.7}>
+                  <Text style={styles.satirAd}>{t('containsSpoiler')}</Text>
+                </TouchableOpacity>
+                <Switch value={isSpoiler} onValueChange={setIsSpoiler} disabled={isSubmitting}
+                  trackColor={SPOILER_IZI} thumbColor={isSpoiler ? MOBILE_PALETTE.text : MOBILE_PALETTE.muted}
+                  accessibilityLabel={t('containsSpoiler')} />
+              </View>
+            </View>
 
-              <Text style={styles.footnote}>
-                {/* Fallback metni çeviri anahtarıyla AYNI şeyi söylemeli:
-                    v2'de inceleme Trakt'a GİTMİYOR. (Bayat fallback yalnızca
-                    i18n yüklenemediğinde görünürdü ama yine de yalan olurdu.) */}
-                {t('reviewPublishNote', 'İncelemen KaymakTV akışında yayınlanır.')}
-              </Text>
-          </View>
+            {errorMessage && (
+              <View style={styles.errorBox}>
+                <AlertTriangle size={13} color="#ef4444" />
+                <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            )}
+          </ScrollView>
+
+          <TouchableOpacity
+            style={[styles.gonder, !canSend && styles.gonderPasif]}
+            onPress={handleSend}
+            disabled={!canSend}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canSend, busy: isSubmitting }}
+          >
+            {isSubmitting ? <ActivityIndicator size="small" color={MOBILE_PALETTE.text} /> : (
+              <Text style={[styles.gonderYazi, !canSend && styles.gonderYaziPasif]}>{initialBody ? t('common:save') : t('incelemePaylas')}</Text>
+            )}
+          </TouchableOpacity>
+          <Text style={styles.footnote}>
+            {bolumSayfasi
+              ? t('reviewPublishNoteEpisode', 'İncelemen bu bölümün sayfasında yayınlanır.')
+              : t('reviewPublishNote', 'İncelemen KaymakTV akışında yayınlanır.')}
+          </Text>
         </View>
       </KeyboardAvoidingView>
+      {/* Yazma penceresinin İÇİNDE: iOS'ta açık pencerenin dışındaki ikinci pencere görünmez. */}
+      {puan && (
+        <RatingModal visible={puanAcik} onClose={() => setPuanAcik(false)}
+          userRating={puan.deger} onRate={puan.ver} onRemoveRating={puan.kaldir} />
+      )}
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-  },
-  sheetContainer: {
-    backgroundColor: nativeColor('background', '#0B1120'),
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    paddingBottom: Platform.OS === 'ios' ? 32 : 16,
-    // Web'de sheet ekranın tamamına yayılıp devasa görünüyordu.
-    ...(Platform.OS === 'web'
-      ? ({ maxWidth: 680, alignSelf: 'center', width: '100%' } as any)
-      : {}),
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: nativeColor('surface', '#172033'),
-  },
-  title: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  closeBtn: {
-    padding: 4,
-  },
-  inputSection: {
-    padding: 16,
-  },
-  infoBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: nativeTint('steel', 0.08, 'rgba(56,189,248,0.08)'),
-    borderWidth: 1,
-    borderColor: nativeTint('steel', 0.2, 'rgba(56,189,248,0.2)'),
-    borderRadius: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    marginBottom: 12,
-  },
-  infoText: {
-    color: '#7dd3fc',
-    fontSize: 11,
-    flex: 1,
-  },
-  inputHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  spoilerToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  spoilerText: {
-    color: '#e5e5e5',
-    fontSize: 12,
-    marginLeft: 6,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    backgroundColor: nativeColor('surface', '#172033'),
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  inputError: {
-    borderColor: '#ef4444',
-  },
-  textInput: {
-    color: '#fff',
-    maxHeight: 200,
-    minHeight: 110,
-    flex: 1,
-    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
-  },
-  sendBtn: {
-    marginLeft: 12,
-    padding: 8,
-  },
-  sendBtnDisabled: {
-    opacity: 0.6,
-  },
-  hintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 6,
-    minHeight: 18,
-  },
-  hintText: {
-    color: '#737373',
-    fontSize: 11,
-  },
-  hintTextError: {
-    color: '#ef4444',
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(239,68,68,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.25)',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    marginTop: 10,
-  },
-  errorText: {
-    color: '#fca5a5',
-    fontSize: 12,
-    flex: 1,
-  },
-  footnote: {
-    color: nativeColor('mutedDeep', '#475569'),
-    fontSize: 11,
-    marginTop: 12,
-    fontStyle: 'italic',
-  },
-});

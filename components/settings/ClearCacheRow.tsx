@@ -62,7 +62,6 @@ export default function ClearCacheRow() {
     <SettingsRow
       icon={<Folder size={20} color={MOBILE_PALETTE.steel} />}
       label={t('settings:clearCache', 'Önbelleği Temizle')}
-      tintColor={MOBILE_PALETTE.steel}
       onPress={handlePress}
       disabled={isClearing}
     />

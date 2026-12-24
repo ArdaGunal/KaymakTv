@@ -8,12 +8,13 @@ import { useKaymakYetenekleri } from '../hooks/useKaymakYetenekleri';
 import { useLibrarySelector, useLibraryActions } from '../context/LibraryContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { useDashboardData } from '../hooks/useDashboardData';
 import { useTrackingShows } from '../hooks/useTrackingShows';
 import { useTrackingStore } from '../store/tracking/useTrackingStore';
-import { groupByDateGroup } from '../utils/groupByDateGroup';
-import SegmentedTabControl from '../components/index/SegmentedTabControl';
-import UpcomingSectionList from '../components/index/UpcomingSectionList';
+import { useKutuphaneHazir } from '../hooks/useKutuphaneHazir';
+import BosKutuphane from '../components/library/BosKutuphane';
+import KutuphaneUstu from '../components/library/KutuphaneUstu';
+import KutuphaneSayfalari from '../components/library/KutuphaneSayfalari';
+import YaklasanDiziler from '../components/index/YaklasanDiziler';
 import TrackingAccordionList from '../components/tracking/TrackingAccordionList';
 import AktarimBandi from '../components/library/AktarimBandi';
 import { useAktarimGorunumu } from '../hooks/useAktarimGorunumu';
@@ -22,12 +23,13 @@ import { useUpcomingTab } from '../hooks/useUpcomingTab';
 
 export default function DizilerScreen() {
   const insets = useSafeAreaInsets();
-  const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
+  const { activeTab, handleTabChange } = useUpcomingTab();
   const { t, i18n } = useTranslation('media');
   // §C33: aktarım sürerken "boş" / "senkron başarısız" YALANI gösterilmez.
   const aktarim = useAktarimGorunumu();
 
   const [refreshing, setRefreshing] = useState(false);
+  const [kaydiriliyor, setKaydiriliyor] = useState(false);
 
   const { accessToken, isGuest } = useAuth();
 
@@ -35,6 +37,8 @@ export default function DizilerScreen() {
   const { kutuphane } = useKaymakYetenekleri();
   // ── Yeni izole takip modülü: kategorizasyon store/hook'ta, UI durumu ayrı store'da.
   const { categories, isLoading: trackingLoading, isEmpty, dropShow } = useTrackingShows();
+  const kutuphaneHazir = useKutuphaneHazir();
+  const yukleniyor = trackingLoading || (isEmpty && !kutuphaneHazir);
   const collapsed = useTrackingStore((s) => s.collapsed);
   const toggle = useTrackingStore((s) => s.toggle);
   const hydrateCollapsed = useTrackingStore((s) => s.hydrate);
@@ -43,33 +47,19 @@ export default function DizilerScreen() {
     hydrateCollapsed();
   }, [hydrateCollapsed]);
 
-  // ── Yaklaşan (takvim) sekmesi eski, sağlam hattı kullanmaya devam eder.
-  const { calendarShows, calendarSeasonsMap, watchedShows, watchlistShows, showProgressMap, hiddenShowIds, hasSyncError } = useLibrarySelector((s) => ({
-    calendarShows: s.calendarShows,
-    calendarSeasonsMap: s.calendarSeasonsMap,
-    watchedShows: s.watchedShows,
-    watchlistShows: s.watchlistShows,
-    showProgressMap: s.showProgressMap,
-    hiddenShowIds: s.hiddenShowIds,
-    hasSyncError: s.hasSyncError,
-  }));
-  const { refreshLibrary } = useLibraryActions();
+  // İlk dizisini takip eden kişi kapalı bir başlık değil dizisini görsün: tek dolu bölüm
+  // «Henüz Başlanmadı» ise açılır. Kullanıcı bölümü bir kez elle kapattıysa karışılmaz.
+  const tekBolumuAc = useTrackingStore((s) => s.tekBolumuAc);
+  const kayitOkundu = useTrackingStore((s) => s.okundu);
+  // Yükleme ya da aktarım sürerken izleme geçmişi eksik olabilir, karar verilmez.
+  const yalnizBaslanmamis = kutuphaneHazir && !aktarim.aktarimSuruyor && categories.notStarted.length > 0 && !categories.upNext.length && !categories.paused.length;
+  useEffect(() => {
+    if (kayitOkundu && yalnizBaslanmamis) tekBolumuAc('notStarted');
+  }, [kayitOkundu, yalnizBaslanmamis, tekBolumuAc]);
 
-  // "Yaklaşan" sekmesi görünür değilken bu ağır hesap tamamen atlanır (bkz.
-  // useDashboardData'nın `enabled` parametresi) — kullanıcı "İzleme"
-  // sekmesindeyken arka planda gelen her senkron chunk'ında boşuna
-  // koşmasının önüne geçer.
-  const { upcomingShows } = useDashboardData(
-    watchedShows,
-    watchlistShows,
-    calendarShows,
-    showProgressMap,
-    calendarSeasonsMap,
-    i18n.language,
-    hiddenShowIds,
-    renderedTab === 'yaklasan'
-  );
-  const groupedUpcomingShows = useMemo(() => groupByDateGroup(upcomingShows), [upcomingShows]);
+  // Yaklaşan (takvim) verisini `YaklasanDiziler` kendisi okur.
+  const { hasSyncError } = useLibrarySelector((s) => ({ hasSyncError: s.hasSyncError }));
+  const { refreshLibrary } = useLibraryActions();
 
   const accordionLabels = useMemo(
     () => ({
@@ -90,7 +80,10 @@ export default function DizilerScreen() {
   if (isGuest) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <LoginPaywall message={t('loginToSeeShowsCalendar', 'Yaklaşan dizilerinizi ve kendi bölüm takviminizi oluşturmak için aramıza katılın!')} />
+        <KutuphaneUstu baslik={t('navigation:shows')} />
+        <View style={styles.kilitAlani}>
+          <LoginPaywall message={t('loginToSeeShowsCalendar', 'Yaklaşan dizilerinizi ve kendi bölüm takviminizi oluşturmak için aramıza katılın!')} />
+        </View>
       </View>
     );
   }
@@ -109,78 +102,82 @@ export default function DizilerScreen() {
   if (!kutuphane) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <LoginPaywall
-          title={t('common:connectTraktTitle', 'Trakt Hesabını Bağla')}
-          message={t('common:connectTraktDesc', 'Kütüphaneni görmek ve senkronlamak için Trakt hesabını bağlaman gerekiyor.')}
-          buttonLabel={t('common:connectTraktButton', "Trakt'a Bağlan")}
-        />
+        <KutuphaneUstu baslik={t('navigation:shows')} />
+        <View style={styles.kilitAlani}>
+          <LoginPaywall
+            title={t('common:connectTraktTitle', 'Trakt Hesabını Bağla')}
+            message={t('common:connectTraktDesc', 'Kütüphaneni görmek ve senkronlamak için Trakt hesabını bağlaman gerekiyor.')}
+            buttonLabel={t('common:connectTraktButton', "Trakt'a Bağlan")}
+          />
+        </View>
       </View>
     );
   }
 
-  const showSkeleton = renderedTab === 'izleme' && trackingLoading && isEmpty;
+  // Önbellek boşsa sunucu turu beklenir: yeni cihazda dolu hesaba «takip etmiyorsun» yazıp düzeltmeyelim.
+  const showSkeleton = yukleniyor && isEmpty;
   // "Boş" ile "senkron başarısız oldu" ayrımı — bkz. SyncErrorState.tsx.
   // `trackingLoading` bittikten SONRA hâlâ boşsa VE son senkron tamamen
   // başarısız olduysa (internet yok vb.), gerçek bir boş durum yerine hata +
   // "Tekrar Dene" gösterilir.
-  const showTrackingSyncError =
-    renderedTab === 'izleme' && !trackingLoading && isEmpty && hasSyncError && !aktarim.aktarimSuruyor;
-  const showUpcomingSyncError =
-    renderedTab === 'yaklasan' && groupedUpcomingShows.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
+  const showTrackingSyncError = !yukleniyor && isEmpty && hasSyncError && !aktarim.aktarimSuruyor;
+  const yaklasanSecili = activeTab === 'yaklasan';
+
+  const izleme = showSkeleton ? (
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+      <View style={styles.skeletonBlock}>
+        <SkeletonLoader width={100} height={20} style={styles.skeletonTitle} />
+        <View style={styles.skeletonRows}>
+          <SkeletonLoader width="100%" height={144} borderRadius={8} style={styles.skeletonRow} />
+          <SkeletonLoader width="100%" height={144} borderRadius={8} style={styles.skeletonRow} />
+          <SkeletonLoader width="100%" height={144} borderRadius={8} />
+        </View>
+      </View>
+    </ScrollView>
+  ) : showTrackingSyncError ? (
+    <SyncErrorState onRetry={onRefresh} />
+  ) : (
+    <TrackingAccordionList
+      categories={categories}
+      collapsed={collapsed}
+      onToggle={toggle}
+      labels={accordionLabels}
+      onToggleDropped={dropShow}
+      refreshing={refreshing && !yaklasanSecili}
+      onRefresh={onRefresh}
+      insets={insets}
+      bos={<BosKutuphane tur="dizi" sekme="izleme" />}
+    />
+  );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <SegmentedTabControl
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        watchlistLabel={t('watchlistTab')}
-        upcomingLabel={t('upcomingTab')}
+      <KutuphaneSayfalari
+        baslik={t('navigation:shows')}
+        secili={activeTab}
+        onSec={handleTabChange}
+        onKaydirma={setKaydiriliyor}
+        // §C33 — otomatik Trakt aktarımı sürerken ince, engellemeyen bant.
+        bant={<AktarimBandi />}
+        izleme={izleme}
+        yaklasan={
+          <YaklasanDiziler
+            etkin={yaklasanSecili || kaydiriliyor}
+            kutuphaneYukleniyor={yukleniyor}
+            aktarimSuruyor={aktarim.aktarimSuruyor}
+            refreshing={refreshing && yaklasanSecili}
+            onRefresh={onRefresh}
+            insets={insets}
+          />
+        }
       />
-
-      {/* §C33 — otomatik Trakt aktarımı sürerken ince, engellemeyen bant. */}
-      <AktarimBandi />
-
-      {showSkeleton ? (
-        <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
-          <View style={styles.skeletonBlock}>
-            <SkeletonLoader width={100} height={20} style={styles.skeletonTitle} />
-            <View style={styles.skeletonRows}>
-              <SkeletonLoader width="100%" height={144} borderRadius={8} style={styles.skeletonRow} />
-              <SkeletonLoader width="100%" height={144} borderRadius={8} style={styles.skeletonRow} />
-              <SkeletonLoader width="100%" height={144} borderRadius={8} />
-            </View>
-          </View>
-        </ScrollView>
-      ) : showUpcomingSyncError ? (
-        <SyncErrorState onRetry={onRefresh} />
-      ) : renderedTab === 'yaklasan' ? (
-        <UpcomingSectionList
-          sections={groupedUpcomingShows}
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          insets={insets}
-          emptyLabel={aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noUpcomingShows')}
-        />
-      ) : showTrackingSyncError ? (
-        <SyncErrorState onRetry={onRefresh} />
-      ) : (
-        <TrackingAccordionList
-          categories={categories}
-          collapsed={collapsed}
-          onToggle={toggle}
-          labels={accordionLabels}
-          onToggleDropped={dropShow}
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          insets={insets}
-          emptyLabel={aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noShowsInCategory')}
-        />
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Misafir/Trakt'sız kilit katmanı yalnız başlığın ALTINI kaplar; başlık net kalır.
+  kilitAlani: { flex: 1 },
   container: { flex: 1, backgroundColor: MOBILE_PALETTE.background },
   scrollContent: { paddingTop: 12 },
   skeletonBlock: { marginBottom: 16 },

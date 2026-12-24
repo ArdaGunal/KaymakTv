@@ -2,7 +2,7 @@ import { nativeColor } from '../../constants/mobilePalette';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Rss, WifiOff } from '../icons';
+import { Users, WifiOff } from '../icons';
 import AkisKartSatiri from '../../features/feed/components/AkisKartSatiri';
 import FeedSkeleton from '../../features/feed/components/FeedSkeleton';
 import { FeedListFooter, FeedRetryBanner } from '../../features/feed/components/FeedListStates';
@@ -39,7 +39,7 @@ export default function ProfileActivityTab({ liste }: { liste: ReturnType<typeof
   if (data.length === 0) {
     return (
       <View style={styles.emptyState}>
-        <Rss size={36} color={nativeColor('border', "#334155")} />
+        <Users size={36} color={nativeColor('border', "#334155")} />
         <Text style={styles.emptyTitle}>{t('profileActivityEmptyTitle', 'Henüz aktivite yok')}</Text>
         <Text style={styles.emptyText}>
           {t('profileActivityEmptyText', 'Dizi/film izledikçe veya puanladıkça burada görünecek.')}
@@ -50,10 +50,6 @@ export default function ProfileActivityTab({ liste }: { liste: ReturnType<typeof
 
   return (
     <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>{t('profileActivityTab')}</Text>
-      </View>
-
       {hasError && <FeedRetryBanner profil onRetry={refresh} />}
       {data.map((item) => <AkisKartSatiri key={item.id} kart={item} onDelete={deleteActivity} />)}
       <FeedListFooter isLoadingMore={isLoadingMore} loadMoreFailed={loadMoreFailed}
@@ -65,17 +61,6 @@ export default function ProfileActivityTab({ liste }: { liste: ReturnType<typeof
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: SECTION_PADDING_H,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  headerTitle: {
-    color: nativeColor('text', '#f1f5f9'),
-    fontSize: 14,
-    fontWeight: '700',
   },
   emptyState: {
     alignItems: 'center',

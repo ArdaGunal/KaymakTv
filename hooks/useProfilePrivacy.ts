@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useOneGelince } from '../features/feed/hooks/useOneGelince';
 import { getMyProfile, setAccountPrivacy } from '../features/feed/services/profile';
 
 /**
@@ -22,6 +23,9 @@ export function useProfilePrivacy() {
   const { accessToken, isGuest } = useAuth();
   const [isPrivate, setIsPrivate] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  /** Sunucudan bir kez okundu mu? Okunmadan eldeki değer yalnız varsayılandır, gerçek ayar diye gösterilmez. */
+  const [okundu, setOkundu] = useState(false);
+  const [deneme, setDeneme] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -33,7 +37,10 @@ export function useProfilePrivacy() {
     (async () => {
       try {
         const profil = await getMyProfile(accessToken);
-        if (!cancelled) setIsPrivate(profil.isPrivate);
+        if (!cancelled) {
+          setIsPrivate(profil.isPrivate);
+          setOkundu(true);
+        }
       } catch (error) {
         console.warn('[useProfilePrivacy] Gizlilik durumu okunamadı:', error);
       } finally {
@@ -43,7 +50,14 @@ export function useProfilePrivacy() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isGuest]);
+  }, [accessToken, isGuest, deneme]);
+
+  const okunamadi = !isLoading && !okundu && !!accessToken && !isGuest;
+  const yenidenDene = useCallback(() => {
+    setIsLoading(true);
+    setDeneme((n) => n + 1);
+  }, []);
+  useOneGelince(yenidenDene, okunamadi);
 
   /**
    * İyimser: anahtar hemen döner, sunucu reddederse ESKİ değere geri alınır
@@ -70,5 +84,5 @@ export function useProfilePrivacy() {
     [accessToken, isGuest, isPrivate]
   );
 
-  return { isPrivate, isLoading, isSaving, setPrivacy };
+  return { isPrivate, isLoading, okunamadi, yenidenDene, isSaving, setPrivacy };
 }

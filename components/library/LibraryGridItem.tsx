@@ -4,6 +4,7 @@ import { View, Text, TouchableOpacity, StyleSheet, StyleProp, ViewStyle } from '
 
 import MediaPoster from '../MediaPoster';
 import ProgressBar from '../ProgressBar';
+import SendeVarRozeti from '../profile/SendeVarRozeti';
 import type { LibraryItem } from '../../hooks/useLibraryTypeData';
 
 // ==========================================================================
@@ -21,12 +22,14 @@ interface GridItemProps {
   /** 0 = çubuk çizilmez. §C17.1 */
   yuzde: number;
   renk: string;
+  /** Başkasının listesinde: bunu ben de izledim. */
+  sendeVar?: boolean;
 }
 
 // 🔑 `yuzde`/`renk` İLKEL DEĞER olarak geçiyor, nesne DEĞİL: `memo`'lu hücre
 // her render'da yeni bir nesne referansı görüp boşuna yeniden çizilmesin
 // (`cardStyle`'ın yukarıdaki `useMemo` gerekçesiyle aynı).
-const LibraryGridItem = memo(({ item, type, cardStyle, onPress, yuzde, renk }: GridItemProps) => (
+const LibraryGridItem = memo(({ item, type, cardStyle, onPress, yuzde, renk, sendeVar }: GridItemProps) => (
   <TouchableOpacity style={cardStyle} activeOpacity={0.7} onPress={() => onPress(item)}>
     {type === 'lists' ? (
       <View style={[styles.poster, styles.listPlaceholder]}>
@@ -47,6 +50,7 @@ const LibraryGridItem = memo(({ item, type, cardStyle, onPress, yuzde, renk }: G
     {item.yayinEtiketi && (
       <Text style={styles.yayinEtiketi} numberOfLines={2}>{item.yayinEtiketi}</Text>
     )}
+    {sendeVar && <SendeVarRozeti />}
     {yuzde > 0 && (
       <ProgressBar percentage={yuzde} fillColor={renk} style={styles.ilerleme} />
     )}

@@ -18,6 +18,8 @@ interface Props {
   menuProps: React.ComponentProps<typeof ActivityAuthorRow>['menuProps'];
   /** C3 · Yalnız KENDİ puan kartında verilir: yıldızlara dokununca puan düzenleyici. */
   onPressRating?: () => void;
+  /** Kendi incelemem ve puan paylaşımım kapalı. */
+  puanGizli?: boolean;
 }
 
 /**
@@ -25,8 +27,8 @@ interface Props {
  * onaylanan taslak A: yazı büyük ve birincil, puan yıldızları, yapım küçük
  * gömülü kart (dokununca yapım sayfası). Kullanıcının metni çevrilmez.
  */
-export default function ActivityDetailHero({ activity, actions, menuProps, onPressRating }: Props) {
-  const { t } = useTranslation('feed');
+export default function ActivityDetailHero({ activity, actions, menuProps, onPressRating, puanGizli }: Props) {
+  const { t } = useTranslation(['feed', 'media']);
   const { showTitle, posterUrl } = useAkisYapimi(activity);
   const label = activityLabel(activity, t);
   const puan = activity.rating != null ? Number(formatRating(activity.rating)) : null;
@@ -58,11 +60,13 @@ export default function ActivityDetailHero({ activity, actions, menuProps, onPre
           accessibilityLabel={`${formatRating(activity.rating)}/5`}
         >
           <View style={styles.stars}>
-            {[1, 2, 3, 4, 5].map((i) => (
+            {/* İncelemede yıldız yok, yapım sayfasındaki kart gibi yalnız sayı (kullanıcı kararı). */}
+            {activity.activityType !== 'reviewed' && [1, 2, 3, 4, 5].map((i) => (
               <Star key={i} size={18} color={i <= dolu ? nativeColor('rating', '#facc15') : nativeColor('border', '#334155')} fill={i <= dolu ? nativeColor('rating', '#facc15') : 'none'} />
             ))}
-            <Text style={styles.starsText}>{`${formatRating(activity.rating)}/5`}</Text>
+            <Text style={[styles.starsText, activity.activityType === 'reviewed' && styles.puanYazi]}>{`${formatRating(activity.rating)}/5`}</Text>
           </View>
+          {puanGizli && <Text style={styles.gizliNot}>{t('media:incelemePuanYalnizSen')}</Text>}
           {onPressRating && <Text style={styles.editHint}>{t('detailEditRating', 'Puanını değiştirmek için dokun')}</Text>}
         </TouchableOpacity>
       )}
@@ -109,8 +113,10 @@ const styles = StyleSheet.create({
   spoilerText: { color: nativeColor('muted', '#94a3b8'), fontSize: 14, fontWeight: '400' },
   starsWrap: { alignSelf: 'flex-start', gap: 4 },
   stars: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  gizliNot: { color: nativeColor('muted', '#94a3b8'), fontSize: 12 },
   editHint: { color: nativeColor('mutedDeep', '#64748b'), fontSize: 11 },
   starsText: { color: nativeColor('rating', '#facc15'), fontSize: 13, fontWeight: '700', marginLeft: 6 },
+  puanYazi: { fontSize: 16, marginLeft: 0 },
   media: {
     flexDirection: 'row',
     alignItems: 'center',

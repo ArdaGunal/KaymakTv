@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Inbox } from '../icons';
@@ -13,7 +14,7 @@ interface EmptyStateProps {
 const EmptyState = memo(({ title, text }: EmptyStateProps) => (
   <View style={styles.centered}>
     <View style={styles.emptyIconWrap}>
-      <Inbox size={36} color="#334155" />
+      <Inbox size={36} color={nativeColor('mutedDeep', '#334155')} />
     </View>
     <Text style={styles.emptyTitle}>{title}</Text>
     <Text style={styles.emptyText}>{text}</Text>
@@ -33,22 +34,22 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: nativeColor('surface', 'rgba(255,255,255,0.03)'),
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: nativeColor('border', 'rgba(255,255,255,0.06)'),
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 18,
   },
   emptyTitle: {
-    color: '#f1f5f9',
+    color: nativeColor('text', '#f1f5f9'),
     fontSize: 17,
     fontWeight: '700',
     marginBottom: 6,
     textAlign: 'center',
   },
   emptyText: {
-    color: '#94a3b8',
+    color: nativeColor('muted', '#94a3b8'),
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,

@@ -8,9 +8,10 @@ import ListeKapak from '../lists/ListeKapak';
 import ListeMetni from '../lists/ListeMetni';
 
 const IC_BOSLUK = 8;
+export const LISTE_KARTI_GENISLIGI = 164;
 
 /** Raf liste kartı: dinamik kapak (afiş şeridi), ad ve «N yapım»; dokununca liste detayı. */
-export default function ListCard({ data, cardWidth = 164, gap = 12 }: {
+export default function ListCard({ data, cardWidth = LISTE_KARTI_GENISLIGI, gap = 12 }: {
   data: ListeOzeti; cardWidth?: number; cardHeight?: number; gap?: number;
 }) {
   const router = useRouter();

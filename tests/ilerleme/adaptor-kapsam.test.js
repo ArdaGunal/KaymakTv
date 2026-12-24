@@ -174,7 +174,7 @@ for (const parcalar of ROTALAR) {
 console.log(NL + 'ozet: Profil ekranlari Trakt-i gercek slug ile mi okuyor?');
 const PROFIL_EKRANLARI = [
   ['screens', 'PublicProfileMobile.tsx'],
-  ['app', '(protected)', 'user', '[slug].web.tsx'],
+  ['screens', 'PublicProfileDesktop.tsx'],
 ];
 for (const parcalar of PROFIL_EKRANLARI) {
   const src = koduAyikla(fs.readFileSync(path.join(KOK, ...parcalar), 'utf8'));
@@ -201,7 +201,7 @@ const KIMLIK_DENETIMI = [
   [['features', 'feed', 'components', 'FeedCommentItem.tsx'], 'engel'],
   [['components', 'reviews', 'ReviewItem.tsx'], 'engel'],
   [['screens', 'PublicProfileMobile.tsx'], 'profilEngel'],
-  [['app', '(protected)', 'user', '[slug].web.tsx'], 'profilEngel'],
+  [['screens', 'PublicProfileDesktop.tsx'], 'profilEngel'],
   [['screens', 'ProfileMobile.tsx'], 'aktiviteSekmesi'],
   [['app', '(protected)', '(tabs)', 'profile.web.tsx'], 'aktiviteSekmesi'],
 ];

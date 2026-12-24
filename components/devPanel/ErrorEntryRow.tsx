@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { ChevronDown, ChevronUp } from '../icons';
@@ -42,7 +43,7 @@ const ErrorEntryRow = memo(({ entry, locale }: ErrorEntryRowProps) => {
         <View style={styles.rowHeaderActions}>
           <RowCopyButton value={entry} />
           {hasDetails ? (
-            expanded ? <ChevronUp size={18} color="#64748b" /> : <ChevronDown size={18} color="#64748b" />
+            expanded ? <ChevronUp size={18} color={nativeColor('mutedDeep', '#64748b')} /> : <ChevronDown size={18} color={nativeColor('mutedDeep', '#64748b')} />
           ) : null}
         </View>
       </View>
@@ -61,10 +62,10 @@ export default ErrorEntryRow;
 
 const styles = StyleSheet.create({
   row: {
-    backgroundColor: 'rgba(27, 32, 42, 0.75)',
+    backgroundColor: nativeColor('surface', 'rgba(27, 32, 42, 0.75)'),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: nativeColor('border', 'rgba(255, 255, 255, 0.07)'),
     padding: 14,
   },
   rowHeader: {
@@ -87,7 +88,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   timestamp: {
-    color: '#8c90a0',
+    color: nativeColor('muted', '#8c90a0'),
     fontSize: 11,
     fontWeight: '600',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
@@ -116,13 +117,13 @@ const styles = StyleSheet.create({
     color: '#fbbf24',
   },
   context: {
-    color: '#93c5fd',
+    color: nativeColor('steel', '#93c5fd'),
     fontSize: 12,
     fontWeight: '700',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   message: {
-    color: '#e2e8f0',
+    color: nativeColor('text', '#e2e8f0'),
     fontSize: 13,
     lineHeight: 18,
   },
@@ -130,11 +131,11 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.06)',
+    borderTopColor: nativeColor('border', 'rgba(255, 255, 255, 0.06)'),
     gap: 6,
   },
   tags: {
-    color: '#a5b4fc',
+    color: nativeColor('steel', '#a5b4fc'),
     fontSize: 11,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },

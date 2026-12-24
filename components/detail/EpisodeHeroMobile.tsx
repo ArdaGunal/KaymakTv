@@ -3,9 +3,8 @@ import { izlendiMetni } from '../../utils/izlemeSayisi';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, Star, Check, Share2 } from '../icons';
+import { ChevronRight, Star, Check } from '../icons';
 import ProgressBar from '../ProgressBar';
 import { formatRating } from '../../utils/formatRating';
 import { styles } from './episodeDetail.styles';
@@ -29,8 +28,6 @@ interface EpisodeHeroMobileProps {
   hasShowProgress: boolean;
   showProgressPercentage: number;
   showProgressColor: string;
-  handleBack: () => void;
-  handleShare: () => void;
   handleShowPress: () => void;
   openRating: () => void;
   onToggleWatched: () => void;
@@ -60,13 +57,10 @@ export default function EpisodeHeroMobile({
   hasShowProgress,
   showProgressPercentage,
   showProgressColor,
-  handleBack,
-  handleShare,
   handleShowPress,
   openRating,
   onToggleWatched,
 }: EpisodeHeroMobileProps) {
-  const insets = useSafeAreaInsets();
   const { t } = useTranslation('media');
 
   return (
@@ -84,28 +78,7 @@ export default function EpisodeHeroMobile({
         style={styles.gradientOverlay}
       />
 
-      {/* Güvenli alan (safe area) DİNAMİK olmalı: `styles.backButton`/
-          `styles.shareButton` eskiden `top: 50` ile SABİT kodlanmıştı ve
-          bu ekranda çağrılan `useSafeAreaInsets()` sonucu hiç
-          kullanılmıyordu. Sonuç: çentiği/durum çubuğu yüksekliği farklı
-          cihazlarda (küçük ekranlı Android, katlanabilir, Dynamic Island)
-          butonlar ya durum çubuğunun altına giriyor ya da gereksiz aşağıda
-          kalıyordu. Artık `MediaHero.tsx`'teki mevcut desenin AYNISI
-          kullanılıyor (`insets.top + 10`, yatayda da insets'e saygılı). */}
-      <TouchableOpacity
-        style={[styles.backButton, { top: insets.top + 10, left: insets.left + 16 }]}
-        onPress={handleBack}
-      >
-        <ChevronLeft color="#fff" size={24} />
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.shareButton, { top: insets.top + 10, right: insets.right + 16 }]}
-        onPress={handleShare}
-      >
-        <Share2 color="#fff" size={24} />
-      </TouchableOpacity>
-
+      {/* Geri, ev ve paylaş: DetayKaydirma.tsx (sayfa kayınca yerinde kalır). */}
       <View style={styles.headerContent}>
         {/* Dizi adı: küçük, sade bir üst başlık (breadcrumb) — göze batmadan tıklanabilir */}
         <TouchableOpacity

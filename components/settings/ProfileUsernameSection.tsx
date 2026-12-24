@@ -1,10 +1,10 @@
 import { nativeColor } from '../../constants/mobilePalette';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { User } from '../icons';
+import { AtSign } from '../icons';
 import EditProfileModal from '../modals/EditProfileModal';
 import SettingsRow from './SettingsRow';
-import { SettingsSection } from './SettingsSection';
+import { SettingsSectionDivider } from './SettingsSection';
 import { useAuth } from '../../context/AuthContext';
 import { useMyProfile } from '../../hooks/useMyProfile';
 
@@ -14,7 +14,8 @@ import { useMyProfile } from '../../hooks/useMyProfile';
  * kullanıcı onayıyla ayrı bir bileşene taşındı. Tamamen kendi kendine
  * yeterli (`useAuth`/`useMyProfile`'ı kendi çağırıyor) — `account.tsx`
  * tarafında tek satırlık bir `<ProfileUsernameSection />` yeterli, prop
- * geçirmeye gerek yok.
+ * geçirmeye gerek yok. v1.0.4 UI: kendi bölümü yok, «Hesap» bölümünün ilk
+ * satırıdır (altındaki ayraçla birlikte).
  *
  * ==========================================================================
  * 🔴 "HAKKIMDA" BURADAN TAŞINDI (2026-09-15) — artık "Profili Düzenle"de
@@ -36,34 +37,37 @@ import { useMyProfile } from '../../hooks/useMyProfile';
  */
 export default function ProfileUsernameSection() {
   const { t } = useTranslation(['settings']);
-  const { isGuest } = useAuth();
-  const { profile, setProfile } = useMyProfile();
+  const { isGuest, accessToken } = useAuth();
+  const { profile, okunamadi, yenidenDene, setProfile } = useMyProfile();
   const [editModalVisible, setEditModalVisible] = useState(false);
 
-  if (isGuest || !profile) return null;
+  // Satır profil gelmeden de çizilir; yoksa gelince altındaki her şey bir satır
+  // aşağı kayar (kullanıcı bulgusu, 2026-12-22). Ad gelene kadar boş durur; okunamazsa
+  // bunu söyler ve dokununca yeniden dener.
+  if (isGuest || !accessToken) return null;
 
   return (
     <>
-      <SettingsSection title={t('settings:profileSection', 'Profil')}>
-        <SettingsRow
-          icon={<User size={20} color={nativeColor('steel', "#60a5fa")} />}
-          label={t('settings:usernameRowLabel', 'Kullanıcı Adı')}
-          tintColor={nativeColor('steel', "#60a5fa")}
-          value={profile.username}
-          showChevron
-          onPress={() => setEditModalVisible(true)}
-        />
-      </SettingsSection>
-
-      <EditProfileModal
-        visible={editModalVisible}
-        onClose={() => setEditModalVisible(false)}
-        currentUsername={profile.username}
-        usernameUpdatedAt={profile.usernameUpdatedAt}
-        onSaved={(username) =>
-          setProfile((prev) => (prev ? { ...prev, username, usernameUpdatedAt: new Date().toISOString() } : prev))
-        }
+      <SettingsRow
+        icon={<AtSign size={20} color={nativeColor('steel', "#60a5fa")} />}
+        label={t('settings:usernameRowLabel', 'Kullanıcı Adı')}
+        value={okunamadi ? t('settings:okunamadi') : profile?.username}
+        showChevron={!okunamadi}
+        onPress={okunamadi ? yenidenDene : profile ? () => setEditModalVisible(true) : undefined}
       />
+      <SettingsSectionDivider />
+
+      {profile && (
+        <EditProfileModal
+          visible={editModalVisible}
+          onClose={() => setEditModalVisible(false)}
+          currentUsername={profile.username}
+          usernameUpdatedAt={profile.usernameUpdatedAt}
+          onSaved={(username) =>
+            setProfile((prev) => (prev ? { ...prev, username, usernameUpdatedAt: new Date().toISOString() } : prev))
+          }
+        />
+      )}
     </>
   );
 }

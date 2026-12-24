@@ -244,6 +244,9 @@ export const styles = StyleSheet.create({
     width: '100%',
     marginHorizontal: -6, // SPACING / 2 compensation
   },
+  tamSatir: {
+    width: '100%',
+  },
   gridCard: {
     backgroundColor: MOBILE_PALETTE.surface,
     borderRadius: 8,

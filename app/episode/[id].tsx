@@ -19,7 +19,7 @@ import { useLibrary } from '../../context/LibraryContext';
 import { getProgressBarColor } from '../../utils/progressBarColor';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
 import { useEpisodeCast } from '../../hooks/useEpisodeCast';
-import { parseEpisodeSlug, formatSlugToTitle, generateMediaSlug, generateEpisodeSlug } from '../../utils/slugHelper';
+import { bolumKimligi, parseEpisodeSlug, formatSlugToTitle, generateMediaSlug, generateEpisodeSlug } from '../../utils/slugHelper';
 import { useTranslation } from 'react-i18next';
 import { yerelEtiket } from '../../locales/diller';
 import { useAppBack } from '../../hooks/useAppBack';
@@ -33,6 +33,7 @@ import SeasonsRailWeb from '../../components/detail/SeasonsRailWeb';
 import { sezonEvreniKur } from '../../utils/sezonEvreni';
 import EpisodeHeroWeb from '../../components/detail/EpisodeHeroWeb';
 import EpisodeHeroMobile from '../../components/detail/EpisodeHeroMobile';
+import DetayKaydirma from '../../components/detail/DetayKaydirma';
 import { styles } from '../../components/detail/episodeDetail.styles';
 
 export default function EpisodeDetailScreen() {
@@ -40,7 +41,7 @@ export default function EpisodeDetailScreen() {
   const { id, showTmdbId: urlShowTmdbId } = useLocalSearchParams();
   
   const idStr = Array.isArray(id) ? id[0] : id;
-  const { showTraktId: parsedShowId, showSlug, season, episode, epTraktId } = parseEpisodeSlug(idStr as string);
+  const { showTraktId: parsedShowId, showSlug, season, episode, epTraktId: adrestekiKimlik } = parseEpisodeSlug(idStr as string);
   // BASLIK: kütüphanedeki yapımda ekrandaki ad; değilse bağlantıdan.
   const showName = resolveMediaMeta(parsedShowId as number, 'show').title || formatSlugToTitle(showSlug);
   const showId = parsedShowId;
@@ -54,6 +55,9 @@ export default function EpisodeDetailScreen() {
   // Paylaşım linkinde URL parametresi yok → kanca dizi özetinden çözer (madde 6).
   const showTmdbId = (urlShowTmdbId as string | undefined) || (mediaData.showTmdbId ? String(mediaData.showTmdbId) : undefined);
   const episodeData = mediaData.detail;
+  // Yerel puan anahtarı yüklenen bölümün kendi kimliğidir; bölüm yüklenmeden 0 (puan yazılmaz).
+  // Adrese güvenilmez: eski kart ve paylaşım bağlantıları orada DİZİNİN kimliğini taşıyor.
+  const epTraktId = bolumKimligi(episodeData, adrestekiKimlik, parsedShowId);
   const stillUrl = mediaData.stillUrl;
 
   // Y6 (Madde 244): bkz. app/show/[id].tsx'teki aynı not. `mediaId` dizinin
@@ -108,7 +112,7 @@ export default function EpisodeDetailScreen() {
     season,
     episode,
     epTraktId,
-    slug: idStr as string,
+    showSlug,
     showName,
     tumSezonlar: railEvren.tumSezonlar,
   });
@@ -172,6 +176,11 @@ export default function EpisodeDetailScreen() {
   // ── Her iki duzenin PAYLASTIGI parcalar ───────────────────────────────
   const commentsSection = (
     <MediaCommentsSection
+      bolumSayfasi
+      writeActionVariant={layout.isDesktopWeb ? 'default' : 'input'}
+      yapim={{ ad: `${showName} · ${title}`, tur: 'bolum' }}
+      tumuAdres={{ tur: 'episode', id: idStr as string, tmdbId: showTmdbId }}
+      puan={epTraktId ? { deger: myRating, ver: handleRate, kaldir: handleRemoveRating } : undefined}
       reviewsState={reviewsState}
       focusReviewId={yorumOdagi.focusId}
       onFocusTarget={yorumOdagi.onFocusTarget}
@@ -207,7 +216,7 @@ export default function EpisodeDetailScreen() {
 
     return (
       <View style={styles.container}>
-        <ScrollView ref={yorumOdagi.scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 48 }}>
+        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 48 }}>
           <DetailWebLayout
             metrics={layout}
             backdrop={showBackdrop}
@@ -281,7 +290,7 @@ export default function EpisodeDetailScreen() {
   // ── MOBIL (ve dar web) — YERLESIM DEGISTIRILMEDI ──────────────────────
   return (
     <View style={styles.container}>
-      <ScrollView ref={yorumOdagi.scrollRef} bounces={false} showsVerticalScrollIndicator={false}>
+      <DetayKaydirma scrollRef={yorumOdagi.scrollRef} paylas={actions.share} bounces={false}>
         <EpisodeHeroMobile
           stillUrl={stillUrl}
           showName={showName}
@@ -299,8 +308,6 @@ export default function EpisodeDetailScreen() {
           hasShowProgress={!!hasShowProgress}
           showProgressPercentage={showProgressPercentage}
           showProgressColor={showProgressColor}
-          handleBack={handleBack}
-          handleShare={actions.share}
           handleShowPress={handleShowPress}
           openRating={openRating}
           onToggleWatched={actions.toggleWatched}
@@ -325,7 +332,7 @@ export default function EpisodeDetailScreen() {
               doldurmasın (bkz. docs/design/REVIEWS_PLAN.md §8). */}
           <View style={styles.section}>{commentsSection}</View>
         </View>
-      </ScrollView>
+      </DetayKaydirma>
 
       {overlays}
     </View>

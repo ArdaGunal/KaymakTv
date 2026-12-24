@@ -23,6 +23,7 @@ import {
  *    "Trakt'ta var ama bizde yok" diye bir ara durum artık mümkün DEĞİL.
  *  - `deleteFeedItemsRouted` (tipe göre silme yönlendiricisi) — silme artık
  *    tüm aktivite tipleri için tek yol: `/feed/delete`.
+ *  - `rating` alanı (K-80): inceleme puan TAŞIMAZ; puan `user_ratings`'tedir, karta okunurken eklenir.
  *  - `invalidateUserCommentsCache` çağrısı — o önbellek Trakt'taki yorum
  *    listesinindi; inceleme akışı ona artık hiç dokunmuyor.
  */

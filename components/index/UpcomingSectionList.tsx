@@ -9,10 +9,10 @@ interface UpcomingSectionListProps {
   refreshing: boolean;
   onRefresh: () => void;
   insets: EdgeInsets;
-  emptyLabel: string;
+  bos: React.ReactElement;
 }
 
-export default function UpcomingSectionList({ sections, refreshing, onRefresh, insets, emptyLabel }: UpcomingSectionListProps) {
+export default function UpcomingSectionList({ sections, refreshing, onRefresh, insets, bos }: UpcomingSectionListProps) {
   return (
     <SectionList
       sections={sections}
@@ -21,14 +21,13 @@ export default function UpcomingSectionList({ sections, refreshing, onRefresh, i
       renderSectionHeader={({ section: { title } }) => (
         <Text style={styles.calendarDateHeader}>{title}</Text>
       )}
+      style={styles.list}
       contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
       stickySectionHeadersEnabled={false}
       initialNumToRender={5}
       maxToRenderPerBatch={5}
       windowSize={3}
-      ListEmptyComponent={
-        <Text style={styles.emptyText}>{emptyLabel}</Text>
-      }
+      ListEmptyComponent={bos}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -43,7 +42,8 @@ export default function UpcomingSectionList({ sections, refreshing, onRefresh, i
 }
 
 const styles = StyleSheet.create({
+  // İzleme Listesi (`TrackingAccordionList`) ile aynı kenar: yan yana kayarken kartlar hizalı.
+  list: { flex: 1, paddingHorizontal: 12 },
   scrollContent: { paddingTop: 12 },
   calendarDateHeader: { color: MOBILE_PALETTE.muted, fontSize: 13, fontWeight: 'bold', letterSpacing: 1, marginTop: 16, marginBottom: 12, marginLeft: 4 },
-  emptyText: { color: MOBILE_PALETTE.mutedDeep, textAlign: 'center', paddingVertical: 20, fontStyle: 'italic' },
 });

@@ -1,3 +1,5 @@
+import { nativeColor } from '../../constants/mobilePalette';
+import { yerelEtiket } from '../../locales/diller';
 import React from 'react';
 import {
   Modal,
@@ -25,7 +27,7 @@ export function DevPanelActionsModal({
   onRefresh,
   onCopyReport,
 }: DevPanelActionsModalProps) {
-  const { t } = useTranslation(['settings', 'common']);
+  const { t, i18n } = useTranslation(['settings', 'common']);
 
   return (
     <Modal
@@ -41,22 +43,22 @@ export function DevPanelActionsModal({
               <View style={styles.indicator} />
 
               <Text style={styles.title}>
-                {t('settings:devPanelActionsTitle', 'Geliştirici Eylemleri')}
+                {t('settings:devPanelActionsTitle', 'Geliştirici Eylemleri').toLocaleUpperCase(yerelEtiket(i18n.language))}
               </Text>
 
               <TouchableOpacity
-                style={styles.orangeActionItem}
+                style={styles.actionItem}
                 onPress={() => {
                   onClose();
                   onSendReport();
                 }}
                 activeOpacity={0.75}
               >
-                <View style={styles.orangeIconWrap}>
-                  <Bug size={18} color="#fb923c" />
+                <View style={styles.iconWrap}>
+                  <Bug size={18} color={nativeColor('steel', '#8CA5B5')} />
                 </View>
                 <View style={styles.actionTextWrap}>
-                  <Text style={styles.orangeActionText}>
+                  <Text style={styles.actionText}>
                     {t('settings:devPanelSendReport', 'Teşhis Raporu Gönder')}
                   </Text>
                   <Text style={styles.actionSubText}>
@@ -74,7 +76,7 @@ export function DevPanelActionsModal({
                 activeOpacity={0.75}
               >
                 <View style={styles.iconWrap}>
-                  <RefreshCw size={18} color="#60a5fa" />
+                  <RefreshCw size={18} color={nativeColor('steel', '#60a5fa')} />
                 </View>
                 <View style={styles.actionTextWrap}>
                   <Text style={styles.actionText}>
@@ -95,7 +97,7 @@ export function DevPanelActionsModal({
                 activeOpacity={0.75}
               >
                 <View style={styles.iconWrap}>
-                  <Copy size={18} color="#a78bfa" />
+                  <Copy size={18} color={nativeColor('steel', '#a78bfa')} />
                 </View>
                 <View style={styles.actionTextWrap}>
                   <Text style={styles.actionText}>
@@ -129,70 +131,43 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#111827',
+    backgroundColor: nativeColor('surface', '#111827'),
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 32,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: nativeColor('border', 'rgba(255, 255, 255, 0.08)'),
     gap: 10,
   },
   indicator: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: nativeColor('border', '#263B4F'),
     alignSelf: 'center',
     marginBottom: 6,
   },
   title: {
-    color: '#8c90a0',
+    color: nativeColor('muted', '#8c90a0'),
     fontSize: 11.5,
     fontWeight: '700',
     letterSpacing: 1,
-    textTransform: 'uppercase',
     marginBottom: 2,
-  },
-  orangeActionItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: 'rgba(249, 115, 22, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(249, 115, 22, 0.25)',
-    padding: 12,
-    borderRadius: 14,
-  },
-  orangeIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(249, 115, 22, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orangeActionText: {
-    color: '#fb923c',
-    fontSize: 14.5,
-    fontWeight: '700',
   },
   actionItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: 'rgba(27, 32, 42, 0.75)',
+    backgroundColor: nativeColor('surface', 'rgba(27, 32, 42, 0.75)'),
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: nativeColor('border', 'rgba(255, 255, 255, 0.07)'),
     padding: 12,
     borderRadius: 14,
   },
   iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    width: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -201,24 +176,24 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   actionText: {
-    color: '#f1f5f9',
+    color: nativeColor('text', '#f1f5f9'),
     fontSize: 14.5,
     fontWeight: '600',
   },
   actionSubText: {
-    color: '#8c90a0',
+    color: nativeColor('muted', '#8c90a0'),
     fontSize: 11.5,
   },
   cancelBtn: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: nativeColor('raised', 'rgba(255, 255, 255, 0.05)'),
     borderRadius: 12,
     marginTop: 2,
   },
   cancelText: {
-    color: '#94a3b8',
+    color: nativeColor('muted', '#94a3b8'),
     fontSize: 13.5,
     fontWeight: '600',
   },

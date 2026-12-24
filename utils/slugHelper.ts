@@ -19,6 +19,7 @@ export const generateMediaSlug = (traktId: number, traktSlug?: string, title?: s
   return `${traktId}-${slug}`;
 };
 
+/** `epTraktId`: bölümün KENDİ kimliği; elde yoksa 0 («bilinmiyor»). Dizinin kimliği konmaz. */
 export const generateEpisodeSlug = (showTraktId: number, showSlug: string | undefined, showTitle: string | undefined, season: number, episode: number, epTraktId: number): string => {
   const finalShowSlug = showSlug || generateSlug(showTitle || '');
   return `${showTraktId}-${finalShowSlug}-s${season}e${episode}-${epTraktId}`;
@@ -64,6 +65,10 @@ export const parseEpisodeSlug = (slugStr: string): { showTraktId: number, showSl
     epTraktId: isNaN(epTraktId) ? 0 : epTraktId
   };
 };
+
+/** Bölümün trakt kimliği: yüklenen bölümden; onda yoksa adresten, adresteki dizi kimliği değilse. Yüklenmediyse ya da bilinmiyorsa 0. */
+export const bolumKimligi = (bolum: any, adresteki: number, diziKimligi: number): number =>
+  !bolum ? 0 : Number(bolum.ids?.trakt) || (adresteki !== diziKimligi ? adresteki : 0);
 
 export const formatSlugToTitle = (slug: string): string => {
   if (!slug) return '';

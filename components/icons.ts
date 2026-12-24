@@ -31,6 +31,7 @@ export { default as AlertTriangle } from '../node_modules/lucide-react-native/di
 export { default as ArrowLeft } from '../node_modules/lucide-react-native/dist/esm/icons/arrow-left.mjs';
 export { default as ArrowRight } from '../node_modules/lucide-react-native/dist/esm/icons/arrow-right.mjs';
 export { default as ArrowUp } from '../node_modules/lucide-react-native/dist/esm/icons/arrow-up.mjs';
+export { default as AtSign } from '../node_modules/lucide-react-native/dist/esm/icons/at-sign.mjs';
 export { default as Ban } from '../node_modules/lucide-react-native/dist/esm/icons/ban.mjs';
 export { default as BarChart2 } from '../node_modules/lucide-react-native/dist/esm/icons/chart-no-axes-column.mjs';
 export { default as Bell } from '../node_modules/lucide-react-native/dist/esm/icons/bell.mjs';
@@ -78,6 +79,7 @@ export { default as LogOut } from '../node_modules/lucide-react-native/dist/esm/
 export { default as MessageCircle } from '../node_modules/lucide-react-native/dist/esm/icons/message-circle.mjs';
 export { default as MessageSquare } from '../node_modules/lucide-react-native/dist/esm/icons/message-square.mjs';
 export { default as MessageSquarePlus } from '../node_modules/lucide-react-native/dist/esm/icons/message-square-plus.mjs';
+export { default as MonitorSmartphone } from '../node_modules/lucide-react-native/dist/esm/icons/monitor-smartphone.mjs';
 export { default as MoreVertical } from '../node_modules/lucide-react-native/dist/esm/icons/ellipsis-vertical.mjs';
 export { default as PauseCircle } from '../node_modules/lucide-react-native/dist/esm/icons/circle-pause.mjs';
 export { default as PenLine } from '../node_modules/lucide-react-native/dist/esm/icons/pen-line.mjs';

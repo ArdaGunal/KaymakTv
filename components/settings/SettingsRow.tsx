@@ -10,7 +10,6 @@ interface SettingsRowProps {
   value?: string;
   onPress?: () => void;
   showChevron?: boolean;
-  tintColor?: string;
   isDestructive?: boolean;
   disabled?: boolean;
 }
@@ -22,7 +21,6 @@ export default function SettingsRow({
   value,
   onPress,
   showChevron = false,
-  tintColor,
   isDestructive = false,
   disabled = false,
 }: SettingsRowProps) {
@@ -34,20 +32,7 @@ export default function SettingsRow({
       disabled={disabled || !onPress}
       accessibilityRole="button"
     >
-      <View
-        style={[
-          styles.iconSlot,
-          {
-            backgroundColor: isDestructive
-              ? 'rgba(248, 113, 113, 0.14)'
-              : tintColor
-              ? tintColor + '18'
-              : 'rgba(92, 140, 245, 0.12)',
-          },
-        ]}
-      >
-        {icon}
-      </View>
+      <View style={styles.iconSlot}>{icon}</View>
 
       <View style={styles.textContainer}>
         <Text
@@ -60,7 +45,7 @@ export default function SettingsRow({
           {label}
         </Text>
         {description ? (
-          <Text style={styles.description} numberOfLines={2}>
+          <Text style={styles.description}>
             {description}
           </Text>
         ) : null}
@@ -87,9 +72,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   iconSlot: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 24,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
 import { onKimlikDegisti } from '../../../services/auth/benKimligi';
 import { oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { useOneGelince } from '../../feed/hooks/useOneGelince';
 import { getPermissionStatus, onNotificationPermissionGranted, openSystemNotificationSettings } from '../permissions';
 import { ensureNotificationMigration } from '../services/notificationMigration';
 import { requestNotificationPermission } from '../services/requestNotificationPermission';
@@ -66,6 +67,8 @@ export function useNotificationPrefs() {
     });
     return () => { active = false; turn.current++; unsubscribe(); };
   }, [reload]);
+  // Okunamadıysa bağlantı gelince kendiliğinden yeniden okur (öteki ayar ekranlarıyla aynı).
+  useOneGelince(() => void reload(), error === 'load');
 
   const toggle = async (key: PreferenceKey, enabled: boolean) => {
     if (!token || !prefs || writing.current || prefs[key] === enabled) return;

@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
-import { fetchKaymakGraph, KaymakUserSonucu } from '../services/api/kaymakSocial';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchKaymakGraph, type KaymakUserSonucu } from '../services/api/kaymakSocial';
 import { useAuth } from '../context/AuthContext';
-import { useFollowStore } from '../store/followStore';
+import { takipMutasyonNesli, useFollowStore } from '../store/followStore';
 
 export type NetworkUser = KaymakUserSonucu & { userId: string };
+type KaymakGraph = Awaited<ReturnType<typeof fetchKaymakGraph>>;
+const BOS: NetworkUser[] = [];
 
 /**
  * Takipçi / takip edilen listesi — **BİZİM** graftan (Faz T · T3.3, M337).
@@ -17,16 +19,18 @@ export type NetworkUser = KaymakUserSonucu & { userId: string };
  * kullanıcı çıktığında ucun kendisine imleç eklenmeli — o gün gelmeden
  * istemciye sayfalama iskeleti yazmak erken soyutlama olur.
  *
- * @param targetUserId Profili görüntülenen kişinin `users.id`'si.
- *                     `null` → kendi ağım.
+ * Tek yanıt iki sekmeyi de taşır: graf hedef başına BİR KEZ okunur, sekme yalnız süzer.
+ * Arada takip değiştiyse (listeden birini takip etmek) sekme geçişinde sessizce tazelenir.
+ *
+ * @param targetUserId Profili görüntülenen kişinin `users.id`'si. `null` → kendi ağım.
+ *                     `undefined` → kimlik henüz bilinmiyor: HİÇ istek atılmaz.
  */
-export function useNetworkList(targetUserId: string | null, type: 'followers' | 'following') {
+export function useNetworkList(targetUserId: string | null | undefined, type: 'followers' | 'following') {
   const { accessToken, isGuest } = useAuth();
-  const [data, setData] = useState<NetworkUser[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [hata, setHata] = useState(false);
-  /** 🔒 Gizli hesabın listesi sunucuda BOŞALTILIYOR (sayılar yine geliyor). */
-  const [gizli, setGizli] = useState(false);
+  const [kayit, setKayit] = useState<{ hedef: string | null; graf: KaymakGraph | null; nesil: number } | null>(null);
+  const [deneme, setDeneme] = useState(0);
+  const okunan = useRef(kayit);
+  okunan.current = kayit;
 
   // Seçicilerle abone olunuyor (bkz. hooks/useFollowState.ts'teki aynı not) —
   // bu ekran `connectionStates`'in tamamına ihtiyaç duymuyor. Whole-store
@@ -45,32 +49,38 @@ export function useNetworkList(targetUserId: string | null, type: 'followers' | 
   }, [accessToken, isGuest, isFetched, fetchFollowGraph]);
 
   useEffect(() => {
+    if (targetUserId === undefined) return;
+    const eldeki = okunan.current?.hedef === targetUserId ? okunan.current : null;
+    const nesil = takipMutasyonNesli();
+    if (eldeki?.graf && eldeki.nesil === nesil) return;
     let cancelled = false;
-    setIsLoading(true);
-    setHata(false);
 
     fetchKaymakGraph(targetUserId ?? undefined)
       .then((graf) => {
-        if (cancelled) return;
-        setGizli(graf.gizli);
-        setData(type === 'followers' ? graf.followers : graf.following);
+        if (!cancelled) setKayit({ hedef: targetUserId, graf, nesil });
       })
       .catch((error) => {
         if (cancelled) return;
         // 🔴 SESSİZ BAŞARISIZLIK YASAK (AI_RULES §2): eskiden `.catch(() => {})`
         // vardı ve liste boş kalıyordu — kullanıcı "kimse yok" ile "yüklenemedi"
-        // arasındaki farkı GÖREMİYORDU.
+        // arasındaki farkı GÖREMİYORDU. Tazeleme düşerse eldeki liste kalır.
         console.warn('[useNetworkList] Ağ listesi alınamadı:', error);
-        setHata(true);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!eldeki?.graf) setKayit({ hedef: targetUserId, graf: null, nesil });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [targetUserId, type]);
+  }, [targetUserId, type, deneme]);
 
-  return { data, isLoading, hata, gizli };
+  // Başka hedefe geçilince önceki kişinin listesi bir çizim bile görünmez.
+  const bu = targetUserId !== undefined && kayit?.hedef === targetUserId ? kayit : null;
+  return {
+    data: (bu?.graf?.[type] ?? BOS) as NetworkUser[],
+    isLoading: !bu,
+    hata: !!bu && !bu.graf,
+    /** 🔒 Gizli hesabın listesi sunucuda BOŞALTILIYOR (sayılar yine geliyor). */
+    gizli: !!bu?.graf?.gizli,
+    yenidenDene: useCallback(() => { setKayit(null); setDeneme((n) => n + 1); }, []),
+  };
 }

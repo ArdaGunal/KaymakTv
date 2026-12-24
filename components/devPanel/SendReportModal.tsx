@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import { AlertTriangle, Activity, Clock, Send, X } from '../icons';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -109,7 +110,7 @@ export default function SendReportModal({ visible, onClose, perfEntries, errorEn
             <View style={styles.header}>
               <View style={styles.headerLeft}>
                 <View style={styles.titleIconBadge}>
-                  <Send size={18} color="#60a5fa" />
+                  <Send size={18} color={nativeColor('steel', '#60a5fa')} />
                 </View>
                 <View>
                   <Text style={styles.title}>{t('settings:devPanelSendModalTitle', 'Rapor Gönder')}</Text>
@@ -119,7 +120,7 @@ export default function SendReportModal({ visible, onClose, perfEntries, errorEn
                 </View>
               </View>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={18} color="#94a3b8" />
+                <X size={18} color={nativeColor('muted', '#94a3b8')} />
               </TouchableOpacity>
             </View>
 
@@ -137,14 +138,14 @@ export default function SendReportModal({ visible, onClose, perfEntries, errorEn
                 value={includeErrors}
                 onValueChange={setIncludeErrors}
                 disabled={isSending}
-                trackColor={{ false: '#334155', true: '#3b82f6' }}
-                thumbColor="#f8fafc"
+                trackColor={{ false: nativeColor('border', '#334155'), true: nativeColor('primary', '#3b82f6') }}
+                thumbColor={nativeColor('text', '#f8fafc')}
               />
             </View>
 
             <View style={styles.switchCard}>
               <View style={styles.switchIconWrap}>
-                <Activity size={16} color="#60a5fa" />
+                <Activity size={16} color={nativeColor('steel', '#60a5fa')} />
               </View>
               <View style={styles.switchTextWrap}>
                 <Text style={styles.switchLabel}>{t('settings:devPanelIncludePerf', 'Performans Verileri')}</Text>
@@ -156,8 +157,8 @@ export default function SendReportModal({ visible, onClose, perfEntries, errorEn
                 value={includePerf}
                 onValueChange={setIncludePerf}
                 disabled={isSending}
-                trackColor={{ false: '#334155', true: '#3b82f6' }}
-                thumbColor="#f8fafc"
+                trackColor={{ false: nativeColor('border', '#334155'), true: nativeColor('primary', '#3b82f6') }}
+                thumbColor={nativeColor('text', '#f8fafc')}
               />
             </View>
 
@@ -176,7 +177,7 @@ export default function SendReportModal({ visible, onClose, perfEntries, errorEn
                 value={note}
                 onChangeText={(text) => setNote(text.slice(0, DEV_REPORT_NOTE_MAX_LENGTH))}
                 placeholder={t('settings:devPanelNotePlaceholder', 'Not ekle (opsiyonel)... ör. az önce ne yaparken oldu')}
-                placeholderTextColor="#64748b"
+                placeholderTextColor={nativeColor('mutedDeep', '#64748b')}
                 multiline
                 numberOfLines={3}
                 maxLength={DEV_REPORT_NOTE_MAX_LENGTH}
@@ -209,10 +210,10 @@ export default function SendReportModal({ visible, onClose, perfEntries, errorEn
               activeOpacity={0.85}
             >
               {isSending ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={nativeColor('text', '#ffffff')} />
               ) : (
                 <View style={styles.sendBtnContent}>
-                  <Send size={17} color="#ffffff" />
+                  <Send size={17} color={nativeColor('text', '#ffffff')} />
                   <Text style={styles.sendBtnText}>{t('settings:reportIssueSend', 'Gönder')}</Text>
                 </View>
               )}

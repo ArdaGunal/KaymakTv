@@ -1,6 +1,7 @@
 import axios from 'axios';
 import i18n from '../locales/index';
-import { yerelEtiket } from '../locales/diller';
+import { DESTEKLENEN_DILLER, dilKodu, yerelEtiket } from '../locales/diller';
+import { fragmanSec, type DilVideolari, type Fragman, type FragmanTuru } from '../utils/fragmanSec';
 import { cacheManager } from '../utils/cacheManager';
 import { CACHE_TTL } from '../utils/cacheTTL';
 import { traktAfisYedegi } from './afisYedek';
@@ -197,33 +198,46 @@ export const getShowBackdrop = async (tmdbId: number): Promise<string | null> =>
   }
 };
 
-export const getShowTrailer = async (tmdbId: number): Promise<string | null> => {
-  const cacheKey = `@tmdb_trailer_cache_${tmdbId}`;
+/**
+ * Fragman: seçim kuralı `utils/fragmanSec.ts`'te. TMDB `language` ile YALNIZ o dilin videolarını
+ * verir ve vekil başka parametre kabul etmez → her dil ayrı istek (Pi'de ayrı önbellek kaydı).
+ * Kesin seçim bulununca durulur; özgün dil ancak ilk ikisi yetmezse sorulur. Aynı dil iki kez istenmez.
+ * Geçici hatada (503, ağ) eldekiyle dönülür ama SAKLANMAZ (K2 kuralı) → sonraki açılış yeniden dener.
+ */
+const fragmanGetir = async (tur: FragmanTuru, tmdbId: number): Promise<Fragman | null> => {
+  const uygulamaDili = dilKodu(i18n.language);
+  const cacheKey = `@tmdb_trailer_cache_${tur}_${tmdbId}_${uygulamaDili}`;
+  if (memoryCache.has(cacheKey)) return memoryCache.get(cacheKey) || null;
 
-  if (memoryCache.has(cacheKey)) {
-    return memoryCache.get(cacheKey) || null;
-  }
-
-  try {
-    const response = await fetchFromTmdb(`/tv/${tmdbId}/videos`, {
-      language: yerelEtiket(i18n.language)
+  const cevaplar: DilVideolari[] = [];
+  const dildenIste = async (dil: string) => {
+    if (cevaplar.some((c) => c.dil === dil)) return;
+    const { data } = await fetchFromTmdb(`/${tur}/${tmdbId}/videos`, {
+      language: DESTEKLENEN_DILLER.includes(dil) ? yerelEtiket(dil) : dil,
     });
+    cevaplar.push({ dil, videolar: data?.results ?? [] });
+  };
 
-    const videos = response.data.results;
-    const trailer = videos.find((v: any) => v.site === 'YouTube' && v.type === 'Trailer');
-    
-    if (trailer) {
-      memoryCache.set(cacheKey, trailer.key);
-      return trailer.key;
+  let saklanir = true;
+  try {
+    await dildenIste(uygulamaDili);
+    if (!fragmanSec(cevaplar, tur, true)) await dildenIste('en');
+    if (!fragmanSec(cevaplar, tur, true)) {
+      const { data } = await fetchFromTmdb(`/${tur}/${tmdbId}`, { language: yerelEtiket(uygulamaDili) });
+      const ozgunDil = String(data?.original_language ?? '').toLowerCase();
+      if (/^[a-z]{2}$/.test(ozgunDil) && ozgunDil !== 'xx') await dildenIste(ozgunDil);
     }
-
-    memoryCache.set(cacheKey, null);
-    return null;
   } catch (error) {
-    if (kesinYokMu(error)) memoryCache.set(cacheKey, null);
-    return null;
+    saklanir = kesinYokMu(error);
   }
+
+  const secilen = fragmanSec(cevaplar, tur);
+  if (saklanir) memoryCache.set(cacheKey, secilen);
+  return secilen;
 };
+
+export const getShowTrailer = (tmdbId: number): Promise<Fragman | null> => fragmanGetir('tv', tmdbId);
+export const getMovieTrailer = (tmdbId: number): Promise<Fragman | null> => fragmanGetir('movie', tmdbId);
 
 export const getPersonPhoto = (profilePath: string | null): string | null => {
   if (!profilePath) return null;
@@ -278,42 +292,6 @@ export const getMovieBackdrop = async (tmdbId: number): Promise<string | null> =
       const fullUrl = `https://image.tmdb.org/t/p/w1280${backdropPath}`;
       memoryCache.set(cacheKey, fullUrl);
       return fullUrl;
-    }
-
-    memoryCache.set(cacheKey, null);
-    return null;
-  } catch (error) {
-    if (kesinYokMu(error)) memoryCache.set(cacheKey, null);
-    return null;
-  }
-};
-
-export const getMovieTrailer = async (tmdbId: number): Promise<string | null> => {
-  const cacheKey = `@tmdb_trailer_cache_movie_${tmdbId}`;
-
-  if (memoryCache.has(cacheKey)) {
-    return memoryCache.get(cacheKey) || null;
-  }
-
-  try {
-    const response = await fetchFromTmdb(`/movie/${tmdbId}/videos`, {
-      language: yerelEtiket(i18n.language)
-    });
-
-    const videos = response.data.results;
-    if (!videos || videos.length === 0) {
-      memoryCache.set(cacheKey, null);
-      return null;
-    }
-
-    const trailer = videos.find((v: any) => v.type === 'Trailer' && v.site === 'YouTube');
-    const backupTrailer = videos.find((v: any) => v.site === 'YouTube');
-    
-    const finalVideo = trailer || backupTrailer;
-
-    if (finalVideo) {
-      memoryCache.set(cacheKey, finalVideo.key);
-      return finalVideo.key;
     }
 
     memoryCache.set(cacheKey, null);

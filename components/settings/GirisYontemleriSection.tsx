@@ -1,10 +1,11 @@
 import { nativeColor } from '../../constants/mobilePalette';
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { ActivityIndicator, View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, LogIn } from '../icons';
 import { SettingsSection } from './SettingsSection';
 import GoogleBaglaDugmesi from './GoogleBaglaDugmesi';
+import { TekrarDeneDugmesi } from './OkunamadiNotu';
 import { useGirisYontemleri } from '../../hooks/useGirisYontemleri';
 import { GOOGLE_GIRIS_ACIK } from '../../utils/googleGirisBayragi';
 
@@ -19,31 +20,52 @@ export function GirisYontemleriSection() {
   const { t } = useTranslation(['settings', 'common']);
   const y = useGirisYontemleri();
 
+  // Google satırı üç durumda da (okunuyor, bağlı, bağlı değil) aynı boydadır:
+  // yanıt gelince altındaki bölümler kaymaz. Web'de Google'ın kendi düğmesi
+  // geniştir, yana sığmaz; orada altta kalır.
+  const yanda = Platform.OS !== 'web';
+
   return (
     <SettingsSection title={t('settings:girisYontemleriBaslik')}>
       <View style={styles.satir}>
-        <Text style={styles.ad}>Trakt</Text>
         {y.traktBagli ? (
-          <Bagli metin={y.traktAdi ? t('settings:traktBagliHesap', { ad: y.traktAdi }) : t('settings:traktConnected')} />
+          <Bagli ad="Trakt" metin={y.traktAdi ? t('settings:traktBagliHesap', { ad: y.traktAdi }) : t('settings:traktConnected')} />
+        ) : y.okunamadi ? (
+          <Okunamadi ad="Trakt" onRetry={y.yenidenDene} />
         ) : (
           <View style={styles.govde}>
+            <Text style={styles.ad}>Trakt</Text>
             <Text style={styles.aciklama}>{t('settings:traktBaglaAciklama')}</Text>
-            <TouchableOpacity style={styles.dugme} onPress={y.traktBaglaBaslat} activeOpacity={0.85} accessibilityRole="button">
-              <LogIn size={15} color="#fff" strokeWidth={2.2} />
-              <Text style={styles.dugmeMetin}>{t('settings:traktBagla')}</Text>
-            </TouchableOpacity>
+            <View>
+              <TouchableOpacity style={[styles.dugme, y.yukleniyor && styles.gizli]} onPress={y.traktBaglaBaslat} disabled={y.yukleniyor} activeOpacity={0.85} accessibilityRole="button">
+                <LogIn size={15} color="#fff" strokeWidth={2.2} />
+                <Text style={styles.dugmeMetin}>{t('settings:traktBagla')}</Text>
+              </TouchableOpacity>
+              {y.yukleniyor && <ActivityIndicator style={styles.gosterge} size="small" color={nativeColor('steel', '#60a5fa')} />}
+            </View>
           </View>
         )}
       </View>
       {(y.googleBagli || GOOGLE_GIRIS_ACIK) && (
         <View style={[styles.satir, styles.ayrac]}>
-          <Text style={styles.ad}>Google</Text>
           {y.googleBagli ? (
-            <Bagli metin={t('settings:googleBagliMetin')} />
+            <Bagli ad="Google" metin={t('settings:googleBagliMetin')} />
+          ) : y.yukleniyor ? (
+            <View style={styles.bagli}>
+              <Text style={[styles.ad, styles.bagliMetinler]}>Google</Text>
+              <ActivityIndicator size="small" color={nativeColor('steel', '#60a5fa')} />
+            </View>
+          ) : y.okunamadi ? (
+            <Okunamadi ad="Google" onRetry={y.yenidenDene} />
           ) : (
-            <View style={styles.govde}>
-              <Text style={styles.aciklama}>{t('settings:googleBaglaAciklama')}</Text>
-              <GoogleBaglaDugmesi onToken={y.googleIleBagla} calisiyor={y.calisiyor} />
+            <View style={yanda ? styles.bagli : styles.govde}>
+              <View style={yanda ? styles.bagliMetinler : styles.govde}>
+                <Text style={styles.ad}>Google</Text>
+                <Text style={styles.aciklama}>{t('settings:googleBaglaAciklama')}</Text>
+              </View>
+              <View style={yanda && styles.yanDugme}>
+                <GoogleBaglaDugmesi onToken={y.googleIleBagla} calisiyor={y.calisiyor} />
+              </View>
             </View>
           )}
         </View>
@@ -52,23 +74,44 @@ export function GirisYontemleriSection() {
   );
 }
 
-function Bagli({ metin }: { metin: string }) {
+function Bagli({ ad, metin }: { ad: string; metin: string }) {
   return (
     <View style={styles.bagli}>
-      <CheckCircle2 size={16} color="#4ade80" />
-      <Text style={styles.bagliMetin} numberOfLines={1}>{metin}</Text>
+      <View style={styles.bagliMetinler}>
+        <Text style={styles.ad}>{ad}</Text>
+        <Text style={styles.aciklama}>{metin}</Text>
+      </View>
+      <CheckCircle2 size={20} color="#4ade80" />
+    </View>
+  );
+}
+
+/** Bağlı olup olmadığı bilinmiyor: «Bağla» düğmesi de «bağlı» işareti de yanıltır. */
+function Okunamadi({ ad, onRetry }: { ad: string; onRetry: () => void }) {
+  const { t } = useTranslation('settings');
+  return (
+    <View style={styles.bagli}>
+      <View style={styles.bagliMetinler}>
+        <Text style={styles.ad}>{ad}</Text>
+        <Text style={styles.aciklama}>{t('settings:okunamadi')}</Text>
+      </View>
+      <TekrarDeneDugmesi onPress={onRetry} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  satir: { paddingHorizontal: 16, paddingVertical: 13, gap: 8 },
-  ayrac: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(148,163,184,0.18)' },
+  // En az iki satır açıklama boyu: Trakt adı ya da Google durumu gelince boy değişmez.
+  satir: { paddingHorizontal: 16, paddingVertical: 13, minHeight: 84, justifyContent: 'center' },
+  ayrac: { borderTopWidth: 1, borderTopColor: nativeColor('raised', '#1D2C3A') },
   ad: { color: nativeColor('text', '#e2e8f0'), fontWeight: '700', fontSize: 14 },
   govde: { gap: 10 },
   aciklama: { color: nativeColor('muted', '#8c90a0'), fontSize: 12.5, lineHeight: 18 },
-  bagli: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bagliMetin: { flex: 1, color: '#4ade80', fontWeight: '600', fontSize: 13 },
+  bagli: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bagliMetinler: { flex: 1, gap: 2 },
+  yanDugme: { maxWidth: 160 },
+  gizli: { opacity: 0 },
+  gosterge: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   dugme: {
     flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start',
     backgroundColor: nativeColor('primary', '#2563eb'), paddingVertical: 9, paddingHorizontal: 16, borderRadius: 9,

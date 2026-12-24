@@ -171,7 +171,7 @@ test('Listeye Ekle: yeni liste seçili açılır ve üyelik yalnız Kaydet ile y
 
 const heroProps = {
   type: 'movie', data: { title: 'Film', ids: { trakt: 12 } },
-  poster: null, backdrop: null, trailerId: null, userRating: null,
+  poster: null, backdrop: null, fragman: null, userRating: null,
   onRate() {}, onRemoveRating() {}, onToggleWatchlist() {},
 };
 

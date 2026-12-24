@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#171717"
+      "backgroundColor": "#04102D"
     },
     "ios": {
       "supportsTablet": true,
@@ -19,7 +19,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#171717"
+        "backgroundColor": "#04102D"
       },
       "package": "com.ardagnl.kaymak",
       "googleServicesFile": "./google-services.json",
@@ -67,6 +67,7 @@
       ],
       "./plugins/withReleaseSigning",
       "./plugins/withOptionalFeatures",
+      "./plugins/withDarkFromStart",
       [
         "expo-build-properties",
         {

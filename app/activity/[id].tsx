@@ -67,7 +67,7 @@ export default function ActivityDetailScreen() {
         <PublishedActivityDetail key={activity.id} activity={activity} patchLocal={patchLocal}
           onCardIdChanged={onCardIdChanged} focusComposer={yorum === '1'} targetCommentId={commentId} />
       ) : !isLoading && activity && !isMarathonActivity(activity) ? (
-        <SystemActivityPage activity={activity} patchLocal={patchLocal} onCardIdChanged={onCardIdChanged} />
+        <SystemActivityPage activity={activity} patchLocal={patchLocal} onCardIdChanged={onCardIdChanged} tazele={retry} />
       ) : (
       <View style={styles.content}>
         {isLoading ? (
@@ -86,12 +86,12 @@ export default function ActivityDetailScreen() {
 }
 
 /** Paylaşım linkiyle açılan sistem kaydı: yarım pencerenin içeriği, tam sayfada. */
-function SystemActivityPage({ activity, patchLocal, onCardIdChanged }: {
-  activity: FeedActivity; patchLocal: (p: Partial<FeedActivity>) => void; onCardIdChanged: (id: string) => void;
+function SystemActivityPage({ activity, patchLocal, onCardIdChanged, tazele }: {
+  activity: FeedActivity; patchLocal: (p: Partial<FeedActivity>) => void; onCardIdChanged: (id: string) => void; tazele: () => void;
 }) {
   const actions = useActivityActions(activity, { onLocalPatch: patchLocal, onCardIdChanged });
   const geri = useAppBack();
-  const puan = useOwnRatingEdit(activity, actions, geri);
+  const puan = useOwnRatingEdit(activity, actions, geri, tazele);
   return (
     <ScrollView contentContainerStyle={styles.content}>
       {activity.activityType === 'rated' ? (

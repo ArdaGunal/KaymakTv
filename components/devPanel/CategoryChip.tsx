@@ -1,3 +1,4 @@
+import { nativeColor } from '../../constants/mobilePalette';
 import React, { memo } from 'react';
 import { Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 
@@ -24,22 +25,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 12,
-    backgroundColor: 'rgba(27, 32, 42, 0.75)',
+    backgroundColor: nativeColor('surface', 'rgba(27, 32, 42, 0.75)'),
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: nativeColor('border', 'rgba(255, 255, 255, 0.08)'),
   },
   chipActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.22)',
-    borderColor: '#3b82f6',
+    backgroundColor: nativeColor('primary', 'rgba(59, 130, 246, 0.22)'),
+    borderColor: nativeColor('steel', '#3b82f6'),
   },
   text: {
-    color: '#8c90a0',
+    color: nativeColor('muted', '#8c90a0'),
     fontSize: 12,
     fontWeight: '600',
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   textActive: {
-    color: '#60a5fa',
+    color: nativeColor('text', '#ffffff'),
     fontWeight: '700',
   },
 });

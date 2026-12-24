@@ -67,9 +67,9 @@ T.ok('Arka plan: 503 sonrasi yeniden dener', (await A.getShowBackdrop(401)) === 
 sonraki = [hata(0), { still_path: '/st.jpg' }];
 await A.getEpisodeStill(402, 1, 1);
 T.ok('Bolum gorseli: ag hatasi sonrasi yeniden dener', (await A.getEpisodeStill(402, 1, 1)) === 'https://image.tmdb.org/t/p/w1280/st.jpg');
-sonraki = [hata(502), { results: [{ site: 'YouTube', type: 'Trailer', key: 'yt1' }] }];
+sonraki = [hata(502), { results: [{ site: 'YouTube', type: 'Trailer', key: 'yt1_abcdefg', iso_639_1: 'tr' }] }];
 await A.getMovieTrailer(403);
-T.ok('Fragman: 502 sonrasi yeniden dener', (await A.getMovieTrailer(403)) === 'yt1');
+T.ok('Fragman: 502 sonrasi yeniden dener', JSON.stringify(await A.getMovieTrailer(403)) === JSON.stringify({ key: 'yt1_abcdefg', dil: 'tr' }));
 sonraki = [hata(404)];
 await A.getShowBackdrop(404);
 const once2 = istekler.length;

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import {
@@ -6,6 +6,7 @@ import {
   KaymakAramaHatasi,
   type KaymakProfil,
 } from '../../../services/api/kaymakSocial';
+import { useAuth } from '../../../context/AuthContext';
 import type { ProfilKimligi } from '../../../components/profile/ProfileHeader';
 import { type PublicProfileError } from './usePublicProfile';
 import { takipMutasyonNesli, useFollowStore } from '../../../store/followStore';
@@ -39,15 +40,25 @@ import { takipMutasyonNesli, useFollowStore } from '../../../store/followStore';
  * sistemi yanlış kimliği YAKALAMAZ (M337).
  */
 export function usePublicProfileIdentity(username: string | null) {
+  const { isGuest } = useAuth();
   const [kaymakProfil, setKaymakProfil] = useState<KaymakProfil | null>(null);
   const [kaymakYukleniyor, setKaymakYukleniyor] = useState(true);
   const [kaymakHata, setKaymakHata] = useState<PublicProfileError | null>(null);
 
+  // Ekrandaki kimliğin sahibi. Aynı kişiye geri dönülünce (yapım sayfasından
+  // «geri», uygulamaya dönüş) profil ekranda kalır, arkada sessizce tazelenir:
+  // eskiden her dönüşte iskelet çiziliyor, sekme ve kaydırma yeri kayboluyordu.
+  const ekrandaki = useRef<string | null>(null);
+  const tazeleRef = useRef<() => Promise<void>>(async () => {});
+
   useFocusEffect(useCallback(() => {
     // Profilden profile geçişte ÖNCEKİ kişinin kimliği bir an bile kalmasın —
     // o arada takip düğmesi eski `userId`'yi hedefleyebilirdi.
-    setKaymakProfil(null);
-    setKaymakHata(null);
+    if (ekrandaki.current !== username) {
+      ekrandaki.current = null;
+      setKaymakProfil(null);
+      setKaymakHata(null);
+    }
     if (!username) {
       setKaymakYukleniyor(false);
       return;
@@ -57,9 +68,12 @@ export function usePublicProfileIdentity(username: string | null) {
     const tazele = () => {
       const istekNo = ++sonIstek;
       const baslangicNesli = takipMutasyonNesli();
-      setKaymakYukleniyor(true);
-      setKaymakHata(null);
-      fetchKaymakProfile(username)
+      const sessiz = ekrandaki.current === username;
+      if (!sessiz) {
+        setKaymakYukleniyor(true);
+        setKaymakHata(null);
+      }
+      return fetchKaymakProfile(username)
         .then(async (p) => {
           if (cancelled || istekNo !== sonIstek) return;
           // M434: gizlilik kilidi taze /profile ilişkisini, düğme ise TTL'li
@@ -69,30 +83,43 @@ export function usePublicProfileIdentity(username: string | null) {
             p.iliski === 'takip' ? 'following' : p.iliski === 'bekliyor' ? 'pending' : 'none',
             baslangicNesli,
           );
-          if (!cancelled && istekNo === sonIstek) setKaymakProfil(p);
+          if (cancelled || istekNo !== sonIstek) return;
+          ekrandaki.current = username;
+          setKaymakProfil(p);
         })
         .catch((e) => {
           if (cancelled || istekNo !== sonIstek) return;
           console.warn('[PublicProfile] Kaymak kimliği çözülemedi:', e);
-          setKaymakHata(e instanceof KaymakAramaHatasi && e.tur === 'bulunamadi' ? 'not_found' : 'generic');
+          const tur = e instanceof KaymakAramaHatasi ? e.tur : 'genel';
+          // Bağlantı hatası eldeki profili silmez. Kişi artık yoksa ya da bana
+          // kapandıysa (engel) eski bilgi ekranda KALAMAZ.
+          if (sessiz && tur !== 'bulunamadi' && tur !== 'yetki') return;
+          ekrandaki.current = null;
+          setKaymakProfil(null);
+          // Sunucu bugün profili yalnız üyeye veriyor (400, belge yok): misafire «yüklenemedi»
+          // demek yanlış olur. Uç misafire açılınca bu dala kendiliğinden düşülmez.
+          const girisIster = isGuest && (tur === 'yetki' || (e?.neden as any)?.response?.status === 400);
+          setKaymakHata(tur === 'bulunamadi' ? 'not_found' : girisIster ? 'giris_gerekli' : 'generic');
         })
         .finally(() => {
           if (!cancelled && istekNo === sonIstek) setKaymakYukleniyor(false);
         });
     };
-    tazele();
+    tazeleRef.current = tazele;
+    void tazele();
     let oncekiDurum = AppState.currentState;
     const abonelik = AppState.addEventListener('change', (durum) => {
-      if (durum === 'active' && oncekiDurum !== 'active') tazele();
+      if (durum === 'active' && oncekiDurum !== 'active') void tazele();
       oncekiDurum = durum;
     });
     return () => {
       cancelled = true;
       abonelik.remove();
     };
-  }, [username]));
+  }, [username, isGuest]));
 
-  const traktSlug = kaymakProfil?.profile.traktSlug ?? null;
+  // Misafir izleme verisi görmez (K-39): kimlik bütün ekranlar için BURADA kapanır.
+  const traktSlug = isGuest ? null : kaymakProfil?.profile.traktSlug ?? null;
   // PROFIL-AD-01 (M519): Trakt profili artık ÇEKİLMİYOR — tek kullanımı açıklama yedeğiydi.
 
   const profile: ProfilKimligi | null = kaymakProfil
@@ -147,5 +174,7 @@ export function usePublicProfileIdentity(username: string | null) {
     // Kimlik tamamen bizden (M519) — Trakt isteği beklenmez.
     isLoading: kaymakYukleniyor,
     error: kaymakHata,
+    /** Aşağı çekip yenileme: ekrandaki profil silinmeden tazelenir. */
+    yenile: useCallback(() => tazeleRef.current(), []),
   };
 }

@@ -1,13 +1,14 @@
 import { nativeColor } from '../../constants/mobilePalette';
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { PauseCircle, PlayCircle, Share2, CheckCheck, Trash2 } from '../icons';
+import { PauseCircle, PlayCircle, Play, PenLine, ListPlus, ListCheck, Share2, CheckCheck, Trash2 } from '../icons';
 import { useTranslation } from 'react-i18next';
 import { gorunenBaslik } from '../../utils/gorunenBaslik';
 import { useAppBack } from '../../hooks/useAppBack';
 import { useAuth } from '../../context/AuthContext';
 import { usePaylasim } from '../../hooks/usePaylasim';
 import { confirmAsync, notify } from '../../utils/confirmDialog';
+import { yapimMenusu, type MediaFollowStatus } from '../../utils/followStatus';
 import OrtaPencere from './OrtaPencere';
 
 interface OptionsModalProps {
@@ -15,13 +16,8 @@ interface OptionsModalProps {
   onClose: () => void;
   type: 'show' | 'movie';
   data: any;
-  isWatched?: boolean;
-  /** "İzlemeyi Bırak" eylemi (satır YALNIZ dizide çizilir) — dizi/filmi Trakt'ın gizlenen listesinde mi
-   * (true → satır "İzlemeye Devam Et"e döner). Diziler için `progress_watched`,
-   * filmler için `calendar` bölümü kullanılır (bkz.
-   * services/library/hiddenOutbox); ayrı bir yerel "bırakıldı" durumu
-   * YOKTUR. */
-  isHidden?: boolean;
+  /** Hangi satırların anlamlı olduğunu `yapimMenusu` buna göre seçer. */
+  durum: MediaFollowStatus;
   /** Trakt'a giden asenkron bir istektir (bkz. toggleHiddenFromProgress) —
    * `handleHideProgress` bunu BEKLER ve reddedilirse kullanıcıya görünür bir
    * hata gösterir (aksi halde ağ hatası/401 gibi durumlarda buton "hiçbir şey
@@ -29,6 +25,11 @@ interface OptionsModalProps {
   onHideFromProgress?: () => void | Promise<void>;
   onDeleteFromHistory?: () => void;
   onRewatch?: () => void;
+  /** Yapımın fragmanı yoksa verilmez; satır çizilmez. */
+  onFragman?: () => void;
+  /** İnceleme şu an yazılamıyorsa (ör. yapım bilgisi yükleniyor) verilmez. */
+  inceleme?: { ac: () => void; duzenle: boolean };
+  liste: { ac: () => void; listede: boolean };
 }
 
 export default function OptionsModal({
@@ -36,13 +37,17 @@ export default function OptionsModal({
   onClose,
   type,
   data,
-  isWatched,
-  isHidden,
+  durum,
   onHideFromProgress,
   onDeleteFromHistory,
   onRewatch,
+  onFragman,
+  inceleme,
+  liste,
 }: OptionsModalProps) {
   const { t, i18n } = useTranslation(['media', 'common']);
+  const satirlar = yapimMenusu(type, durum);
+  const isHidden = durum.isDropped;
   const paylasHedefi = usePaylasim();
   const { isGuest } = useAuth();
   const handleBack = useAppBack();
@@ -115,6 +120,13 @@ export default function OptionsModal({
           rozet satırındaki Bookmark butonu) yönetiliyor. Aynı eylemi iki
           yerde göstermek karışıklık yaratırdı (bkz. docs/HISTORY.md). */}
 
+      {satirlar.fragman && onFragman && (
+        <TouchableOpacity style={styles.optionRow} onPress={() => { onClose(); onFragman(); }}>
+          <Play color="#fff" size={24} />
+          <Text style={styles.optionText}>{t('fragmaniIzle')}</Text>
+        </TouchableOpacity>
+      )}
+
       {/* "İzlemeyi Bırak" — YALNIZ DİZİ (1.0.1, kullanıcı kararı 2026-11-16: filmde «izlemeyi
           bırakmak» diye bir durum yok). Filmde bırak/devam et takip düğmesinde kalır
           (MediaHero `resolveFollowAction`). Takip
@@ -123,7 +135,7 @@ export default function OptionsModal({
           et) çalışabilir, panodaki menü tek yönlüdür (bkz. o dosyadaki not).
           `PauseCircle` uygulama genelinde bu eylemin TEK ikonudur;
           "devam et" yönünde onun doğal karşıtı `PlayCircle` kullanılır. */}
-      {type === 'show' && onHideFromProgress && (
+      {satirlar.birak && onHideFromProgress && (
         <TouchableOpacity style={styles.optionRow} onPress={handleHideProgress}>
           {isHidden ? <PlayCircle color={nativeColor('steel', "#38bdf8")} size={24} /> : <PauseCircle color="#fff" size={24} />}
           <Text style={[styles.optionText, isHidden && { color: nativeColor('steel', '#38bdf8') }]}>
@@ -132,12 +144,7 @@ export default function OptionsModal({
         </TouchableOpacity>
       )}
 
-      <TouchableOpacity style={styles.optionRow} onPress={handleShare}>
-        <Share2 color="#fff" size={24} />
-        <Text style={styles.optionText}>{t('share')}</Text>
-      </TouchableOpacity>
-
-      {type === 'movie' && isWatched && onRewatch && (
+      {satirlar.yenidenIzle && onRewatch && (
         <TouchableOpacity style={styles.optionRow} onPress={() => {
           if (isGuest) {
             notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
@@ -152,13 +159,32 @@ export default function OptionsModal({
         </TouchableOpacity>
       )}
 
-      <TouchableOpacity style={[styles.optionRow, styles.destructiveRow]} onPress={handleDeleteHistory}>
-        <Trash2 color="#ef4444" size={24} />
-        <View style={styles.destructiveTextWrap}>
-          <Text style={styles.destructiveText}>{t('removeHistory')}</Text>
-          <Text style={styles.destructiveSubtext}>{t('removeHistorySub')}</Text>
-        </View>
+      {satirlar.inceleme && inceleme && (
+        <TouchableOpacity style={styles.optionRow} onPress={() => { onClose(); inceleme.ac(); }}>
+          <PenLine color="#fff" size={24} />
+          <Text style={styles.optionText}>{inceleme.duzenle ? t('editReview') : t('writeReview')}</Text>
+        </TouchableOpacity>
+      )}
+
+      <TouchableOpacity style={styles.optionRow} onPress={() => { onClose(); liste.ac(); }}>
+        {liste.listede ? <ListCheck color="#fff" size={24} /> : <ListPlus color="#fff" size={24} />}
+        <Text style={styles.optionText}>{liste.listede ? t('listedeListeleriDuzenle') : t('addToList')}</Text>
       </TouchableOpacity>
+
+      <TouchableOpacity style={[styles.optionRow, !satirlar.gecmisiSil && styles.sonSatir]} onPress={handleShare}>
+        <Share2 color="#fff" size={24} />
+        <Text style={styles.optionText}>{t('share')}</Text>
+      </TouchableOpacity>
+
+      {satirlar.gecmisiSil && onDeleteFromHistory && (
+        <TouchableOpacity style={[styles.optionRow, styles.destructiveRow]} onPress={handleDeleteHistory}>
+          <Trash2 color="#ef4444" size={24} />
+          <View style={styles.destructiveTextWrap}>
+            <Text style={styles.destructiveText}>{t('removeHistory')}</Text>
+            <Text style={styles.destructiveSubtext}>{t('removeHistorySub')}</Text>
+          </View>
+        </TouchableOpacity>
+      )}
 
     </OrtaPencere>
   );
@@ -179,6 +205,8 @@ const styles = StyleSheet.create({
     marginLeft: 16,
     fontWeight: '500',
   },
+  // Altında satır kalmayınca ayraç da kalmaz.
+  sonSatir: { borderBottomWidth: 0 },
   destructiveRow: {
     borderBottomWidth: 0,
     marginTop: 8,

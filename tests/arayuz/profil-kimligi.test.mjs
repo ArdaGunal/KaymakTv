@@ -41,6 +41,6 @@ for (const dil of ['tr', 'en']) {
 }
 
 T.H('Rotalar zaten bizim adimizla (M519 olcumu — gerilemesin)');
-const rotaDosyalari = ['features/feed/hooks/useActivityActions.tsx', 'features/feed/components/MarathonFeedCard.tsx', 'components/reviews/ReviewItem.tsx', 'features/feed/components/UserSearchResults.tsx'];
+const rotaDosyalari = ['features/feed/hooks/useActivityActions.tsx', 'features/feed/components/MarathonFeedCard.tsx', 'components/reviews/ReviewItem.tsx', 'components/reviews/IncelemeKarti.tsx', 'features/feed/components/UserSearchResults.tsx'];
 T.ok('Profil baglantilari /user/${…username} (Trakt slug degil)', rotaDosyalari.every((f) => /\/user\/\$\{[^}]*username/.test(oku(f)) && !/\/user\/\$\{[^}]*traktSlug/.test(oku(f))));
 T.bitir();

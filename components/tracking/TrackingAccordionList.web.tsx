@@ -44,7 +44,7 @@ interface TrackingAccordionListWebProps {
   refreshing: boolean;
   onRefresh: () => void;
   insets: EdgeInsets;
-  emptyLabel: string;
+  bos: React.ReactElement;
 }
 
 const SectionHeader = memo(function SectionHeader({
@@ -140,7 +140,7 @@ function TrackingAccordionListWeb({
   refreshing,
   onRefresh,
   insets,
-  emptyLabel,
+  bos,
 }: TrackingAccordionListWebProps) {
   const { width } = useWindowDimensions();
   const compact = width < 768;
@@ -174,7 +174,7 @@ function TrackingAccordionListWeb({
       showsVerticalScrollIndicator={false}
       windowSize={5}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={MOBILE_PALETTE.steel} />}
-      ListEmptyComponent={<Text style={styles.emptyText}>{emptyLabel}</Text>}
+      ListEmptyComponent={bos}
     />
   );
 }
@@ -244,6 +244,5 @@ const styles = StyleSheet.create({
   badgeContainerMobile: { paddingHorizontal: 8, marginLeft: 10, minWidth: 26 },
   badgeText: { color: MOBILE_PALETTE.body, fontSize: 13, fontWeight: '700' },
   badgeTextMobile: { color: MOBILE_PALETTE.muted, fontSize: 12 },
-  emptyText: { color: MOBILE_PALETTE.mutedDeep, textAlign: 'center', paddingVertical: 24, fontStyle: 'italic' },
   contentMobile: { paddingHorizontal: 12, maxWidth: '100%' },
 });

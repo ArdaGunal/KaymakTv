@@ -34,10 +34,10 @@ export function NotificationDebugCard() {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(27, 32, 42, 0.75)',
+    backgroundColor: nativeColor('surface', 'rgba(27, 32, 42, 0.75)'),
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: nativeColor('border', 'rgba(255, 255, 255, 0.07)'),
     padding: 12,
     gap: 10,
     marginBottom: 12,
@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   permissionBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    backgroundColor: nativeColor('raised', 'rgba(255, 255, 255, 0.04)'),
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
