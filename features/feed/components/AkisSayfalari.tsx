@@ -1,11 +1,12 @@
 import React, { useCallback, useRef } from 'react';
-import { FlatList, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { FlatList, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ArrowUp } from '../../../components/icons';
 import KaydirmaliSekmeler from '../../../components/KaydirmaliSekmeler';
 import { MOBILE_PALETTE } from '../../../constants/mobilePalette';
 import { BOS_AKIS_LISTESI, useFeedStore } from '../store/feedStore';
 import AkisSayfasi, { type EtkinSayfa } from './AkisSayfasi';
+import TakipDavetKarti from './TakipDavetKarti';
 import { FeedRetryBanner } from './FeedListStates';
 import type { AkisSekmesi } from '../services/akisOku';
 import type { FeedItem } from '../types';
@@ -38,28 +39,36 @@ export default function AkisSayfalari({ secili, onSekmeDegisti, akis, isGuest, u
   const digerSekme: AkisSekmesi = secili === 'takip' ? 'kesfet' : 'takip';
   const digerListe = useFeedStore((s) => s.listeler[digerSekme] ?? BOS_AKIS_LISTESI);
 
+  const { width } = useWindowDimensions();
+  const masaustuWeb = Platform.OS === 'web' && width >= 768;
+
   const basaDonVeYenile = useCallback(() => {
     listeler.current[secili]?.scrollToOffset({ offset: 0, animated: true });
     akis.refresh();
   }, [secili, akis]);
 
+  const toplulugaGec = useCallback(() => onSekmeDegisti('kesfet'), [onSekmeDegisti]);
+
   const sayfa = (sekme: AkisSekmesi) => {
     const aktif = sekme === secili;
     const kilitli = isGuest && sekme === 'takip';
+    const kartlar = aktif ? akis.data : digerListe.kartlar;
     return (
       <AkisSayfasi
         sekme={sekme}
-        kartlar={aktif ? akis.data : digerListe.kartlar}
+        kartlar={kartlar}
         yukleniyor={aktif ? akis.isLoading : !kilitli && digerListe.kaynak === 'yok'}
         kilitli={aktif ? akis.kilitli : kilitli}
         etkin={aktif ? akis : undefined}
         ustBilesen={
           <>
             {ustBilesen}
+            {sekme === 'takip' && !kilitli && !masaustuWeb && kartlar.length > 0 ? <TakipDavetKarti onTopluluk={toplulugaGec} /> : null}
             {aktif && akis.hasError && akis.data.length > 0 ? <FeedRetryBanner onRetry={akis.refresh} /> : null}
           </>
         }
         onDelete={akis.deleteActivity}
+        onTopluluk={toplulugaGec}
         listRef={(r) => { listeler.current[sekme] = r; }}
       />
     );

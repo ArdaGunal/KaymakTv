@@ -308,7 +308,7 @@ test('B2: listesi olan kişinin izledikleri okunamazsa Özet bunu söyler', asyn
 
 test('B3: yalnız çıkmamış film takip edene «bir filmi takip et» denmez; bırakılan film takip sayılmaz', async (t) => {
   let kitaplik = { watchlistMovies: [{ movie: { ids: { trakt: 1 } } }], hiddenMovieIds: [] };
-  const e = ekranOrtami(t, { sahte: {
+  const e = ekranOrtami(t, { gercek: ['BosDurum'], sahte: {
     '../../context/LibraryContext': { useLibrarySelector: (f) => f(kitaplik) },
     '../../hooks/useAktarimGorunumu': { useAktarimGorunumu: () => ({ aktarimSuruyor: false }) },
     '../../store/aktarimStore': { useAktarimStore: (f) => f({ faz: 'bos' }) },

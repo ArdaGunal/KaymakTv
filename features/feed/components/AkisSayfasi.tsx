@@ -37,12 +37,13 @@ interface AkisSayfasiProps {
   etkin?: EtkinSayfa;
   ustBilesen?: React.ReactElement | null;
   onDelete: (kart: FeedItem) => Promise<unknown>;
+  onTopluluk: () => void;
   listRef?: React.Ref<FlatList<FeedItem>>;
 }
 
 const bosIslem = () => {};
 
-export default function AkisSayfasi({ sekme, kartlar, yukleniyor, kilitli, etkin, ustBilesen, onDelete, listRef }: AkisSayfasiProps) {
+export default function AkisSayfasi({ sekme, kartlar, yukleniyor, kilitli, etkin, ustBilesen, onDelete, onTopluluk, listRef }: AkisSayfasiProps) {
   const { t, i18n } = useTranslation('feed');
   // C5 · Zaman ayracı etiketleri — liste her değiştiğinde yeniden hesaplanır;
   // gün sınırı cihazın yerel saati.
@@ -101,7 +102,13 @@ export default function AkisSayfasi({ sekme, kartlar, yukleniyor, kilitli, etkin
             />
           }
           ListEmptyComponent={
-            <FeedListEmpty sekme={sekme} kilitli={kilitli} showError={!!etkin?.hasError} onRetry={etkin?.refresh ?? bosIslem} />
+            <FeedListEmpty
+              sekme={sekme}
+              kilitli={kilitli}
+              showError={!!etkin?.hasError}
+              onRetry={etkin?.refresh ?? bosIslem}
+              onTopluluk={onTopluluk}
+            />
           }
         />
       )}

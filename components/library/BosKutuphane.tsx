@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import BosDurum from '../BosDurum';
 import { Calendar, Film, Tv } from '../icons';
 import { useLibrarySelector } from '../../context/LibraryContext';
 import { useAktarimGorunumu } from '../../hooks/useAktarimGorunumu';
@@ -55,35 +56,19 @@ export default function BosKutuphane({ tur, sekme }: BosKutuphaneProps) {
   const Simge = yaklasan ? Calendar : dizi ? Tv : Film;
 
   return (
-    <View style={styles.kap}>
-      <Simge size={36} color={MOBILE_PALETTE.steel} strokeWidth={1.6} />
-      <Text style={styles.baslik}>{baslik}</Text>
-      <Text style={styles.metin}>{metin}</Text>
-      {!takipVar && (
-        <TouchableOpacity
-          style={styles.dugme}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          onPress={() => router.navigate({ pathname: '/(protected)/(tabs)/explore', params: { tur: dizi ? 'show' : 'movie' } })}
-        >
-          <Text style={styles.dugmeMetni}>{t(dizi ? 'bosDiziBul' : 'bosFilmBul')}</Text>
-        </TouchableOpacity>
-      )}
-    </View>
+    <BosDurum
+      Simge={Simge}
+      baslik={baslik}
+      metin={metin}
+      dugme={takipVar ? undefined : {
+        ad: t(dizi ? 'bosDiziBul' : 'bosFilmBul'),
+        onPress: () => router.navigate({ pathname: '/(protected)/(tabs)/explore', params: { tur: dizi ? 'show' : 'movie' } }),
+      }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   kap: { alignItems: 'center', paddingTop: 88, paddingHorizontal: 40, gap: 8 },
-  baslik: { color: MOBILE_PALETTE.text, fontSize: 16, fontWeight: '700', textAlign: 'center', marginTop: 6 },
   metin: { color: MOBILE_PALETTE.muted, fontSize: 13.5, lineHeight: 19, textAlign: 'center' },
-  dugme: {
-    marginTop: 14,
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    backgroundColor: MOBILE_PALETTE.primary,
-  },
-  dugmeMetni: { color: MOBILE_PALETTE.text, fontSize: 15, fontWeight: '700' },
 });

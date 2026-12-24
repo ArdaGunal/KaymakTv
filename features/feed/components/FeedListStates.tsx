@@ -1,8 +1,10 @@
 import { nativeColor } from '../../../constants/mobilePalette';
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Rss, WifiOff } from '../../../components/icons';
+import BosDurum from '../../../components/BosDurum';
+import { Rss, Users, WifiOff } from '../../../components/icons';
+import { useFollowStore } from '../../../store/followStore';
 import type { AkisSekmesi } from '../services/akisOku';
 
 /**
@@ -17,10 +19,22 @@ interface EmptyProps {
    *  denirse kullanıcıya yanlış bilgi verilir. */
   showError: boolean;
   onRetry: () => void;
+  /** «Kimseyi takip etmiyorsun» halindeki düğme Topluluk sekmesini açar. */
+  onTopluluk: () => void;
 }
 
-export function FeedListEmpty({ kilitli, sekme, showError, onRetry }: EmptyProps) {
+type TakipBilgisi = 'yok' | 'var' | 'okunuyor' | 'bilinmiyor';
+
+export function FeedListEmpty({ kilitli, sekme, showError, onRetry, onTopluluk }: EmptyProps) {
   const { t } = useTranslation('feed');
+  // Akışın boş olması kimseyi takip etmemek demek DEĞİL: bu yalnız takip listesi okunduysa söylenir.
+  // Gönderilip onaylanmamış istek takip sayılmaz.
+  const takip = useFollowStore((s): TakipBilgisi => {
+    if (Object.values(s.connectionStates).includes('following')) return 'var';
+    return s.isFetched ? 'yok' : s.isLoading ? 'okunuyor' : 'bilinmiyor';
+  });
+  const { width } = useWindowDimensions();
+  const masaustuWeb = Platform.OS === 'web' && width >= 768;
   if (showError) {
     return (
       <View style={styles.emptyState}>
@@ -32,6 +46,19 @@ export function FeedListEmpty({ kilitli, sekme, showError, onRetry }: EmptyProps
         </TouchableOpacity>
       </View>
     );
+  }
+  if (sekme === 'takip' && !kilitli && !masaustuWeb) {
+    if (takip === 'okunuyor') return null;
+    if (takip === 'yok') {
+      return (
+        <BosDurum
+          Simge={Users}
+          baslik={t('noFollowingTitle')}
+          metin={t('noFollowingText')}
+          dugme={{ ad: t('noFollowingButton'), onPress: onTopluluk }}
+        />
+      );
+    }
   }
   return (
     <View style={styles.emptyState}>
