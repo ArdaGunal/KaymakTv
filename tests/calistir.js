@@ -114,6 +114,8 @@ const TAKIMLAR = [
   { ad: 'liste-b0', grup: 'arayuz', dosya: 'arayuz/liste-b0.test.mjs', aciklama: 'K-58: Trakt kusak yalitimi ve Worker koleksiyonlari' },
   { ad: 'liste-bolumu', grup: 'arayuz', dosya: 'arayuz/liste-bolumu.test.mjs', aciklama: 'M722: profil liste bolumu basligi sabit Listelerim, basliga kota donmez' },
   { ad: 'liste-m722', grup: 'arayuz', dosya: 'arayuz/liste-m722.test.mjs', aciklama: 'M722: varsayilan acik, yerinde iyimser silme, duzenleme kipi, menu gizlilik, Listeye Ekle cekmecesi' },
+  { ad: 'misafir-1b', grup: 'arayuz', dosya: 'arayuz/misafir-1b.test.mjs', aciklama: 'MISAFIR-1B: misafir profili ve acik listeler, kimlik yedegi Worker, oturum gecisi, gizli hesap Trakt uyarisi' },
+  { ad: 'trakt-slug-kilidi', grup: 'arayuz', dosya: 'arayuz/trakt-slug-kilidi.test.mjs', aciklama: 'MISAFIR-1B I-b (K-36): istemci trakt_slug sutunu istemez' },
   { ad: 'surum-kapisi', grup: 'arayuz', dosya: 'arayuz/surum-kapisi.test.mjs', aciklama: 'M458: surum kapisi agi beklemez, onbellekten anlik karar' },
   { ad: 'kural-onayi', grup: 'arayuz', dosya: 'arayuz/kural-onayi.test.mjs', aciklama: 'YAYIN Adim 4a/4b: uc yasal belge iki dilde, icerik yazan her servis kural onayi kapisindan gecer' },
   { ad: 'tek-ucus', grup: 'arayuz', dosya: 'arayuz/tek-ucus.test.mjs', aciklama: 'M461: profil/graf eszamanli kopya istekleri birlesir' },

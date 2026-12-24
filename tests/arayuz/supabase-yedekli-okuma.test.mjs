@@ -145,7 +145,7 @@ function sahte(davranis) {
   T.ok('İptal edilmiş istek geciciseBirKezDaha ile tekrarlanmaz', deneme === 1);
 
   T.H('Aynı anda istenen kimlik + engel okuması');
-  const sayac = { users: 0, engel: 0, gecikme: 5, hata: null };
+  const sayac = { users: 0, profil: 0, engel: 0, gecikme: 5, hata: null };
   const sorgu = (tablo) => {
     const zincir = {
       select: () => zincir,
@@ -165,13 +165,13 @@ function sahte(davranis) {
     '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
     './supabaseClient': { supabase: { from: sorgu }, akisUyeBelgesiniDogrula: async () => {} },
     '../../../utils/secureStorage': { getItemAsync: async () => 'jeton' },
-    '../../../services/api/myIdentity': { getMyTraktSlug: async () => 'slug' },
     '../../../services/api/traktClient': { isKaymakSessionToken: () => false },
-    './profile': { getMyProfile: async () => ({}) },
+    // MISAFIR-1B I-a: kimlik yedeği Worker'dan (`/account/profile/get`), `users.trakt_slug` değil.
+    './profile': { getMyProfile: async () => { sayac.profil += 1; await uyu(sayac.gecikme); return { userId: '11111111-1111-4111-8111-111111111111' }; } },
   })('features/feed/services/userBlocks.ts');
 
   const kimlikler = await Promise.all([engel.getMySupabaseUserId(), engel.getMySupabaseUserId(), engel.getMySupabaseUserId()]);
-  T.ok('Üç eş zamanlı kimlik çözümü tek okuma', sayac.users === 1 && kimlikler.every((x) => x === kimlikler[0] && x));
+  T.ok('Üç eş zamanlı kimlik çözümü tek okuma', sayac.profil === 1 && sayac.users === 0 && kimlikler.every((x) => x === kimlikler[0] && x));
 
   const [a, b] = await Promise.all([engel.getBlockedUserIds(), engel.getBlockedUserIds()]);
   T.ok('İki eş zamanlı engel isteği: 4 değil 2 okuma, aynı küme', sayac.engel === 2 && a === b && a.has('a') && a.has('b'));

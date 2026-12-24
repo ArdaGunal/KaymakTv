@@ -174,6 +174,7 @@
   "usernameRuleLength": "Kullanıcı adı 3–30 karakter olmalı.",
   "privateAccountSwitch": "Gizli hesap",
   "privateAccountHint": "Gizli hesapta izlediklerini ve paylaşımlarını yalnızca onayladığın takipçiler görür.",
+  "gizliHesapTraktUyarisi": "Bu ayar yalnız KaymakTV'de geçerlidir. Trakt profilin herkese açıksa izlediklerin Trakt üzerinden görülebilir.",
   "makePublicTitle": "Hesabını herkese aç",
   "makePublicMessage": "Hesabın herkese açık olacak ve bekleyen tüm takip istekleri otomatik olarak onaylanacak.",
   "makePublicConfirm": "Herkese Aç",

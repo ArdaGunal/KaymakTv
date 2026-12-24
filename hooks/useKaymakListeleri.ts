@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLibrarySelector } from '../context/LibraryContext';
 import {
-  eskiListeyiCoz, kullaniciListeleriniOku, listeyiOku, listelerimiOku, uyelikleriOku,
+  eskiListeyiCoz, kullaniciListeleriniOku, listeyiOku, listelerimiOku, misafireAcikListeAnahtariMi, uyelikleriOku,
   type ListeOgeleri, type ListeRafi, type ListeUyelikleri,
 } from '../services/api/kaymakListeler';
 import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
@@ -16,7 +16,9 @@ export const eskiTraktListeIdMi = (id: string) => /^[1-9][0-9]*$/.test(id) && Nu
 
 function useListeSorgusu<T extends ListeSorguVerisi>(anahtar: string | null, oku: (onceki?: ListeSorguVerisi) => Promise<T>, herAcilista = false) {
   const { accessToken, isGuest, isLoading } = useAuth();
-  const etkin = !!anahtar && !!accessToken && !isGuest && !isLoading;
+  // MISAFIR-1B I-d: misafire yalnız kapının açtığı anahtarlar (`kaymakListeler.ts` MISAFIRE_ACIK).
+  const misafireAcik = !!anahtar && misafireAcikListeAnahtariMi(anahtar);
+  const etkin = !!anahtar && !isLoading && (isGuest ? misafireAcik : !!accessToken);
   const kayit = useKaymakListeStore(s => anahtar ? s.kayitlar[anahtar] : undefined);
   const surum = useKaymakListeStore(s => s.surum);
   const sorgula = useCallback((zorla: boolean) => etkin && anahtar
@@ -24,7 +26,8 @@ function useListeSorgusu<T extends ListeSorguVerisi>(anahtar: string | null, oku
     : Promise.resolve(), [etkin, anahtar, oku]);
   useLayoutEffect(() => { void sorgula(herAcilista); }, [sorgula, surum, kayit?.revizyon, herAcilista]);
   return {
-    etkin, misafir: isGuest, veri: etkin ? kayit?.veri as T | undefined : undefined,
+    /** Misafir VE bu sorgu ona kapalı: ekran «giriş yap» notunu çizer. */
+    etkin, misafir: isGuest && !misafireAcik, veri: etkin ? kayit?.veri as T | undefined : undefined,
     hata: etkin ? kayit?.hata : undefined,
     yukleniyor: isLoading || (etkin && (!kayit || !!kayit.yukleniyor)),
     yenile: () => sorgula(true),

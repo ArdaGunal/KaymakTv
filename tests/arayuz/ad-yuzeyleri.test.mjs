@@ -52,7 +52,7 @@ T.ok('akis SQL kartinda yazar.display_name kullanicinin display_name alanindan g
   /jsonb_build_object\([^)]*'display_name',\s*u\.display_name[^)]*\)[\s\S]{0,100}AS yazar/.test(okumaSql));
 T.ok('kanonik kart donusturucu gorunen adi ve null degerini korur',
   kartOku('Arda Gunal').user.displayName === 'Arda Gunal' && kartOku(null).user.displayName === null);
-T.ok('yorum secimi display_name iceriyor', /user:users!inner\(id, trakt_slug, username, display_name, avatar_url\)/.test(sosyal));
+T.ok('yorum secimi display_name iceriyor', /user:users!inner\(id, username, display_name, avatar_url\)/.test(sosyal));
 T.ok('yorum eslemesi displayName yaziyor', /displayName: row\.user\.display_name \?\? null/.test(sosyal));
 T.ok('kanonik kart adi profil basligiyla ayni kurali uygular',
   /profilAdSatirlari\(name, username\)/.test(oku('components/profile/ProfilAdBlogu.tsx')) &&

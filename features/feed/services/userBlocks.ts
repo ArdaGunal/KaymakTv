@@ -3,7 +3,6 @@ import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../../.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { akisUyeBelgesiniDogrula, supabase } from './supabaseClient';
 import * as SecureStore from '../../../utils/secureStorage';
-import { getMyTraktSlug } from '../../../services/api/myIdentity';
 import { isKaymakSessionToken } from '../../../services/api/traktClient';
 import { getMyProfile } from './profile';
 import { CACHE_TTL } from '../../../utils/cacheTTL';
@@ -31,12 +30,9 @@ const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 //
 // `users.id` DEĞİŞMEYEN bir birincil anahtar, dolayısıyla diske yazmak güvenli
 // ve TTL gerektirmiyor (`myIdentity.ts`'in slug için kullandığı desenin aynısı).
-// Öncelik sırası: bellek → disk → (yalnızca gerekirse) Trakt slug'ı üzerinden
-// çözüm. Üçüncü adım geriye uyumluluk içindir: bu sürümden ÖNCE giriş yapmış
-// kullanıcıların diskinde henüz id yoktur.
-//
-// F8'de Google girişi `setMySupabaseUserId()` ile bu değeri doğrudan yazacak
-// ve üçüncü adıma hiç düşmeyecek.
+// Öncelik sırası: bellek → disk → (yalnızca gerekirse) Worker'ın
+// `/account/profile/get` ucu — iki oturum türünde de aynı (MISAFIR-1B I-a; Trakt
+// slug'ı üzerinden çözüm kalktı). Son adım diskinde henüz id olmayan hesaplar içindir.
 export const MY_USER_ID_STORAGE_KEY = 'myIdentity.supabaseUserId';
 
 let kimlikDiskIsi: Promise<unknown> = Promise.resolve();
@@ -126,54 +122,43 @@ async function kimligiCoz(): Promise<string | null> {
     console.warn('[userBlocks] users.id diskten okunamadı:', error);
   }
 
-  // 2) Google-only oturum (`create_new`, Madde 221): Trakt slug'ı HİÇ YOK,
-  //    aşağıdaki 3. adım bu kullanıcı için asla sonuç veremez. Kimliği
-  //    Worker'ın kimlik doğrulamalı ucundan çöz ve diske yaz.
+  // 2) Worker'ın kimlik doğrulamalı ucu (`/account/profile/get`) — Google-only ve Trakt'lı
+  //    oturumda AYNI yol (MISAFIR-1B I-a). Eskiden Trakt'lı oturum `getMyTraktSlug()` +
+  //    `users.trakt_slug` sorgusuyla çözülüyordu; Trakt adı artık istemciden hiç okunmaz
+  //    (K-36, kilidi `tests/arayuz/trakt-slug-kilidi.test.mjs`).
   //
-  //    ⚠️ NEDEN BURADA, giriş akışında değil: giriş akışı (`settings.tsx`)
-  //    bunu zaten yazıyor, ama YALNIZCA `create_new`'in çalıştığı İLK kayıtta.
-  //    Bu düzeltmeden ÖNCE açılmış Google-only hesapların diskinde değer yok
-  //    ve akış onlar için sessizce boş kalırdı. Çözümü tek bir yere (bu
-  //    fonksiyona) koymak, her çağıranın kendi başına telafi etmesinden
-  //    daha güvenli — "ben kimim" sorusunun TEK cevabı burası.
+  //    ⚠️ NEDEN BURADA, giriş akışında değil: giriş akışı bunu zaten yazıyor, ama
+  //    YALNIZCA ilk kayıtta. Önceden açılmış hesapların diskinde değer yok; çözümü
+  //    tek bir yere (bu fonksiyona) koymak, her çağıranın kendi başına telafi
+  //    etmesinden daha güvenli — "ben kimim" sorusunun TEK cevabı burası.
   const token = await SecureStore.getItemAsync('traktAccessToken');
   if (epoch !== oturumKusagi()) return null;
-  if (isKaymakSessionToken(token) && token) {
-    try {
-      const profile = await getMyProfile(token);
-      if (epoch !== oturumKusagi()) return null;
-      // 🔴 KORUMA ZORUNLU: Worker'ın `userId` döndüren sürümü deploy
-      // edilmemişse bu alan `undefined` gelir. Korumasız bırakıldığında
-      // diske `"undefined"` string'i yazıldı ve akış kalıcı olarak boş
-      // kaldı (bkz. isValidUserId başlığı) — kusur BUYDU.
-      if (!isValidUserId(profile.userId)) {
-        console.warn('[userBlocks] Worker geçerli bir userId döndürmedi (deploy güncel mi?).');
-        return null;
-      }
-      myUserIdCache = { id: profile.userId, fetchedAt: Date.now() };
-      void setMySupabaseUserId(profile.userId);
-      return profile.userId;
-    } catch (error) {
-      console.warn('[userBlocks] Google-only kimlik Worker\'dan çözülemedi:', error);
+  // Misafir / oturumsuz: kimlik yok, ağa çıkılmaz.
+  if (!token) return null;
+  const googleOturumu = isKaymakSessionToken(token);
+  try {
+    const profile = await getMyProfile(token);
+    if (epoch !== oturumKusagi()) return null;
+    // 🔴 KORUMA ZORUNLU: Worker'ın `userId` döndüren sürümü deploy
+    // edilmemişse bu alan `undefined` gelir. Korumasız bırakıldığında
+    // diske `"undefined"` string'i yazıldı ve akış kalıcı olarak boş
+    // kaldı (bkz. isValidUserId başlığı) — kusur BUYDU.
+    if (!isValidUserId(profile.userId)) {
+      console.warn('[userBlocks] Worker geçerli bir userId döndürmedi (deploy güncel mi?).');
       return null;
     }
+    myUserIdCache = { id: profile.userId, fetchedAt: Date.now() };
+    void setMySupabaseUserId(profile.userId);
+    return profile.userId;
+  } catch (error) {
+    if (epoch !== oturumKusagi()) return null;
+    console.warn('[userBlocks] Kimlik Worker\'dan çözülemedi:', error);
+    // Çağıranın bugünkü davranışı korunur: Google-only oturum okunamayınca `null`
+    // (önbelleğe YAZILMAZ). Trakt'lı oturumda eski yol okuma hatasında FIRLATIYORDU;
+    // öyle kalır — «kimlik okunamadı» hiçbir yerde «kimse yok» diye önbelleğe düşmez.
+    if (googleOturumu) return null;
+    throw error;
   }
-
-  // 3) Geriye uyumlu yol: Trakt slug'ı üzerinden çöz ve diske yaz, böylece
-  //    bir dahaki sefere 1. adım yeterli olur.
-  const slug = await getMyTraktSlug();
-  if (!slug || epoch !== oturumKusagi()) return null;
-  const { data, error } = await supabase.from('users').select('id').eq('trakt_slug', slug).maybeSingle();
-  if (epoch !== oturumKusagi()) return null;
-  if (error) throw error;
-  const id = data?.id ?? null;
-  myUserIdCache = { id, fetchedAt: Date.now() };
-  if (id) {
-    // Ateşle-ve-unut: çağıranı bekletmeye değmez, başarısızlığı yalnızca bir
-    // sonraki çağrının yine Trakt'a gitmesi demek.
-    void setMySupabaseUserId(id);
-  }
-  return id;
 }
 
 // ── Engellenen/Engelleyen kümesi ────────────────────────────────────────
@@ -248,7 +233,6 @@ export async function amIBlocking(myUserId: string, targetUserId: string): Promi
 
 export interface BlockedUser {
   id: string;
-  traktSlug: string;
   username: string;
   avatarUrl: string | null;
   blockedAt: string;
@@ -268,7 +252,7 @@ export async function getMyBlockedUsers(): Promise<BlockedUser[]> {
   // hatası verir.
   const { data, error } = await supabase
     .from('user_blocks')
-    .select('created_at, blocked:users!blocked_id(id, trakt_slug, username, avatar_url)')
+    .select('created_at, blocked:users!blocked_id(id, username, avatar_url)')
     .eq('blocker_id', myId)
     .order('created_at', { ascending: false });
   if (!guncel()) return [];
@@ -278,7 +262,6 @@ export async function getMyBlockedUsers(): Promise<BlockedUser[]> {
     .filter((row) => row.blocked)
     .map((row) => ({
       id: row.blocked.id,
-      traktSlug: row.blocked.trakt_slug,
       username: row.blocked.username,
       avatarUrl: row.blocked.avatar_url,
       blockedAt: row.created_at,

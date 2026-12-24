@@ -13,7 +13,6 @@ export interface FeedComment {
   id: string;
   activityId: string;
   userId: string;
-  traktSlug: string;
   username: string;
   /** `users.display_name` (083). Ad çizimi `utils/profilAdi.ts`. */
   displayName: string | null;
@@ -24,8 +23,9 @@ export interface FeedComment {
   createdAt: string;
 }
 
+// MISAFIR-1B I-a (K-36): Trakt adı (`trakt_slug`) istemciden hiç istenmez; kilidi `tests/arayuz/trakt-slug-kilidi.test.mjs`.
 const COMMENT_COLUMNS =
-  'id, activity_id, body, spoiler, like_count, created_at, user:users!inner(id, trakt_slug, username, display_name, avatar_url)';
+  'id, activity_id, body, spoiler, like_count, created_at, user:users!inner(id, username, display_name, avatar_url)';
 
 interface CommentRow {
   id: string;
@@ -34,7 +34,7 @@ interface CommentRow {
   spoiler: boolean;
   like_count: number;
   created_at: string;
-  user: { id: string; trakt_slug: string; username: string; display_name: string | null; avatar_url: string | null };
+  user: { id: string; username: string; display_name: string | null; avatar_url: string | null };
 }
 
 function mapCommentRow(row: CommentRow): FeedComment {
@@ -42,7 +42,6 @@ function mapCommentRow(row: CommentRow): FeedComment {
     id: row.id,
     activityId: row.activity_id,
     userId: row.user.id,
-    traktSlug: row.user.trakt_slug,
     username: row.user.username,
     displayName: row.user.display_name ?? null,
     avatarUrl: row.user.avatar_url,

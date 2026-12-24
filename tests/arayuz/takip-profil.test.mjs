@@ -195,6 +195,7 @@ const identity = yukle('features/publicProfile/hooks/usePublicProfileIdentity.ts
   './usePublicProfile': { usePublicProfile: () => ({ profile: null, isLoading: false }) },
   '../../../context/AuthContext': { useAuth: () => ({ isGuest: false }) },
   '../../../store/followStore': moduleStore,
+  '../../../services/auth/sessionEpoch': { oturumKusagi: () => 0, onOturumKusagiDegisti: () => () => {} },
 });
 identity.usePublicProfileIdentity('test');
 const odagiKapat = odak();

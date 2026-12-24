@@ -381,7 +381,7 @@
   "listeYetkiYok": "Your account can’t perform this list action.",
   "listeUyelikHazirDegil": "List memberships for this title aren’t available yet.",
   "listeYapimYok": "This title was not found in the catalog.",
-  "listeBulunamadi": "List not found.",
+  "listeBulunamadi": "This list is private or has been removed.",
   "listeRafBaslik": "Lists", "listeAd": "List name",
   "listeAciklama": "Description",
   "listeGizli": "Private", "listeSirali": "Ranked list",
