@@ -15,7 +15,8 @@ const ISKELET = [0, 1].map((number) => ({
   number, episodes: [1, 2].map((number) => ({ number, first_aired: '2020-01-01T00:00:00Z' })),
 }));
 
-function ortam(d = dunya(root)) {
+/** `traktSil`: verilirse hesap Trakt'a bağlıdır ve Trakt silmesi bu işlevdir. */
+function ortam(d = dunya(root), traktSil) {
   const sunucu = new Set();
   const istek = [];
   let eklemeKapisi, silmeKapisi;
@@ -34,9 +35,9 @@ function ortam(d = dunya(root)) {
     '../../../utils/metrics': { recordMutationResult() {} },
     '../../utils/errorLog': { logError() {} },
     '../watchlistKotasi': { watchlistEklemeKotasiniDogrula() {} },
-    '../../traktApi': {},
+    '../../traktApi': { removeFromHistoryTrakt: traktSil },
     '../../api/library': {
-      traktKonumu: (id, tur) => `${tur}:${id}`, kaymakKullanicisiMi: async () => true,
+      traktKonumu: (id, tur) => `${tur}:${id}`, kaymakKullanicisiMi: async () => !traktSil,
       getShowProgress: async () => null,
       unwatchEpisode: sil, unwatchSeason: sil, unwatchMovie: sil, unwatchShow: sil,
       addToWatchlist: async (k) => {
@@ -156,6 +157,23 @@ test('başarısız geçmiş silmesi takip eklemez ve notu korur', async () => {
   assert.equal(o.istek.at(-1)[0], 'geçmiş sil');
   assert.deepEqual(o.notlar(), [`show:${ID}`]);
 });
+
+for (const [tur, isaretle] of [['show', (o) => o.episode()], ['movie', (o) => o.m.markMovieAsWatched(ID, MEDYA)]]) {
+  for (const duser of [true, false]) {
+    test(`Geçmişten Sil (${tur}): Trakt silmesi ${duser ? 'düşerse takip geri gelmez, not durur' : 'başarılıysa takip geri gelir'}`, async () => {
+      let traktSilme = 0;
+      const o = ortam(undefined, async () => { traktSilme++; if (duser) throw agYok(); });
+      await o.ac(); await o.takip(tur);
+      await isaretle(o); await dur();
+      assert.deepEqual(o.notlar(), [`${tur}:${ID}`]);
+      await o.m.deleteMediaFromHistory(ID, tur); await dur();
+      assert.equal(traktSilme, 1);
+      assert.equal(o.takipte(tur), !duser);
+      assert.equal(o.istek.at(-1)[0], duser ? 'geçmiş sil' : 'takip ekle');
+      assert.deepEqual(o.notlar(), duser ? [`${tur}:${ID}`] : []);
+    });
+  }
+}
 
 test('tam geçmiş silinirken yeniden işaret gelen yapım takip listesine eklenmez', async () => {
   const o = ortam(); await o.ac(); await o.takip(); await o.episode(); await dur();
