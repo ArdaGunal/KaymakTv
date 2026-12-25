@@ -158,8 +158,8 @@ export default function EpisodeCheckButton({
     if (serit) {
       // Takip kartı hep SIRADAKİ bölümü gösterir. Kart henüz sıradakine geçmeden (ya da
       // başka bölüme taşınıp yeniden kurulurken) gelen dokunuş eski bölüme ikinci kez yazmasın.
-      const { kayitlar, kilitler } = useBolumSeridiStore.getState();
-      if (kilitler[traktId]) return;
+      const { kayitlar, kilitler, kayiyor } = useBolumSeridiStore.getState();
+      if (kilitler[traktId] || kayiyor) return;
       const son = kayitlar[traktId];
       const izlendi = bolumIzlendiMi(progress, season, episode);
       if (izlendi || (izlendi === null && son?.season === season && son.episode === episode)) return;

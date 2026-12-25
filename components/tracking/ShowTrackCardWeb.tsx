@@ -9,6 +9,7 @@ import EpisodeCheckButton from '../EpisodeCheckButton';
 import TrackingCardMenu from './TrackingCardMenu';
 import BitisIcerigi, { BITIS_RENK } from './BitisIcerigi';
 import BolumSeridi from './BolumSeridi';
+import { kartIsareti, KENAR_YUZEYI } from './KartKaymasiWeb';
 import { useBolumSeridi } from '../../hooks/useBolumSeridi';
 import { generateMediaSlug } from '../../utils/slugHelper';
 import { getProgressBarColor, ilerlemeYuzdesi } from '../../utils/progressBarColor';
@@ -81,9 +82,10 @@ const ShowTrackCardWeb = memo(({ data, progressStatus, onToggleDropped }: ShowTr
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       style={styles.container}
+      {...kartIsareti(data.id)}
     >
       <Pressable onPress={handleCardPress}>
-        <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }, isHovered && styles.cardHovered]}>
+        <Animated.View {...KENAR_YUZEYI} style={[styles.card, { transform: [{ scale: scaleAnim }] }, isHovered && styles.cardHovered]}>
           <MediaPoster tmdbId={data.tmdbId} type="show" title={data.showName} style={styles.posterImage} />
 
           {onToggleDropped && (

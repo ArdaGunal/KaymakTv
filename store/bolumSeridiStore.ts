@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { oturumKusagi, onOturumKusagiDegisti } from '../services/auth/sessionEpoch';
 import type { SeritBilgisi } from '../utils/bolumSeridi';
+import { KAYMA_MS } from '../utils/kartSirasi';
 
 /**
  * Bölüm şeridi: «hangi dizinin kartında şu an izlendi şeridi var» (kullanıcı
@@ -31,12 +32,16 @@ interface BolumSeridiDurumu {
   kilitle: (id: number) => boolean;
   /** Kayıt sonuçlandı: başarıda koruma süresi kadar sonra, hatada (`0`) hemen açılır. */
   kilidiBirak: (id: number, ms: number) => void;
+  /** Kartlar yer değiştirirken basış sayılmaz: parmağın altına başka dizi geliyor olabilir. */
+  kayiyor: boolean;
+  kaymaBasladi: () => void;
   goster: (id: number, bilgi: SeritBilgisi) => SeritKaydi;
   birak: (id: number) => void;
 }
 
 const zamanlayicilar = new Map<number, ReturnType<typeof setTimeout>>();
 const kilitZamanlayicilari = new Map<number, ReturnType<typeof setTimeout>>();
+let kaymaZamanlayici: ReturnType<typeof setTimeout> | undefined;
 
 export const useBolumSeridiStore = create<BolumSeridiDurumu>((set, get) => {
   const birak = (id: number) => {
@@ -54,6 +59,12 @@ export const useBolumSeridiStore = create<BolumSeridiDurumu>((set, get) => {
   return {
     kayitlar: {},
     kilitler: {},
+    kayiyor: false,
+    kaymaBasladi: () => {
+      clearTimeout(kaymaZamanlayici);
+      set({ kayiyor: true });
+      kaymaZamanlayici = setTimeout(() => set({ kayiyor: false }), KAYMA_MS);
+    },
     kilitle: (id) => {
       if (get().kilitler[id]) return false;
       set({ kilitler: { ...get().kilitler, [id]: true } });

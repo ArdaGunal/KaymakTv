@@ -9,6 +9,7 @@ import TrackingCardMenu from './tracking/TrackingCardMenu';
 import BitisIcerigi, { BITIS_RENK } from './tracking/BitisIcerigi';
 import BolumSeridi from './tracking/BolumSeridi';
 import { seritUygunMu, useBolumSeridi } from '../hooks/useBolumSeridi';
+import { useBolumSeridiStore } from '../store/bolumSeridiStore';
 import { useTranslation } from 'react-i18next';
 import { generateMediaSlug, generateEpisodeSlug } from '../utils/slugHelper';
 import { getProgressBarColor, ilerlemeYuzdesi, type ShowProgressStatus } from '../utils/progressBarColor';
@@ -43,6 +44,8 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
   const handleCardPress = () => {
     const showTraktId = data?.showId || data?.rawTraktId || data?.id;
     if (!showTraktId) return;
+    // Son bölüm işaretlenince düğme kalkar; peşinden gelen hızlı basış sayfa açmasın.
+    if (bitti && useBolumSeridiStore.getState().kilitler[data.id]) return;
     const slug = generateEpisodeSlug(
       showTraktId,
       data?.slug,

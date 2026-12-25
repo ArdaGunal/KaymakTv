@@ -36,7 +36,7 @@ export default function DizilerScreen() {
 
   const { kutuphane } = useKaymakYetenekleri();
   // ── Yeni izole takip modülü: kategorizasyon store/hook'ta, UI durumu ayrı store'da.
-  const { categories, isLoading: trackingLoading, isEmpty, dropShow } = useTrackingShows();
+  const { categories, tasinan, isLoading: trackingLoading, isEmpty, dropShow } = useTrackingShows();
   const kutuphaneHazir = useKutuphaneHazir();
   const yukleniyor = trackingLoading || (isEmpty && !kutuphaneHazir);
   const collapsed = useTrackingStore((s) => s.collapsed);
@@ -139,6 +139,7 @@ export default function DizilerScreen() {
   ) : (
     <TrackingAccordionList
       categories={categories}
+      tasinan={tasinan}
       collapsed={collapsed}
       onToggle={toggle}
       labels={accordionLabels}

@@ -5,9 +5,14 @@ import { useLibrarySelector, useLibraryActions } from '../context/LibraryContext
 import { categorizeShows, ShowCategories } from '../store/tracking/trackingLogic';
 import { useWatchedOutboxStore } from '../store/watchedOutboxStore';
 import { useBitisAniStore, bitenKimlikler } from '../store/bitisAniStore';
+import { useKartYeri } from './useKartYeri';
+import type { Tasinan } from '../utils/kartSirasi';
 
 export interface UseTrackingShowsResult {
+  /** Ekrandaki sıra: şerit açıkken kartlar yerinde durur (`useKartYeri`). */
   categories: ShowCategories;
+  /** Beklemesi biten ve az önce yukarı çıkan kartlar (kayma animasyonu için). */
+  tasinan: Tasinan | null;
   /** Hiç veri yokken ve kütüphane hâlâ yüklenirken true — asla takılmaz. */
   isLoading: boolean;
   /** Üç ana kategori de (upNext/paused/notStarted) boş mu? `caughtUp`
@@ -122,7 +127,8 @@ export function useShowProgressStatuses(enabled = true): ReadonlyMap<number, 'up
 }
 
 export function useTrackingShows(): UseTrackingShowsResult {
-  const { categories, isLibraryLoading } = useTrackingShowCategories(true);
+  const { categories: gercek, isLibraryLoading } = useTrackingShowCategories(true);
+  const { categories, tasinan } = useKartYeri(gercek);
   const { toggleHiddenFromProgress } = useLibraryActions();
   const totalCount = categories.upNext.length + categories.paused.length + categories.notStarted.length;
   const isEmpty = totalCount === 0;
@@ -133,5 +139,5 @@ export function useTrackingShows(): UseTrackingShowsResult {
     [toggleHiddenFromProgress]
   );
 
-  return { categories, isLoading, isEmpty, totalCount, dropShow };
+  return { categories, tasinan, isLoading, isEmpty, totalCount, dropShow };
 }

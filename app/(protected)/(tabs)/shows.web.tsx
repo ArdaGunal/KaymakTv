@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } 
 
 import EpisodeCard from '../../../components/EpisodeCard';
 import ShowTrackCardWeb from '../../../components/tracking/ShowTrackCardWeb';
+import KartKaymasiWeb from '../../../components/tracking/KartKaymasiWeb';
 import SkeletonLoader from '../../../components/SkeletonLoader';
 import { getTrendingShows } from '../../../services/traktApi';
 import { useAuth } from '../../../context/AuthContext';
@@ -49,7 +50,7 @@ export default function DizilerScreenWeb() {
   // aç/kapa akordeon YERİNE) — geniş masaüstü ekranında bu, kullanıcının
   // tercih ettiği görsel dil. Kategorizasyon verisi (categories) mobille
   // BİREBİR aynı `useTrackingShows`'tan geliyor, yalnızca GÖSTERİM farklı.
-  const { categories, isLoading: trackingLoading, isEmpty, dropShow } = useTrackingShows();
+  const { categories, tasinan, isLoading: trackingLoading, isEmpty, dropShow } = useTrackingShows();
 
   // ── Yaklaşan (takvim) sekmesi eski, sağlam hattı kullanmaya devam eder.
   const { watchedShows, watchlistShows, calendarShows, showProgressMap, calendarSeasonsMap, hiddenShowIds } = useLibrarySelector((s) => ({
@@ -242,13 +243,13 @@ export default function DizilerScreenWeb() {
             {renderCarousel(t('trendShowsApi'), trendingFallback, false)}
           </>
         ) : (
-          <>
+          <KartKaymasiWeb tasinan={tasinan}>
             {renderTrackCarousel(t('upNext'), categories.upNext, 'upNext')}
             {renderTrackCarousel(t('paused'), categories.paused, 'paused')}
             {renderTrackCarousel(t('notStarted'), categories.notStarted, 'notStarted')}
 
             {isEmpty && <Text style={styles.emptyText}>{aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noShowsInCategory')}</Text>}
-          </>
+          </KartKaymasiWeb>
         )}
       </ScrollView>
     </View>

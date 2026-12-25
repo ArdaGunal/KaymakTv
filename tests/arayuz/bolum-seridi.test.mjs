@@ -217,6 +217,12 @@ for (const [ad, yeniKart] of [['ayni kart', false], ['kart her basista yeniden k
   T.ok('baska dizinin karti engellenmez', y.kayit.yazilan.length === 3 && !sonuk(y.dugme({ traktId: 7 })()));
   y.yukle('services/auth/sessionEpoch.ts').oturumKusaginiIlerlet();
   T.ok('hesap degisince kilit tasinmaz', !sonuk(a()));
+  const n = y.kayit.yazilan.length;
+  y.serit.useBolumSeridiStore.getState().kaymaBasladi();
+  y.dugme({ season: 2, episode: 2 })().props.onPress();
+  T.ok('kartlar kayarken basis sayilmaz', y.kayit.yazilan.length === n);
+  y.ilerle(520); y.dugme({ season: 2, episode: 2 })().props.onPress();
+  T.ok('kayma bitince sayilir', y.kayit.yazilan.length === n + 1);
 }
 
 T.H('Kayit duserse serit yok');
