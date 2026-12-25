@@ -304,5 +304,7 @@
   "displayNameRuleLetter": "Görünen ad en az bir harf içermeli.",
   "displayNameTooLong": "Görünen ad en fazla {{max}} karakter olabilir.",
   "displayNameRequired": "Devam etmek için görünen adını yaz.",
-  "displayNameInvisibleRemoved": "Görünmeyen karakterler çıkarıldı. Adını yaz ya da kutuyu kendin boşalt."
+  "displayNameInvisibleRemoved": "Görünmeyen karakterler çıkarıldı. Adını yaz ya da kutuyu kendin boşalt.",
+  "oturumSuresiDoldu": "Oturumunun süresi doldu.",
+  "oturumSuresiDolduBekleyen": "Yeniden giriş yapınca bekleyen işaretlerin gönderilecek."
 }

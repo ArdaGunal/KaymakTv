@@ -41,7 +41,7 @@ const kodlar = [
   'trakt_gerekli', 'trakt_hesap_uyusmuyor', 'trakt_limit', 'katalog_gecici', 'gecersiz_istek',
   'cok_istek', '55000', 'sunucu_hatasi', 'liste_ad_bos', 'liste_ad_uzun', 'liste_aciklama_uzun',
   'liste_gizlilik_gecersiz', 'liste_degisim_gecersiz', 'yapim_gecersiz', 'liste_sirali_degil',
-  'oge_bulunamadi', 'hedef_yok', 'kendi_icerigin', 'katalogda_yok',
+  'oge_bulunamadi', 'hedef_yok', 'kendi_icerigin', 'katalogda_yok', 'sahip_uyusmuyor',
 ] as const;
 export type ListeHataKodu = typeof kodlar[number] | 'oturum_gerekli' | 'bilinmeyen';
 const bilinenKodlar = new Set<string>(kodlar);
@@ -163,6 +163,8 @@ export const listeOgesiniTasi = (listId: string, kaymakId: string, yon: ListeYon
   gonder<{ degisti: boolean; sira: number }>('/list/item/move', { listId, kaymakId, yon });
 export const listeyiSikayetEt = (listId: string, reason: ListeSikayetNedeni, detail?: string) =>
   gonder<{ success: true; duplicate: boolean }>('/list/report', { listId, reason, detail });
-export const listeAktariminiBaslat = () => gonder<{ listeler: TraktListeOzeti[] }>('/list/import', { adim: 'basla' }, 90000);
-export const traktListesiniAktar = (traktListId: number) =>
-  gonder<TraktListeSonucu>('/list/import', { adim: 'liste', traktListId }, 180000);
+// Ç7 Kenar 2: kayıt sahibi (`users.id`) gider; belgedeki kişi başkaysa Worker yazmadan 412 döner.
+export const listeAktariminiBaslat = (beklenenSahip: string) =>
+  gonder<{ listeler: TraktListeOzeti[] }>('/list/import', { adim: 'basla', beklenenSahip }, 90000);
+export const traktListesiniAktar = (traktListId: number, beklenenSahip: string) =>
+  gonder<TraktListeSonucu>('/list/import', { adim: 'liste', traktListId, beklenenSahip }, 180000);

@@ -11,8 +11,9 @@ const traktGet = (path: string, s: OutboxSession, params?: any) =>
   axios.get(`https://api.trakt.tv${path}`, { headers: headers(s), params, timeout: 15000 });
 const workerPost = async (path: string, body: any, s: OutboxSession) => {
   if (!worker) throw new Error('İşaretleme sunucusu tanımlı değil.');
-  // Gövdeye owner/userId verilmez; sunucu çağıranı yakalanmış token'dan çözer.
-  const res = await axios.post(`${worker}${path}`, { ...body, traktAccessToken: s.token }, { timeout: 15000 });
+  // Kimlik yine yalnız belgeden çözülür. `beklenenSahip` (Ç7 Kenar 2) yalnız reddettirebilir: belgedeki
+  // kişi işin sahibi değilse Worker hiçbir şey yazmadan 412 döner, iş kuyrukta bekler.
+  const res = await axios.post(`${worker}${path}`, { ...body, traktAccessToken: s.token, beklenenSahip: s.owner }, { timeout: 15000 });
   if (res.data?.success !== true) throw new Error('İşaretleme sunucusu işlemi tamamlamadı.');
   return res.data;
 };

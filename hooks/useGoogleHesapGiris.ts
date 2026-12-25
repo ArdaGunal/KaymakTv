@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { logError } from '../utils/errorLog';
 import { googleGirisAdimi } from '../utils/googleGirisKarari';
 import { googleOturumunuKapat } from '../services/auth/cikisTemizligi';
+import { useBaskaHesapOnayi } from './useBekleyenIsOnayi';
+import { kaymakBelgeYuku } from '../services/auth/oturumBelgesi';
 
 export type GoogleGirisDurumu = 'bos' | 'calisiyor' | 'trakt_ile_gir';
 
@@ -29,6 +31,7 @@ export function useGoogleHesapGiris(onay: RefObject<boolean>) {
     return () => { aktif.current = false; };
   }, []);
   const { saveGoogleSession, saveTokens } = useAuth();
+  const baskaHesapOnayi = useBaskaHesapOnayi();
   const router = useRouter();
   const { t } = useTranslation('common');
   const [durum, setDurum] = useState<GoogleGirisDurumu>('bos');
@@ -64,6 +67,14 @@ export function useGoogleHesapGiris(onay: RefObject<boolean>) {
       // M525 (e): oturum açılmadı → yerel Google oturumu da kapansın; «Vazgeç» + tekrar Google
       // hesap seçtirmeden aynı hesabı almasın (D8 ile aynı ilke). Ekran kapanmış olsa da kapatılır.
       if (adim === 'trakt_ile_gir') void googleOturumunuKapat();
+      if (!onayGecerli()) return;
+      // Ç7: cihazda başka hesabın gönderilmemiş işi varsa oturum yazılmadan ÖNCE sorulur; vazgeçişte giriş yok.
+      const sahip = kontrol.status !== 'linked' ? 'yeni'
+        : kontrol.userId ?? kaymakBelgeYuku(kontrol.kasaGirisi?.kaymakOturum ?? kontrol.sessionToken)?.sub;
+      if (adim !== 'trakt_ile_gir' && !(await baskaHesapOnayi(sahip))) {
+        if (onayGecerli()) setDurum('bos');
+        return;
+      }
       if (!onayGecerli()) return;
       if (adim === 'kasa' && kontrol.status === 'linked' && kontrol.kasaGirisi) {
         await saveTokens(kontrol.kasaGirisi.erisim, kontrol.kasaGirisi.kaymakOturum, kontrol.userId);

@@ -1,7 +1,5 @@
 import * as SecureStore from '../../utils/secureStorage';
 
-type Dinleyici = () => void;
-
 /**
  * M525 · Oturum bütünlüğü yardımcıları.
  *
@@ -32,20 +30,14 @@ let belgeDegisimi = false;
 export const belgeDegisiyor = (): boolean => belgeDegisimi;
 export function belgeDegisimiAyarla(deger: boolean): void { belgeDegisimi = deger; }
 
-let dinleyiciler: Dinleyici[] = [];
-let isleniyor = false;
+/**
+ * Ç7 Kenar 1, son satır: bu cihaz «diğer cihazlardan çık» dedi, sunucu sürümü artırdı ama yanıt
+ * kayboldu → elimizdeki belge ölü. İstekten ÖNCE diske iz bırakılır; iz varken gelen `neden`siz 401
+ * «süre doldu» yolundan gider (işaretler korunur). Yeni oturum yazılınca ya da çıkışta silinir.
+ */
+export const BELGE_DEGISIMI_IZI = 'kaymakBelgeDegisimi';
 
-export function onHesapGecersiz(d: Dinleyici): () => void {
-  dinleyiciler.push(d);
-  return () => { dinleyiciler = dinleyiciler.filter((x) => x !== d); };
-}
-
-/** Tek seferlik: çıkış sürerken gelen diğer 401'ler (ör. çıkışın kendi push silme isteği) yok sayılır. */
-export function hesapGecersizBildir(): void {
-  if (isleniyor) return;
-  isleniyor = true;
-  dinleyiciler.forEach((d) => {
-    try { d(); } catch (e) { console.warn('[oturum] dinleyici hatası:', e); }
-  });
-  setTimeout(() => { isleniyor = false; }, 5000);
-}
+export {
+  onHesapGecersiz, onOturumSuresiDoldu, hesapGecersizBildir, oturumSuresiDolduBildir,
+  onDiskOturumuDenetle, diskOturumunuDenetle, onSahipUyusmadi, sahipUyusmadi,
+} from './oturumOlaylari';

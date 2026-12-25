@@ -8,6 +8,7 @@ import { traktHesapKilidiDenetle, type BeklenenTraktHesabi, type GelenTraktKimli
 import { logWarning } from '../utils/errorLog';
 import { notify } from '../utils/confirmDialog';
 import { useGoogleTraktLink } from './useGoogleTraktLink';
+import { useBaskaHesapOnayi } from './useBekleyenIsOnayi';
 import { useTraktBaglamaTamamla } from './useTraktBaglamaTamamla';
 
 export type Uyusmazlik = { beklenen: BeklenenTraktHesabi; gelen: GelenTraktKimligi };
@@ -21,6 +22,7 @@ export type Uyusmazlik = { beklenen: BeklenenTraktHesabi; gelen: GelenTraktKimli
  */
 export function useTraktGirisiniTamamla(onUyusmazlik: (u: Uyusmazlik) => void) {
   const { saveTokens } = useAuth();
+  const baskaHesapOnayi = useBaskaHesapOnayi();
   const router = useRouter();
   const { t } = useTranslation(['settings', 'common']);
   // ⚠️ `completeIfPending` BİLİNÇLİ OLARAK DURUYOR (Google girişi UI'dan kalktı, bu kalmalı —
@@ -58,9 +60,11 @@ export function useTraktGirisiniTamamla(onUyusmazlik: (u: Uyusmazlik) => void) {
       }
 
       const oturum = await girisOturumuAc(giris.erisim, giris.kasaBileti);
+      // Ç7: başka hesabın gönderilmemiş işi varsa oturum yazılmadan ÖNCE sorulur; vazgeçilirse giriş yok.
+      if (!(await baskaHesapOnayi(oturum.userId))) return;
       await saveTokens(giris.erisim, oturum.kaymakOturum, oturum.userId);
       router.replace('/(protected)/(tabs)/explore');
     },
-    [onUyusmazlik, traktBaglamaTamamla, completeGoogleLinkIfPending, saveTokens, router, t]
+    [onUyusmazlik, traktBaglamaTamamla, completeGoogleLinkIfPending, saveTokens, router, t, baskaHesapOnayi]
   );
 }

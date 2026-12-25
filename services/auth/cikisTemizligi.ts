@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { OUTBOX_PREFIX } from '../library/outbox/types';
 import { HIDDEN_OUTBOX_PREFIX } from '../library/hiddenOutbox/types';
+import { LISTE_AKTARIM_ONEKI } from '../lists/listeAktarimAnahtari';
+import { KURAL_ONAYI_ANAHTARI } from '../../utils/kuralOnayi';
 
 /**
  * ÇIKIŞ DENETİMİ — Kimlik planı Faz 4d (M517) · D8.
@@ -54,6 +56,49 @@ export async function bekleyenIsSayisi(): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+const KUYRUK_ONEKLERI = [OUTBOX_PREFIX, HIDDEN_OUTBOX_PREFIX];
+const sahibi = (anahtar: string): string | null => {
+  const onek = [...KUYRUK_ONEKLERI, LISTE_AKTARIM_ONEKI].find((o) => anahtar.startsWith(o));
+  return onek ? anahtar.slice(onek.length).toLowerCase() : null;
+};
+
+/**
+ * v1.0.4 · Ç7: bekleyen iş sahibine göre. `benim` = `sahip`'in (giren hesabın) kuyruğu, `baska` = öbür
+ * hesapların. Girişte uyarı yalnız `baska` için sorulur. `sahip` yoksa (yeni hesap) hepsi `baska`.
+ */
+export async function bekleyenIsSayilari(sahip: string | null): Promise<{ benim: number; baska: number }> {
+  const sayi = { benim: 0, baska: 0 };
+  const ben = sahip?.toLowerCase() ?? null;
+  try {
+    const anahtarlar = (await AsyncStorage.getAllKeys()).filter((k) => KUYRUK_ONEKLERI.some((o) => k.startsWith(o)));
+    if (anahtarlar.length === 0) return sayi;
+    for (const [anahtar, deger] of await AsyncStorage.multiGet(anahtarlar)) {
+      try {
+        const jobs = deger ? JSON.parse(deger)?.jobs : null;
+        if (Array.isArray(jobs)) sayi[sahibi(anahtar) === ben ? 'benim' : 'baska'] += jobs.length;
+      } catch {
+        // Bozuk kayıt sayılmaz — zaten gönderilemez.
+      }
+    }
+  } catch {
+    // Okunamadı: uyarı yok (bugünkü `bekleyenIsSayisi` gibi).
+  }
+  return sayi;
+}
+
+/**
+ * Başka hesapla giriş onaylandı: öbür sahiplerin kuyrukları ve liste aktarım kayıtları silinir; cihazdaki
+ * kural onayı kaydı da gider ki yeni hesap onu devralmasın. `sahip`'in kendi kayıtları kalır.
+ */
+export async function baskaSahibinIzleriniSil(sahip: string | null): Promise<void> {
+  const ben = sahip?.toLowerCase() ?? null;
+  const silinecek = (await AsyncStorage.getAllKeys()).filter((k) => {
+    const s = sahibi(k);
+    return s !== null && s !== ben;
+  });
+  await AsyncStorage.multiRemove([...silinecek, KURAL_ONAYI_ANAHTARI]);
 }
 
 /** İzin listesi dışındaki BÜTÜN AsyncStorage anahtarları (kuyruklar dahil). */

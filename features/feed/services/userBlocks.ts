@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { onSahipUyusmadi } from '../../../services/auth/oturumOlaylari';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { akisUyeBelgesiniDogrula, supabase } from './supabaseClient';
 import * as SecureStore from '../../../utils/secureStorage';
@@ -312,3 +313,6 @@ onOturumKusagiDegisti(() => {
   invalidateMySupabaseUserId();
   invalidateBlockedUserIds();
 });
+
+// Ç7 Kenar 2: kuyruk 412 aldı ya da sahibi belgedeki kişi değil → «ben» kimliği yeniden çözülür.
+onSahipUyusmadi(invalidateMySupabaseUserId);

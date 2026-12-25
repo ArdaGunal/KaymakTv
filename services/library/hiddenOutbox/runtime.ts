@@ -1,4 +1,6 @@
 import { onOturumKusagiDegisti, oturumDiskIsi } from '../../auth/sessionEpoch';
+import { sahipUyusmadi } from '../../auth/oturumOlaylari';
+import { kaymakBelgeYuku } from '../../auth/oturumBelgesi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMySupabaseUserId } from '../../../features/feed/services/userBlocks';
 import { isKaymakSessionToken, refreshAccessToken } from '../../api/traktClient';
@@ -45,7 +47,8 @@ export function stopHiddenOutbox() {
   engine.stop();
   useHiddenOutboxStore.setState({ ready: false, saveError: false });
 }
-export function startHiddenOutbox(token: string): Promise<void> {
+/** Ç7 Kenar 2: `beklenenSahip` (yoksa Google belgesinin `sub`'ı) diskteki kimlik değilse kuyruk başlamaz. */
+export function startHiddenOutbox(token: string, beklenenSahip: string | null = null): Promise<void> {
   if (starting?.token === token && starting.version === version) return starting.promise;
   if (engine.current()?.token === token && useHiddenOutboxStore.getState().ready) {
     resumeHiddenOutbox();
@@ -57,6 +60,11 @@ export function startHiddenOutbox(token: string): Promise<void> {
     const owner = await getMySupabaseUserId();
     if (expected !== version) return;
     if (!owner) throw new Error('Gizleme için hesap kimliği çözülemedi.');
+    const beklenen = beklenenSahip ?? kaymakBelgeYuku(token)?.sub;
+    if (beklenen && beklenen.toLowerCase() !== owner.toLowerCase()) {
+      sahipUyusmadi();
+      throw new Error('Gizleme kuyruğu bu oturumun hesabına ait değil; başlatılmadı.');
+    }
     await engine.start({ owner, token });
     if (expected !== version) return;
     useHiddenOutboxStore.setState({ ready: true });
@@ -91,6 +99,13 @@ export function resumeHiddenOutbox(hemen = false) {
   }).catch((error) => {
     if (expected !== version) return;
     const status = error?.response?.status;
+    if (status === 412) {
+      // Ç7 Kenar 2: sunucu hiçbir şey yazmadı; iş diskte bekler, kuyruk kimlik yeniden çözülünce başlar.
+      logWarning('hiddenOutbox.sahip', new Error('Gizleme sahibi oturumla uyuşmuyor (412).'));
+      stopHiddenOutbox();
+      sahipUyusmadi();
+      return;
+    }
     const raw = error?.response?.headers?.['retry-after'];
     const seconds = Number(raw);
     const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - Date.now();

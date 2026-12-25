@@ -102,6 +102,13 @@ const erisimiUygula = (erisim: string) => {
   notifyTokenRefreshed(erisim);
 };
 
+/**
+ * v1.0.4 · Ç7: Google oturum belgesi diske yeni hâliyle yazıldı (ya da sekme diskteki güncel belgeye
+ * geçti). Trakt yenilemesiyle aynı olay: `AuthContext` belgeyi alır, kuyruklar yeni belgeyle diskten
+ * yeniden başlar; kuşak ilerlemez, önbellek ve açık ekran sıfırlanmaz.
+ */
+export const oturumBelgesiYenilendi = (belge: string): void => erisimiUygula(belge);
+
 let yenilemeUcusu: { kusak: number; sonuc: Promise<string> } | null = null;
 let gecisUcusu: Promise<void> | null = null;
 

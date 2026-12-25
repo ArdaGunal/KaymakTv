@@ -39,9 +39,14 @@ let rejectedResponse;
 let bearerLogout = 0;
 const bearerGuard = tsLoader(root, {
   axios: { default: { interceptors: { response: { use: (_success, fail) => { rejectedResponse = fail; } } } } },
-  '../../utils/secureStorage': { getItemAsync: async () => 'kaymak_session_v1.B' },
+  // v1.0.4: koruyucu belge değişimi izini de okur; bu cihazda iz yok.
+  '../../utils/secureStorage': { getItemAsync: async (k) => (k === 'traktAccessToken' ? 'kaymak_session_v1.B' : null) },
   './traktClient': { isKaymakSessionToken: (token) => token?.startsWith('kaymak_session_v1.') },
-  '../auth/oturumDenetimi': { belgeDegisiyor: () => false, hesapGecersizBildir: () => { bearerLogout++; } },
+  '../auth/oturumDenetimi': {
+    BELGE_DEGISIMI_IZI: 'kaymakBelgeDegisimi', belgeDegisiyor: () => false, hesapGecersizBildir: () => { bearerLogout++; },
+    diskOturumunuDenetle: () => {}, oturumSuresiDolduBildir: () => { throw new Error('neden yokken süre doldu'); },
+  },
+  '../auth/oturumBelgesi': { yerelKilitte: () => false, belgeKilidiniBekle: async () => {} },
 })('services/api/workerYanitKoruyucu.ts');
 bearerGuard.workerYanitKoruyucusunuKur();
 const staleSession = (token) => ({

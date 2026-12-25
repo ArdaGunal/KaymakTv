@@ -9,12 +9,12 @@ import { useWatchedOutboxStore } from '../store/watchedOutboxStore';
 import { logError } from '../utils/errorLog';
 
 export function useWatchedOutbox() {
-  const { accessToken, isGuest } = useAuth();
+  const { accessToken, isGuest, oturumSahibi } = useAuth();
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   useEffect(() => {
     if (!accessToken || isGuest) { stopWatchedOutbox(); return; }
     let stopped = false;
-    const start = () => startWatchedOutbox(accessToken).catch((error) => {
+    const start = () => startWatchedOutbox(accessToken, oturumSahibi).catch((error) => {
       if (stopped || epoch !== oturumKusagi()) return;
       useWatchedOutboxStore.setState({ hasError: true });
       logError('watchedOutbox.start', error);
@@ -30,5 +30,5 @@ export function useWatchedOutbox() {
     // Çevrimiçi/geçici 5xx için de bekleme; sonsuz sıkı retry döngüsü yok.
     const timer = setInterval(retry, 30000);
     return () => { stopped = true; app.remove(); net(); clearInterval(timer); stopWatchedOutbox(); };
-  }, [accessToken, isGuest, epoch]);
+  }, [accessToken, isGuest, epoch, oturumSahibi]);
 }

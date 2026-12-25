@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { oturumDiskIsi, oturumKorumasiniAl } from '../auth/sessionEpoch';
+import { LISTE_AKTARIM_ONEKI } from './listeAktarimAnahtari';
 import { KaymakListeHatasi, listeAktariminiBaslat, traktListesiniAktar,
   type ListeHataKodu, type TraktListeOzeti, type TraktListeSonucu } from '../api/kaymakListeler';
 
@@ -8,9 +9,9 @@ export type AktarimSatiri = {
   sonuc?: TraktListeSonucu; kod?: ListeHataKodu; sinir?: number;
 };
 export type AktarimKaydi = { durum: 'sonra' | 'suruyor' | 'bitti'; satirlar: AktarimSatiri[] };
-const anahtar = (sahip: string) => 'kaymak:liste-aktar:v1:' + sahip;
+const anahtar = (sahip: string) => LISTE_AKTARIM_ONEKI + sahip;
 const durduran = new Set<ListeHataKodu>(['oturum_gerekli', 'trakt_yetki', 'trakt_gerekli',
-  'trakt_hesap_uyusmuyor', 'trakt_limit', 'cok_istek', '55000', 'katalog_gecici']);
+  'trakt_hesap_uyusmuyor', 'trakt_limit', 'cok_istek', '55000', 'katalog_gecici', 'sahip_uyusmuyor']);
 
 export async function listeAktarimKaydiniOku(sahip: string): Promise<AktarimKaydi | null> {
   const guncel = oturumKorumasiniAl();
@@ -31,11 +32,11 @@ export function listeAktarimKaydiniYaz(sahip: string, kayit: AktarimKaydi) {
   });
 }
 
-async function adim(liste: TraktListeOzeti, dogrula: () => void): Promise<AktarimSatiri> {
+async function adim(liste: TraktListeOzeti, sahip: string, dogrula: () => void): Promise<AktarimSatiri> {
   for (let deneme = 1; ; deneme++) {
     dogrula();
     try {
-      const sonuc = await traktListesiniAktar(liste.traktListId);
+      const sonuc = await traktListesiniAktar(liste.traktListId, sahip);
       dogrula();
       return { liste, durum: 'bitti', sonuc };
     } catch (hata) {
@@ -61,13 +62,13 @@ export async function listeAktariminiYurut(sahip: string, degisti: (kayit: Aktar
   };
   await kaydet({ durum: 'suruyor', satirlar: [...oncekiler.values()] });
   guncel.dogrula();
-  const { listeler } = await listeAktariminiBaslat();
+  const { listeler } = await listeAktariminiBaslat(sahip);
   for (const liste of listeler) {
     guncel.dogrula();
     const satir: AktarimSatiri = liste.durum === 'tamamlanmis'
       ? { liste, durum: 'bitti', sonuc: oncekiler.get(liste.traktListId)?.sonuc }
       : liste.durum === 'kararsiz' ? { liste, durum: 'kararsiz', kod: 'iceal_kararsiz' }
-        : await adim(liste, guncel.dogrula);
+        : await adim(liste, sahip, guncel.dogrula);
     satirlar.push(satir);
     oncekiler.delete(liste.traktListId);
     await kaydet({ durum: 'suruyor', satirlar: [...satirlar, ...oncekiler.values()] });

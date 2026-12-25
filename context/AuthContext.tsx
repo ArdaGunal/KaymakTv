@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import * as SecureStore from '../utils/secureStorage';
-import { eskiCihazGecisi, onSessionExpired, onTokenRefreshed } from '../services/api/traktClient';
+import { eskiCihazGecisi, onSessionExpired, onTokenRefreshed, oturumBelgesiYenilendi } from '../services/api/traktClient';
 import {
   bekleyenPushBirakmalariniGonder, pushAgiDegisti, unregisterPushToken,
 } from '../features/notifications/services/pushTokens';
@@ -12,15 +12,19 @@ import { setMySupabaseUserId } from '../features/feed/services/userBlocks';
 import { recordPerfMark } from '../utils/perfLog';
 import { getMyProfile } from '../features/feed/services/profile';
 import { supabaseKimlikKaynaginiAyarla } from '../features/feed/services/supabaseKimlik';
-import { onHesapGecersiz } from '../services/auth/oturumDenetimi';
+import { diskOturumunuDenetle, onDiskOturumuDenetle, onHesapGecersiz, onOturumSuresiDoldu } from '../services/auth/oturumDenetimi';
+import { oturumuGerekirseYenile } from '../services/auth/oturumYenile';
+import { sureDolduMesajiniGoster } from '../services/auth/sureDolduMesaji';
+import { sekmeDinleyicisiniKur, uyumKarari } from '../services/auth/sekmeOturumu';
 import { oturumDiskIsi, oturumKusagi, oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { diskOturumunuOku, kimlikAnahtarlariniSil, misafirAnahtarlariniYaz, oturumAnahtarlariniKapat, oturumGecisiniBaslat, uyeAnahtarlariniYaz } from '../services/auth/oturumAnahtarlari';
+import { oturumSahibi } from '../services/auth/oturumBelgesi';
 import { onKimlikDegisti } from '../services/auth/benKimligi';
 import { workerYanitKoruyucusunuKur } from '../services/api/workerYanitKoruyucu';
 
 // M525 (b): Worker `invalid_token` (silinmiş hesabın oturum belgesi) → tam çıkış.
 workerYanitKoruyucusunuKur();
-import { cihazAnahtarlariniSil, gorselOnbelleginiSil, googleOturumunuKapat } from '../services/auth/cikisTemizligi';
+import { bekleyenIsSayilari, bekleyenIsSayisi, cihazAnahtarlariniSil, gorselOnbelleginiSil, googleOturumunuKapat } from '../services/auth/cikisTemizligi';
 import { kuralOnayiniUnut } from '../services/kuralOnayiKapisi';
 
 type AuthContextType = {
@@ -38,12 +42,27 @@ type AuthContextType = {
   // (create_new/updateProfile yanıtı) alınıp burada yerelde tutuluyor.
   myUsername: string | null;
   myAvatarUrl: string | null;
+  /** Oturumun hesabı (`users.id`, belgeden): sekmeye özel; kuyruk bunu diskteki kimlikle karşılaştırır (Ç7). */
+  oturumSahibi: string | null;
   saveTokens: (access: string, kaymakOturum: string, userId?: string) => Promise<void>;
   saveGoogleSession: (sessionToken: string, profile?: { username?: string; avatarUrl?: string | null }) => Promise<void>;
   updateMyProfile: (patch: { username?: string; avatarUrl?: string | null }) => Promise<void>;
   loginAsGuest: () => Promise<void>;
   removeKeys: () => Promise<void>;
 };
+
+/** Ç7: diskteki oturumun (sahibi belgeden) bekleyen işi; sahip okunamazsa bütün kuyruklar. */
+async function oturumunBekleyenIsi(): Promise<number> {
+  try {
+    const [token, kaymakOturum] = await Promise.all([
+      SecureStore.getItemAsync('traktAccessToken'), SecureStore.getItemAsync('kaymakOturum'),
+    ]);
+    const sahip = oturumSahibi(token, kaymakOturum);
+    return sahip ? (await bekleyenIsSayilari(sahip)).benim : await bekleyenIsSayisi();
+  } catch {
+    return 0;
+  }
+}
 
 const AuthContext = createContext<AuthContextType>({
   accessToken: null,
@@ -52,6 +71,7 @@ const AuthContext = createContext<AuthContextType>({
   authProvider: null,
   myUsername: null,
   myAvatarUrl: null,
+  oturumSahibi: null,
   saveTokens: async () => {},
   saveGoogleSession: async () => {},
   updateMyProfile: async () => {},
@@ -68,12 +88,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [authProvider, setAuthProvider] = useState<'trakt' | 'google' | null>(null);
   const [myUsername, setMyUsername] = useState<string | null>(null);
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(null);
+  // Bellekteki oturum (sekmeye özel) ve hesabı: diskle karşılaştırmak için (karar 5d).
+  // Sekmenin bellekteki oturumu: durum yazıldığı anda güncellenir (diskle karşılaştırma çizimi beklemez).
+  const bellek = useRef({ token: null as string | null, misafir: false, yukleniyor: true });
+  const belgeDurumu = (t: string | null) => { bellek.current.token = t; setAccessToken(t); };
+  const misafirDurumu = (m: boolean) => { bellek.current.misafir = m; setIsGuest(m); };
+  const yuklemeDurumu = (y: boolean) => { bellek.current.yukleniyor = y; setIsLoading(y); };
+  const bellekSahibi = useRef<string | null>(null);
 
   useEffect(() => {
     loadKeys();
     void bekleyenPushBirakmalariniGonder();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void bekleyenPushBirakmalariniGonder();
+      if (state !== 'active') return;
+      void bekleyenPushBirakmalariniGonder();
+      // Ç7: belge 7 günden eskiyse sessiz yenileme (yalnız Google oturumu; kendisi süzer).
+      void oturumuGerekirseYenile();
     });
     const unsubscribe = NetInfo.addEventListener((state) => {
       pushAgiDegisti(state.isConnected === true && state.isInternetReachable !== false);
@@ -85,6 +115,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   useEffect(() => onSessionExpired(() => { void removeKeysRef.current("sureDoldu"); }), []);
+  useEffect(() => onOturumSuresiDoldu(() => { void removeKeysRef.current("sureDoldu"); }), []);
+
+  // Karar 5d · eski web sekmesi: bellekteki oturum diskle uyuşmuyorsa sekme diskteki oturuma geçer.
+  const diskleUyumlaRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => onDiskOturumuDenetle(() => { void diskleUyumlaRef.current(); }), []);
+  useEffect(() => sekmeDinleyicisiniKur(diskOturumunuDenetle), []);
 
   // M525 (b): hesabın oturum belgesi Worker'da geçersiz (hesap silindi — ör. başka cihazda
   // «Hesap Seç») → hayalet oturumda kalma; D8 tam çıkış. `removeKeys` aşağıda tanımlı → ref.
@@ -105,13 +141,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // state'in haberi olsun — aksi halde `useAuth().accessToken`'ı okuyup
   // Worker'a doğrudan gönderen kod yolları (feed sync, feed privacy) eski/
   // artık geçersiz token'ı göndermeye devam ediyordu (canlı testte bulundu).
+  // v1.0.4: koşul bellekteki oturumdan okunur (abonelik yenilenene dek eski durumla karar verilmez).
   useEffect(() => {
     return onTokenRefreshed((newToken) => {
-      if (!accessToken || isGuest) return;
+      if (!bellek.current.token || bellek.current.misafir) return;
       supabaseKimlikKaynaginiAyarla(newToken);
-      setAccessToken(newToken);
+      belgeDurumu(newToken);
     });
-  }, [accessToken, isGuest]);
+  }, []);
 
   const loadKeys = async () => {
     const startedAt = Date.now();
@@ -119,41 +156,65 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       const oturum = await diskOturumunuOku();
       if (!oturum || !guncel()) return;
-      setIsGuest(oturum.misafir);
+      misafirDurumu(oturum.misafir);
       if (oturum.misafir) {
         await oturumDiskIsi(async () => { if (guncel()) await kimlikAnahtarlariniSil(); });
         return;
       }
-      const { token, provider, username, avatarUrl } = oturum;
+      const { token, provider, username, avatarUrl, sahip } = oturum;
       if (!token) return;
-      setAccessToken(token);
+      bellekSahibi.current = sahip;
+      belgeDurumu(token);
       setAuthProvider(provider);
       setMyUsername(username);
       setMyAvatarUrl(avatarUrl);
       if (provider === 'google' && (!username || !avatarUrl)) yerelProfiliTamamla(token);
       if (provider === 'trakt') void eskiCihazGecisi();
+      else void oturumuGerekirseYenile();
     } catch (error) {
       console.error('Error loading keys:', error);
     } finally {
-      setIsLoading(false);
+      yuklemeDurumu(false);
       recordPerfMark('Oturum Başlatma', 'startup', Date.now() - startedAt);
     }
   };
 
+  /** Bellek diskle uyuşmuyorsa: aynı hesabın yeni belgesini al ya da sekmeyi diskteki oturuma geçir. */
+  const diskleUyumla = async () => {
+    if (bellek.current.yukleniyor) return;
+    const guncel = oturumKorumasiniAl();
+    const [token, misafir, kaymakOturum] = await oturumDiskIsi(() => Promise.all([
+      SecureStore.getItemAsync('traktAccessToken'),
+      SecureStore.getItemAsync('traktGuestMode'),
+      SecureStore.getItemAsync('kaymakOturum'),
+    ]));
+    if (!guncel()) return;
+    const disk = { token, misafir: misafir === 'true', sahip: oturumSahibi(token, kaymakOturum) };
+    const karar = uyumKarari({ ...bellek.current, sahip: bellekSahibi.current }, disk);
+    if (karar === 'belge') oturumBelgesiYenilendi(token as string);
+    if (karar !== 'gecis') return;
+    // Disk temizliği öbür sekmenin işi; burada yalnız bellek ve kuşak.
+    yeniOturum();
+    await loadKeys();
+  };
+  diskleUyumlaRef.current = diskleUyumla;
+
   const yeniOturum = () => {
+    bellekSahibi.current = null;
     const guncel = oturumGecisiniBaslat();
-    setAccessToken(null);
+    belgeDurumu(null);
     setAuthProvider(null);
-    setIsGuest(false);
+    misafirDurumu(false);
     setMyUsername(null);
     setMyAvatarUrl(null);
     return guncel;
   };
 
-  const uyeyiEtkinlestir = (token: string, provider: 'trakt' | 'google') => {
+  const uyeyiEtkinlestir = (token: string, provider: 'trakt' | 'google', kaymakOturum: string | null = null) => {
+    bellekSahibi.current = oturumSahibi(token, kaymakOturum);
     supabaseKimlikKaynaginiAyarla(token);
     setAuthProvider(provider);
-    setAccessToken(token);
+    belgeDurumu(token);
   };
 
   const saveTokens = async (access: string, kaymakOturum: string, userId?: string) => {
@@ -163,7 +224,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await uyeAnahtarlariniYaz(access, kaymakOturum);
       if (!guncel()) return;
       if (userId) void setMySupabaseUserId(userId);
-      uyeyiEtkinlestir(access, 'trakt');
+      uyeyiEtkinlestir(access, 'trakt', kaymakOturum);
     });
   };
 
@@ -229,7 +290,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await oturumDiskIsi(async () => {
       if (!guncel()) return;
       await misafirAnahtarlariniYaz();
-      if (guncel()) setIsGuest(true);
+      if (guncel()) misafirDurumu(true);
     });
   };
 
@@ -240,13 +301,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const pushKaydiniDevamEttir = bildirimCikisiniBaslat();
     // Sıradaki giriş diske yazmadan önce çıkış temizliği tamamlanır.
     const pushBirakma = unregisterPushToken();
+    let bekleyen = 0;
     const temizlik = oturumDiskIsi(async () => {
+      // Ç7: süre dolumunda kuyruk kalır; uyarı bu oturumun bekleyen işini söyler (anahtarlar silinmeden sayılır).
+      if (neden === "sureDoldu") bekleyen = await oturumunBekleyenIsi();
       await pushBirakma;
       await oturumAnahtarlariniKapat();
       if (neden === "cikis") {
         await cihazAnahtarlariniSil();
         await googleOturumunuKapat();
         await gorselOnbelleginiSil();
+      } else {
+        // Ç7: yerel Google oturumu da kapanır → yeniden girişte hesap seçici çıkar.
+        await googleOturumunuKapat();
       }
     });
     try {
@@ -256,6 +323,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } finally {
       pushKaydiniDevamEttir();
     }
+    if (neden === "sureDoldu") void sureDolduMesajiniGoster(bekleyen);
   };
 
   removeKeysRef.current = removeKeys;
@@ -269,6 +337,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         authProvider,
         myUsername,
         myAvatarUrl,
+        oturumSahibi: accessToken && !isGuest ? bellekSahibi.current : null,
         saveTokens,
         saveGoogleSession,
         updateMyProfile,

@@ -20,7 +20,14 @@ export function tarayici(t) {
     get length() { return db.prepare('SELECT count(*) AS n FROM storage').get().n; },
   };
   const eskiWindow = globalThis.window;
-  globalThis.window = { localStorage: storage, navigator: { language: "tr-TR" } };
+  // Web'de bilgi ve onay kutuları `window.alert/confirm`: koşu bunları kaydeder; `onay.cevap` yanıtı seçer.
+  const uyarilar = [];
+  const onay = { cevap: true, sorulan: [] };
+  globalThis.window = {
+    localStorage: storage, navigator: { language: "tr-TR" },
+    alert: (metin) => { uyarilar.push(String(metin)); },
+    confirm: (metin) => { onay.sorulan.push(String(metin)); return onay.cevap; },
+  };
   t.after(() => { globalThis.window = eskiWindow; db.close(); });
   const ag = {
     axios: async (config) => { throw new Error('Beklenmeyen istek ' + config.url); },
@@ -80,6 +87,6 @@ export function tarayici(t) {
     render(() => React.createElement(AuthProvider, null, React.createElement(Tuketici)));
     return auth;
   }
-  return { load, storage, ag, authProvider, render };
+  return { load, storage, ag, authProvider, render, uyarilar, onay };
 }
 

@@ -1,4 +1,6 @@
 import { onOturumKusagiDegisti, oturumDiskIsi } from '../../auth/sessionEpoch';
+import { sahipUyusmadi } from '../../auth/oturumOlaylari';
+import { kaymakBelgeYuku } from '../../auth/oturumBelgesi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getMySupabaseUserId } from '../../../features/feed/services/userBlocks';
 import { isKaymakSessionToken, refreshAccessToken } from '../../api/traktClient';
@@ -61,7 +63,11 @@ export function stopWatchedOutbox() {
   engine.stop();
   useWatchedOutboxStore.setState({ ready: false, saveError: false });
 }
-export function startWatchedOutbox(token: string): Promise<void> {
+/**
+ * `beklenenSahip`: oturumun hesabı (`AuthContext.oturumSahibi`); verilmezse Google belgesinin `sub`'ı.
+ * Ç7 Kenar 2: diskteki «ben» kimliği bu kişi değilse kuyruk BAŞLAMAZ (web'de öbür sekme hesap değiştirdi).
+ */
+export function startWatchedOutbox(token: string, beklenenSahip: string | null = null): Promise<void> {
   if (starting?.token === token && starting.version === version) return starting.promise;
   if (engine.current()?.token === token && useWatchedOutboxStore.getState().ready) {
     resumeWatchedOutbox();
@@ -74,6 +80,11 @@ export function startWatchedOutbox(token: string): Promise<void> {
     const owner = await getMySupabaseUserId();
     if (expected !== version) return;
     if (!owner) throw new Error('İşaretleme için hesap kimliği çözülemedi.');
+    const beklenen = beklenenSahip ?? kaymakBelgeYuku(token)?.sub;
+    if (beklenen && beklenen.toLowerCase() !== owner.toLowerCase()) {
+      sahipUyusmadi();
+      throw new Error('İşaretleme kuyruğu bu oturumun hesabına ait değil; başlatılmadı.');
+    }
     await engine.start({ owner, token, trakt: !isKaymakSessionToken(token) });
     if (expected !== version) return;
     useWatchedOutboxStore.setState({ ready: true });
@@ -110,6 +121,14 @@ export function resumeWatchedOutbox() {
     const retryAfter = error?.response?.headers?.['retry-after'];
     const seconds = Number(retryAfter);
     const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
+    if (status === 412) {
+      // Ç7 Kenar 2: iş başka hesabın belgesiyle gidiyordu; sunucu hiçbir şey yazmadı. Kuyruk durur,
+      // iş diskte sahibinin anahtarında kalır; kimlik yeniden çözülünce kuyruk yeniden başlar.
+      logWarning('watchedOutbox.sahip', new Error('İşaretleme sahibi oturumla uyuşmuyor (412).'));
+      stopWatchedOutbox();
+      sahipUyusmadi();
+      return;
+    }
     useWatchedOutboxStore.setState({ durum: status });
     const bekle = status === 429 || status === 503;
     retryAt = Date.now() + (bekle ? Math.max(30000, Number.isFinite(delay) ? delay : status === 503 ? 30000 : 60000) : 5000);

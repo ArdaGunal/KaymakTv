@@ -1,7 +1,10 @@
 import axios from 'axios';
 import * as SecureStore from '../../utils/secureStorage';
 import { isKaymakSessionToken } from './traktClient';
-import { belgeDegisiyor, hesapGecersizBildir } from '../auth/oturumDenetimi';
+import {
+  BELGE_DEGISIMI_IZI, belgeDegisiyor, diskOturumunuDenetle, hesapGecersizBildir, oturumSuresiDolduBildir,
+} from '../auth/oturumDenetimi';
+import { belgeKilidiniBekle, yerelKilitte } from '../auth/oturumBelgesi';
 
 /**
  * M525 (b) — Worker `invalid_token` → otomatik çıkış (yalnız KaymakTV oturum belgesi).
@@ -13,6 +16,11 @@ import { belgeDegisiyor, hesapGecersizBildir } from '../auth/oturumDenetimi';
  *
  * Trakt token'ı burada TETİKLEMEZ: Trakt'ın kendi yenileme/çıkış yolu var (`traktClient`), ve
  * Worker'ın Trakt kaynaklı geçici hataları oturumu düşürmemeli.
+ *
+ * v1.0.4 · Ç7 (K-78): `neden: "sure_doldu"` (ya da bu cihazın belge değişimi izi varken gelen 401)
+ * → işaretleri koruyan çıkış; `neden` yoksa bugünkü tam temizlik (K-36). Önce başka sekmenin ya da
+ * bu sürecin belge işi beklenir, disk yeniden okunur: belge değiştiyse çıkış yok.
+ * Eski web sekmesi (B1): isteğin taşıdığı belge diskteki değilse sekme diskteki belgeye geçer.
  */
 const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 let kuruldu = false;
@@ -45,17 +53,32 @@ export function hesapGecersizYanitiMi(url: string | undefined, status: number | 
     && (gonderilen === null || gonderilen === oturum);
 }
 
+async function yetkisizYaniti(hata: any): Promise<void> {
+  const url: string | undefined = hata?.config?.url;
+  if (!KAYMAK_WORKER_URL || !url?.startsWith(KAYMAK_WORKER_URL) || url.includes('/auth/trakt/')) return;
+  const r = hata.response;
+  const sent = gonderilenBearer(hata?.config?.headers) ?? gonderilenKimlik(hata?.config?.data);
+  // Kilit içindeki işin (yenileme, «diğer cihazlardan çık») kendi 401'i kilidi beklemez.
+  if (!yerelKilitte()) await belgeKilidiniBekle();
+  // Bu sekme «diğer cihazlardan çık» sürüyor: yoldaki istekler eski belgeyle 401 alır, karar o işin.
+  if (belgeDegisiyor()) return;
+  const oturum = await SecureStore.getItemAsync('traktAccessToken');
+  if (sent && sent !== oturum) {
+    diskOturumunuDenetle();
+    return;
+  }
+  if (!hesapGecersizYanitiMi(url, r.status, r.data?.code, oturum, sent)) return;
+  const sureDoldu = r.data?.neden === 'sure_doldu' || (await SecureStore.getItemAsync(BELGE_DEGISIMI_IZI)) !== null;
+  if (sureDoldu) oturumSuresiDolduBildir();
+  else hesapGecersizBildir();
+}
+
 export function workerYanitKoruyucusunuKur(): void {
   if (kuruldu) return;
   kuruldu = true;
   axios.interceptors.response.use(undefined, async (hata) => {
     try {
-      const r = hata?.response;
-      if (r?.status === 401) {
-        const oturum = await SecureStore.getItemAsync('traktAccessToken');
-        const sent = gonderilenBearer(hata?.config?.headers) ?? gonderilenKimlik(hata?.config?.data);
-        if (!belgeDegisiyor() && hesapGecersizYanitiMi(hata?.config?.url, r.status, r.data?.code, oturum, sent)) hesapGecersizBildir();
-      }
+      if (hata?.response?.status === 401) await yetkisizYaniti(hata);
     } catch {
       // Koruyucu asla isteğin kendi hatasını değiştirmez.
     }

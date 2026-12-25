@@ -84,6 +84,7 @@ const giris = tsLoader(root, {
     createGoogleOnlyAccount: async () => { ag.push('create_new'); return { sessionToken: 'test' }; },
   },
   '../services/auth/cikisTemizligi': { googleOturumunuKapat: () => {} },
+  './useBekleyenIsOnayi': { useBaskaHesapOnayi: () => async () => true },
   '../utils/errorLog': { logError: (_, e) => { throw e; } },
 })('hooks/useGoogleHesapGiris.ts').useGoogleHesapGiris(izin);
 izin.current = true;
@@ -127,6 +128,7 @@ async function hataliGiris(yanit, kapat) {
     '../context/AuthContext': { useAuth: () => ({ saveGoogleSession() {}, saveTokens() {} }) },
     '../services/api/googleAuth': { checkGoogleAccount: () => new Promise((coz, at) => { bitir = () => (yanit instanceof Error ? at(yanit) : coz(yanit)); }) },
     '../services/auth/cikisTemizligi': { googleOturumunuKapat: () => olay.push('google-kapat') },
+    './useBekleyenIsOnayi': { useBaskaHesapOnayi: () => async () => true },
     '../utils/errorLog': { logError: (yer, e) => olay.push(`gunluk:${yer}:${e.message}`) },
   })('hooks/useGoogleHesapGiris.ts').useGoogleHesapGiris({ current: true });
   const bekleyen = girisYap('test');

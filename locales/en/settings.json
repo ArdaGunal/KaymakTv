@@ -304,5 +304,7 @@
   "displayNameRuleLetter": "Display name must contain at least one letter.",
   "displayNameTooLong": "Display name can be at most {{max}} characters.",
   "displayNameRequired": "Enter your display name to continue.",
-  "displayNameInvisibleRemoved": "Invisible characters were removed. Type your name or clear the box yourself."
+  "displayNameInvisibleRemoved": "Invisible characters were removed. Type your name or clear the box yourself.",
+  "oturumSuresiDoldu": "Your session expired.",
+  "oturumSuresiDolduBekleyen": "Sign in again to send your pending marks."
 }

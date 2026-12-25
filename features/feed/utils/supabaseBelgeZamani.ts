@@ -60,20 +60,28 @@ function base64UrlCoz(parca: string): string | null {
   return cikti;
 }
 
-/** JWT'nin `exp − iat`'ı (ms). İmza DOĞRULANMAZ — yalnız zamanlama için. */
-export function jwtOmruMs(token: string): number | null {
+/** JWT'nin yük kısmı. İmza DOĞRULANMAZ: yalnız zamanlama ve sahip karşılaştırması için. */
+export function jwtYuku(token: string): Record<string, unknown> | null {
   const parcalar = typeof token === 'string' ? token.split('.') : [];
   if (parcalar.length !== 3) return null;
   const metin = base64UrlCoz(parcalar[1]);
   if (metin == null) return null;
   try {
-    const { iat, exp } = JSON.parse(metin) ?? {};
-    if (!Number.isFinite(iat) || !Number.isFinite(exp)) return null;
-    const ms = (exp - iat) * 1000;
-    return ms > 0 && ms <= EN_UZUN_OMUR_MS ? ms : null;
+    const yuk = JSON.parse(metin);
+    return yuk && typeof yuk === 'object' ? yuk : null;
   } catch {
     return null;
   }
+}
+
+/** JWT'nin `exp − iat`'ı (ms). İmza DOĞRULANMAZ — yalnız zamanlama için. */
+export function jwtOmruMs(token: string): number | null {
+  const yuk = jwtYuku(token);
+  if (!yuk) return null;
+  const { iat, exp } = yuk as { iat: number; exp: number };
+  if (!Number.isFinite(iat) || !Number.isFinite(exp)) return null;
+  const ms = (exp - iat) * 1000;
+  return ms > 0 && ms <= EN_UZUN_OMUR_MS ? ms : null;
 }
 
 /**
