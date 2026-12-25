@@ -96,6 +96,22 @@ async function belgeIste(oturumTokeni: string): Promise<AlinanBelge> {
 }
 
 let kaynak: string | null = null;
+/** Eski web sekmesi (B2): kurtarılamayan belge için istek döngüsü durur; yeni belge gelince açılır. */
+let durdurulan: string | null = null;
+type RedDinleyici = (reddedilen: string) => void;
+const redDinleyicileri = new Set<RedDinleyici>();
+
+/** Sunucu belgeyi 401 ile reddetti (eski web sekmesi kurtarıcısı dinler; telefonda dinleyen yok). */
+export function onSupabaseKimlikReddi(d: RedDinleyici): () => void {
+  redDinleyicileri.add(d);
+  return () => { redDinleyicileri.delete(d); };
+}
+
+/** `null` = durdurma kalkar. Yalnız o belge için geçerlidir; kaynak değişince istekler kendiliğinden sürer. */
+export function supabaseKimliginiDurdur(oturumTokeni: string | null): void {
+  durdurulan = oturumTokeni;
+}
+
 let onbellek: BelgeKaydi | null = null;
 // Son hata anı + o hatadan sonraki bekleme + kaçıncı ardışık hata.
 let hata: { an: Saat; beklemeMs: number; ardisik: number } | null = null;
@@ -124,7 +140,7 @@ function kullanilabilirBelge(simdi: Saat): string | null {
 
 /** supabase-js `accessToken` geri çağrısı. `null` → anon anahtar. */
 export async function supabaseErisimTokeni(): Promise<string | null> {
-  if (!kaynak || !KAYMAK_WORKER_URL) return null;
+  if (!kaynak || !KAYMAK_WORKER_URL || kaynak === durdurulan) return null;
   const simdi = saatOku();
   if (onbellek && belgeDurumu(onbellek, simdi) === 'taze') return onbellek.token;
   // Buradan sonrası: belge yok, yenilenmeli ya da dolmuş.
@@ -158,6 +174,11 @@ export async function supabaseErisimTokeni(): Promise<string | null> {
       if (kesinRetMi(durum)) onbellek = null;
       const ardisik = (hata?.ardisik ?? 0) + 1;
       hata = { an: saatOku(), beklemeMs: geriCekilmeMs(ardisik, durum), ardisik };
+      if (durum === 401) {
+        for (const d of redDinleyicileri) {
+          try { d(istenen); } catch { /* dinleyici belge isteğini bozmaz */ }
+        }
+      }
       const eldeki = kullanilabilirBelge(saatOku());
       console.warn(
         eldeki

@@ -16,6 +16,7 @@ import { diskOturumunuDenetle, onDiskOturumuDenetle, onHesapGecersiz, onOturumSu
 import { oturumuGerekirseYenile } from '../services/auth/oturumYenile';
 import { sureDolduMesajiniGoster } from '../services/auth/sureDolduMesaji';
 import { sekmeDinleyicisiniKur, uyumKarari } from '../services/auth/sekmeOturumu';
+import { eskiSekmeKurtariciniKur, eskiSekmeOneGeldi } from '../services/auth/eskiSekme';
 import { oturumDiskIsi, oturumKusagi, oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import { diskOturumunuOku, kimlikAnahtarlariniSil, misafirAnahtarlariniYaz, oturumAnahtarlariniKapat, oturumGecisiniBaslat, uyeAnahtarlariniYaz } from '../services/auth/oturumAnahtarlari';
 import { oturumSahibi } from '../services/auth/oturumBelgesi';
@@ -104,6 +105,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       void bekleyenPushBirakmalariniGonder();
       // Ç7: belge 7 günden eskiyse sessiz yenileme (yalnız Google oturumu; kendisi süzer).
       void oturumuGerekirseYenile();
+      // Eski web sekmesi (B1): sekme öne gelince önce diskteki belge okunur (yalnız web).
+      eskiSekmeOneGeldi();
     });
     const unsubscribe = NetInfo.addEventListener((state) => {
       pushAgiDegisti(state.isConnected === true && state.isInternetReachable !== false);
@@ -121,6 +124,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const diskleUyumlaRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => onDiskOturumuDenetle(() => { void diskleUyumlaRef.current(); }), []);
   useEffect(() => sekmeDinleyicisiniKur(diskOturumunuDenetle), []);
+  useEffect(() => eskiSekmeKurtariciniKur(), []);
 
   // M525 (b): hesabın oturum belgesi Worker'da geçersiz (hesap silindi — ör. başka cihazda
   // «Hesap Seç») → hayalet oturumda kalma; D8 tam çıkış. `removeKeys` aşağıda tanımlı → ref.
