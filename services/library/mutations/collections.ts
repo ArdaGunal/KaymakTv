@@ -1,5 +1,5 @@
 import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
-import { flushWatchedOutbox } from '../outbox/runtime';
+import { bekleyenTraktiDusur, flushWatchedOutbox } from '../outbox/runtime';
 import { queueHidden } from '../hiddenOutbox/runtime';
 import { removeFromHistoryTrakt } from '../../traktApi';
 import * as libraryApi from '../../api/library';
@@ -91,7 +91,10 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
     // `unwatchMovie`'yi dizi için çağırmak 200 döner, sıfır satır siler.
     await heryereYaz(
       () => (type === 'show' ? libraryApi.unwatchShow(id) : libraryApi.unwatchMovie(id)),
-      () => removeFromHistoryTrakt(id, type),
+      async () => {
+        await bekleyenTraktiDusur({ mediaType: type, mediaId: id });
+        await removeFromHistoryTrakt(id, type);
+      },
     );
     guncel.dogrula();
     silme.tamamla();

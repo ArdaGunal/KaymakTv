@@ -67,7 +67,7 @@ const sample = () => {
 const set = (patch) => { Object.assign(library, typeof patch === 'function' ? patch(library) : patch); sample(); };
 runtimeLoad = tsLoader(root, {
   '@react-native-async-storage/async-storage': { default: { getItem: async (k) => disk.get(k) ?? null, setItem: async (k, v) => disk.set(k, v) } },
-  '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => 'fixture-owner' },
+  '../kuyrukKimligi': { kuyrukKimligi: async (erisim) => erisim }, '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => 'fixture-owner' },
   '../../api/traktClient': { isKaymakSessionToken: () => true },
   '../utils': { CACHE_KEYS: {}, safeStorageSet: () => {}, persistShowProgressMap: () => {} },
   '../../../store/useLibraryStore': { useLibraryStore: { getState: () => library } },

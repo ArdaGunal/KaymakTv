@@ -1,5 +1,5 @@
 import type { WatchedJob } from './types';
-import { izlemeIsiTamam } from './types';
+import { kaymakaYazildi } from './types';
 import { bolumleriIsaretle, sezonuIsaretle, iskeletKur } from '../mutations/optimistikIlerleme';
 import { izlenenDiziyeEkle } from '../mutations/optimistikDizi';
 import { izlenenFilmeEkle } from '../mutations/optimistikFilm';
@@ -9,7 +9,7 @@ let settled: Array<{ job: WatchedJob; expires: number }> = [];
 export const setWatchedProjection = (jobs: WatchedJob[], reset = false) => {
   if (reset) settled = [];
   else for (const job of pending) {
-    if (izlemeIsiTamam(job) && !jobs.some((j) => j.id === job.id)) settled.push({ job, expires: Date.now() + 30000 });
+    if (kaymakaYazildi(job) && !jobs.some((j) => j.id === job.id)) settled.push({ job, expires: Date.now() + 30000 });
   }
   pending = jobs;
 };

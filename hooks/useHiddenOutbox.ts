@@ -6,6 +6,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useAuth } from '../context/AuthContext';
 import { startHiddenOutbox, stopHiddenOutbox, resumeHiddenOutbox } from '../services/library/hiddenOutbox/runtime';
 import { useHiddenOutboxStore } from '../store/hiddenOutboxStore';
+import { agDonusu } from '../services/library/kuyrukSeridi';
 import { logError } from '../utils/errorLog';
 
 export function useHiddenOutbox() {
@@ -20,14 +21,19 @@ export function useHiddenOutbox() {
       logError('hiddenOutbox.start', new Error('Gizleme günlüğü açılamadı; veri korunuyor.'));
     });
     void start();
-    const retry = () => {
+    const retry = (agGeldi = false) => {
       if (stopped) return;
-      if (useHiddenOutboxStore.getState().ready) resumeHiddenOutbox();
+      if (useHiddenOutboxStore.getState().ready) resumeHiddenOutbox(agGeldi ? 'agGeldi' : undefined);
       else void start();
     };
     const app = AppState.addEventListener('change', (state) => { if (state === 'active') retry(); });
-    const net = NetInfo.addEventListener((state) => { if (state.isConnected && state.isInternetReachable !== false) retry(); });
-    const timer = setInterval(retry, 30000);
+    const dondu = agDonusu();
+    const net = NetInfo.addEventListener((state) => {
+      const bagli = !!state.isConnected && state.isInternetReachable !== false;
+      const agGeldi = dondu(bagli);
+      if (bagli) retry(agGeldi);
+    });
+    const timer = setInterval(() => retry(), 30000);
     return () => { stopped = true; app.remove(); net(); clearInterval(timer); stopHiddenOutbox(); };
   }, [accessToken, isGuest, epoch, oturumSahibi]);
 }

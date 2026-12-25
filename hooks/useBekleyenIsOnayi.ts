@@ -1,7 +1,19 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { confirmAsync } from '../utils/confirmDialog';
-import { baskaSahibinIzleriniSil, bekleyenIsSayilari, bekleyenIsSayisi } from '../services/auth/cikisTemizligi';
+import { baskaSahibinIzleriniSil, bekleyenIsDokumu } from '../services/auth/cikisTemizligi';
+
+/** Bekleyen işin uyarı metni; bekleyen yoksa `null`. */
+export function bekleyenIsMetni(
+  t: (anahtar: string, secenek: { n: number }) => string,
+  { kaymak, trakt }: { kaymak: number; trakt: number },
+  anahtar: 'cikisBekleyenMetin' | 'hesapDegisimBekleyenMetin',
+): string | null {
+  return [
+    kaymak > 0 ? t(`settings:${anahtar}`, { n: kaymak }) : null,
+    trakt > 0 ? t('settings:traktBekleyenMetin', { n: trakt }) : null,
+  ].filter(Boolean).join('\n\n') || null;
+}
 
 /**
  * M525 (d) — hesap değişecekse (Trakt bağlama → oturum yeni Trakt'a geçer, Hesap Seç → bir hesap
@@ -11,11 +23,11 @@ import { baskaSahibinIzleriniSil, bekleyenIsSayilari, bekleyenIsSayisi } from '.
 export function useBekleyenIsOnayi() {
   const { t } = useTranslation(['settings', 'common']);
   return useCallback(async (): Promise<boolean> => {
-    const n = await bekleyenIsSayisi();
-    if (n === 0) return true;
+    const metin = bekleyenIsMetni(t, await bekleyenIsDokumu(), 'hesapDegisimBekleyenMetin');
+    if (!metin) return true;
     return confirmAsync(
       t('settings:cikisBekleyenBaslik'),
-      t('settings:hesapDegisimBekleyenMetin', { n }),
+      metin,
       t('settings:yineDeDevam'),
       t('common:cancel')
     );
@@ -35,11 +47,11 @@ export function useBaskaHesapOnayi() {
   return useCallback(async (sahip: string | null | undefined | 'yeni'): Promise<boolean> => {
     if (sahip !== 'yeni' && !(typeof sahip === 'string' && UUID.test(sahip))) return true;
     const kim = sahip === 'yeni' ? null : sahip;
-    const { baska } = await bekleyenIsSayilari(kim);
-    if (baska === 0) return true;
+    const metin = bekleyenIsMetni(t, await bekleyenIsDokumu(kim), 'hesapDegisimBekleyenMetin');
+    if (!metin) return true;
     const onay = await confirmAsync(
       t('settings:cikisBekleyenBaslik'),
-      t('settings:hesapDegisimBekleyenMetin', { n: baska }),
+      metin,
       t('settings:yineDeDevam'),
       t('common:cancel')
     );

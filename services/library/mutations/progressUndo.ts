@@ -6,7 +6,7 @@ import { bolumleriGeriAl } from './optimistikIlerleme';
 import { setShowProgressMap } from '../utils';
 import { recordMutationResult } from '../../../utils/metrics';
 import { logError } from '../../../utils/errorLog';
-import { flushWatchedOutbox } from '../outbox/runtime';
+import { bekleyenTraktiDusur, flushWatchedOutbox } from '../outbox/runtime';
 import { ciftYaz } from '../ciftYaz';
 import { kaymakYoluMu } from './yazimKapisi';
 import { nesliArtir, ilerlemeNesli, mevcutIlerleme, kaymakIlerlemeTazele, tazelemeyiPlanla, geriAlVeyaTazele, izlenmeyenDiziyiDusur } from './progressState';
@@ -40,7 +40,10 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
     console.log(`[API REQUEST] Trakt'tan Bölüm Siliniyor...`);
     await ciftYaz(
       () => libraryApi.unwatchEpisode(showId, season, episode),
-      kaymak ? null : () => removeEpisodeFromHistoryTrakt(showId, season, episode),
+      kaymak ? null : async () => {
+        await bekleyenTraktiDusur({ mediaType: 'show', mediaId: showId, season, episode });
+        await removeEpisodeFromHistoryTrakt(showId, season, episode);
+      },
     );
     guncel.dogrula();
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);
@@ -116,7 +119,10 @@ export const unwatchSeason = async (showId: number, season: number) => {
     console.log(`[API REQUEST] Trakt'tan Sezon Siliniyor...`);
     await ciftYaz(
       () => libraryApi.unwatchSeason(showId, season),
-      kaymak ? null : () => removeSeasonFromHistoryTrakt(showId, season),
+      kaymak ? null : async () => {
+        await bekleyenTraktiDusur({ mediaType: 'show', mediaId: showId, season });
+        await removeSeasonFromHistoryTrakt(showId, season);
+      },
     );
     guncel.dogrula();
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);

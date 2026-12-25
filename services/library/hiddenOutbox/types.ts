@@ -1,6 +1,7 @@
 export type HiddenDraft = { mediaType: 'show' | 'movie'; mediaId: number; hidden: boolean };
 export type HiddenJob = HiddenDraft & { id: string; owner: string };
-export type HiddenSession = { owner: string; token: string };
+/** `kimlik`: KaymakTV isteklerinin kimliği (`kuyrukKimligi.ts`); yoksa `token`. */
+export type HiddenSession = { owner: string; token: string; kimlik?: string };
 export type HiddenSnapshot = { show: number[]; movie: number[] };
 export const HIDDEN_OUTBOX_PREFIX = 'kaymak-hidden-outbox-v1:';
 

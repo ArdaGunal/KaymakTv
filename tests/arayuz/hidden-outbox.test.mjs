@@ -168,7 +168,7 @@ const runtimeLoader = tsLoader(root, {
     getItem: async (key) => runtimeDisk.get(key) ?? null,
     setItem: async (key, value) => { runtimeDisk.set(key, value); },
   } },
-  '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => identity },
+  '../kuyrukKimligi': { kuyrukKimligi: async (erisim) => erisim }, '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => identity },
   '../../api/traktClient': { isKaymakSessionToken: () => true, refreshAccessToken: async () => {} },
   '../../../store/useLibraryStore': { useLibraryStore: { getState: () => runtimeState } },
   '../../../store/hiddenOutboxStore': { useHiddenOutboxStore: statusStore },
@@ -209,7 +209,7 @@ T.ok('Kok hook, UI bant ve iki dil bagli', source('app/_layout.tsx').includes('u
   && JSON.parse(source('locales/tr/common.json')).hiddenQueued && JSON.parse(source('locales/en/common.json')).hiddenQueued);
 T.ok('Eski optimistic gizleme/rollback kopyasi kalkti', !source('services/library/mutations/collections.ts').includes('beginHiddenMutation')
   && source('services/library/mutations/collections.ts').includes('await queueHidden'));
-T.ok('429 retry en az 30 sn; journalda token yok', source('services/library/hiddenOutbox/runtime.ts').includes('Math.max(30000')
+T.ok('429 retry en az 30 sn; journalda token yok', source('services/library/kuyrukSeridi.ts').includes('Math.max(30 * SN')
   && !source('services/library/hiddenOutbox/types.ts').match(/HiddenJob.*token/));
 for (const file of ['engine.ts', 'types.ts', 'projection.ts', 'transport.ts', 'runtime.ts']) {
   T.ok(`${file} 400 satirin altinda`, source('services/library/hiddenOutbox/' + file).split('\n').length < 400);

@@ -13,7 +13,7 @@ const workerPost = async (path: string, body: any, s: OutboxSession) => {
   if (!worker) throw new Error('İşaretleme sunucusu tanımlı değil.');
   // Kimlik yine yalnız belgeden çözülür. `beklenenSahip` (Ç7 Kenar 2) yalnız reddettirebilir: belgedeki
   // kişi işin sahibi değilse Worker hiçbir şey yazmadan 412 döner, iş kuyrukta bekler.
-  const res = await axios.post(`${worker}${path}`, { ...body, traktAccessToken: s.token, beklenenSahip: s.owner }, { timeout: 15000 });
+  const res = await axios.post(`${worker}${path}`, { ...body, traktAccessToken: s.kimlik ?? s.token, beklenenSahip: s.owner }, { timeout: 15000 });
   if (res.data?.success !== true) throw new Error('İşaretleme sunucusu işlemi tamamlamadı.');
   return res.data;
 };

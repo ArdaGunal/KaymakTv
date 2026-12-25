@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { confirmAsync, notify } from '../utils/confirmDialog';
-import { bekleyenIsSayisi } from '../services/auth/cikisTemizligi';
+import { bekleyenIsDokumu } from '../services/auth/cikisTemizligi';
+import { bekleyenIsMetni } from './useBekleyenIsOnayi';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { deleteAccountData } from '../features/feed/services/accountDeletion';
@@ -25,11 +26,11 @@ export function useSettings(): UseSettingsResult {
   const handleLogout = useCallback(async () => {
     // D8 / Faz 4d (M517): çıkış çevrimdışı kuyruğu da siler — gönderilmemiş iş varsa
     // önce açıkça uyar (kullanıcı: «çevrimdışı emeklerini sessizce silmek… sinirlendirir»).
-    const bekleyen = await bekleyenIsSayisi();
-    if (bekleyen > 0) {
+    const metin = bekleyenIsMetni(t, await bekleyenIsDokumu(), 'cikisBekleyenMetin');
+    if (metin) {
       const devam = await confirmAsync(
         t('cikisBekleyenBaslik'),
-        t('cikisBekleyenMetin', { n: bekleyen }),
+        metin,
         t('cikisYineDeCik'),
         t('common:cancel')
       );

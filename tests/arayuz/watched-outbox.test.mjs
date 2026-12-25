@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { tsLoader } from '../ts-test-loader.mjs';
 import yardimci from '../yardimci.js';
+import { motorKur } from './kuyruk-motoru.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const T = yardimci.baslat('KALICI IZLEME KUYRUGU (M439)', { kokOneki: 'watched-outbox-' });
-const { createWatchedOutbox } = tsLoader(root)('services/library/outbox/engine.ts');
+const { createWatchedOutbox: motor } = tsLoader(root)('services/library/outbox/engine.ts');
+const createWatchedOutbox = (ports) => motorKur(motor, ports);
 const at = '2026-10-03T00:00:00.123Z';
 const A = { owner: 'A', token: 'A-token', trakt: false };
 const B = { owner: 'B', token: 'B-token', trakt: false };
@@ -84,7 +86,6 @@ T.ok('Disk hatasinda pending/ACK/HTTP yok', fullDisk.engine.pending().length ===
 const corruptDisk = new Map([['kaymak-watched-outbox-v1:A', '{bozuk']]);
 const corrupt = harness(corruptDisk); await assert.rejects(corrupt.engine.start(A));
 T.ok('Bozuk veri oldugu gibi korundu', corruptDisk.get('kaymak-watched-outbox-v1:A') === '{bozuk');
-
 T.H('Hesap degisimi: eski ucus yeni hesaba sizmaz');
 const ownerGate = deferred();
 const owner = harness(undefined, undefined, undefined, { kaymak: async (_j, _p, s) => { owner.events.push(['captured', s.owner]); await ownerGate.promise; } });
@@ -268,7 +269,7 @@ const runtime = tsLoader(root, {
   '@react-native-async-storage/async-storage': { default: { getItem: async (k) => rtDisk.get(k) ?? null, setItem: async (k, v) => {
     if (rtDiskFailure) throw new Error('disk dolu'); rtDisk.set(k, v);
   } } },
-  '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => { identityCalls++; return identityGate.promise; } },
+  '../kuyrukKimligi': { kuyrukKimligi: async (erisim) => erisim }, '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => { identityCalls++; return identityGate.promise; } },
   '../../api/traktClient': { isKaymakSessionToken: (token) => token.startsWith('kaymak_session_v1.'),
     refreshAccessToken: async () => { renewed++; return 'fresh'; } },
   '../utils': { CACHE_KEYS: {}, safeStorageSet: () => {}, persistShowProgressMap: () => {} },
@@ -308,10 +309,8 @@ await runtime.startWatchedOutbox('trakt-test-token'); await tick();
 T.ok('401: Trakt oturum ortak yenileme girisini kullanir, kuyruk kaybolmaz', renewed === 1
   && JSON.parse(rtDisk.get('kaymak-watched-outbox-v1:A')).jobs.length === 1);
 runtime.stopWatchedOutbox();
-
-T.H('Baglanti denetimi: cikis kuyrugu korur, diger frozen dosyalar degismedi');
+T.H('Baglanti denetimi: cikis kuyrugu siler (M517 · D8, tests/arayuz/cikis-denetimi.test.mjs)');
 const auth = fs.readFileSync(path.join(root, 'context/AuthContext.tsx'), 'utf8');
-// M517 · D8: kuyruk istisnasi kalkti (bkz. tests/arayuz/cikis-denetimi.test.mjs).
 T.ok('Cikista kuyruk DAHIL tum anahtarlar temizlenir (D8)', /await cihazAnahtarlariniSil\(\);/.test(auth) && !/startsWith\(OUTBOX_PREFIX\)/.test(auth));
 const main = fs.readFileSync(path.join(root, 'services/library/mutations/progress.ts'), 'utf8');
 T.ok('progress.ts 400 satirin altinda', main.split(/\r?\n/).length <= 400);

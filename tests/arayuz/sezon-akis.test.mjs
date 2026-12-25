@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tsLoader } from '../ts-test-loader.mjs';
+import { motorKur } from './kuyruk-motoru.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const at = '2026-10-03T00:00:00.123Z';
@@ -16,7 +17,8 @@ test('bakim ve yeniden baslatma boyunca ayni damga ve parcaya ait niyet korunur'
     if (bakim) throw Object.assign(new Error('bakim'), { response: { status: 503 } });
     return { data: { success: true, yazilan: 0 } };
   } } } });
-  const { createWatchedOutbox } = load('services/library/outbox/engine.ts');
+  const { createWatchedOutbox: motor } = load('services/library/outbox/engine.ts');
+  const createWatchedOutbox = (p) => motorKur(motor, p);
   const { writeKaymakWatched } = load('services/library/outbox/transport.ts');
   const disk = new Map();
   const ports = {

@@ -238,6 +238,7 @@
   "yeniHesapBirakHata": "Bu hesap artık bu yoldan silinemiyor.",
   "cikisBekleyenBaslik": "Gönderilmemiş işaretlemelerin var",
   "cikisBekleyenMetin": "İnternete bağlanınca gönderilecek {{n}} işaretlemen var. Şimdi çıkış yaparsan bunlar kaybolacak.",
+  "traktBekleyenMetin": "{{n}} izlemen KaymakTV'de kayıtlı ama Trakt'a henüz gönderilmedi. Devam edersen Trakt'a gönderilmeyecek.",
   "cikisYineDeCik": "Yine de Çık",
   "traktBagliHesap": "Bağlı Trakt hesabı: @{{ad}}",
   "girisYontemleriBaslik": "Giriş Yöntemleri",

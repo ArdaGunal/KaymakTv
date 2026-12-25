@@ -131,6 +131,7 @@
   "watchedDiscardTitle": "Başarısız izleme kayıtlarından vazgeçilsin mi?",
   "watchedDiscardText": "Başarısız {{count}} izleme kaydı cihazdaki kuyruktan çıkarılacak. Sunucuya ulaşan izlemeler korunacak.",
   "watchedFailed": "{{count}} izleme kaydı gönderilemedi.",
+  "watchedFailedTrakt": "{{count}} izleme KaymakTV'de kayıtlı ama Trakt'a gönderilemedi.",
   "watchedQueued": "İşaretlemeler cihazda kaydedildi — sunucuya gönderiliyor ({{count}})",
   "hiddenQueued": "Bırak/Geri Al cihazda kaydedildi — sunucuya gönderiliyor ({{count}})",
   "hiddenSaveError": "Bırak/Geri Al cihazda kaydedilemedi. Lütfen tekrar deneyin.",

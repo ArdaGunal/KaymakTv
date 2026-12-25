@@ -99,7 +99,7 @@ T.ok('planiIsaretle cok sezonlu; ilk parca tek, kalanlar sinirli dalga, Trakt si
   && /await ports.kaymak\(job, part, s\)/.test(motor)
   && /if \(bekleyen.length > 0\) await kaymakYaz\(bekleyen\[0\]\)/.test(motor)
   && /const KAYMAK_DALGA = 4;/.test(motor)
-  && /for \(let i = 0; i < job.parts.length; i\+\+\)[\s\S]{0,200}job.trakt && !part.traktDone/.test(motor)
+  && /const i = job.parts.findIndex\(\(p\) => !p.traktDone\);[\s\S]{0,900}await ports.trakt\(job, /.test(motor)
   && (motor.match(/Promise.all/g) || []).length === 1);
 T.ok('markEpisodesUpToAsWatched artik plana deleniyor',
   /markEpisodesUpToAsWatched[\s\S]{0,220}planiIsaretle\(showId, \[\{ sezon: season, bolumler: episodes \}\]/.test(prog));

@@ -83,7 +83,7 @@ T.H('(d) Baglama / Hesap Sec oncesi bekleyen is uyarisi');
 T.ok('Trakt baglama baslamadan sorulur', /if \(!\(await bekleyenIsOnayi\(\)\)\) return;\s*await traktBaglamaNiyetiYaz\(\);/.test(oku('hooks/useGirisYontemleri.ts')));
 const hs = oku('hooks/useHesapSec.ts');
 T.ok('Hesap Sec: sunucu cagrisindan ONCE sorulur', hs.indexOf('if (!(await bekleyenIsOnayi())) return;') > -1 && hs.indexOf('if (!(await bekleyenIsOnayi())) return;') < hs.indexOf('await hesapSec('));
-T.ok('Onay kancasi bekleyen is yoksa sormaz', /if \(n === 0\) return true;/.test(oku('hooks/useBekleyenIsOnayi.ts')));
+T.ok('Onay kancasi bekleyen is yoksa sormaz', /if \(!metin\) return true;/.test(oku('hooks/useBekleyenIsOnayi.ts')));
 
 T.H('(e) Trakt\'li hesap kutusunda yerel Google oturumu kapanir');
 T.ok('Iki dalda da googleOturumunuKapat + «Baska bir hesapla dene» (M536) de kapatir', (oku('hooks/useGoogleHesapGiris.ts').match(/void googleOturumunuKapat\(\);/g) || []).length === 3);

@@ -238,6 +238,7 @@
   "yeniHesapBirakHata": "This account can no longer be removed this way.",
   "cikisBekleyenBaslik": "You have unsent changes",
   "cikisBekleyenMetin": "You have {{n}} marks waiting to be sent when you're back online. If you log out now, they will be lost.",
+  "traktBekleyenMetin": "{{n}} watch entries are saved in KaymakTV but not sent to Trakt yet. If you continue, they won't be sent to Trakt.",
   "cikisYineDeCik": "Log Out Anyway",
   "traktBagliHesap": "Linked Trakt account: @{{ad}}",
   "girisYontemleriBaslik": "Sign-in Methods",

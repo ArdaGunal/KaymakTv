@@ -6,6 +6,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useAuth } from '../context/AuthContext';
 import { startWatchedOutbox, stopWatchedOutbox, resumeWatchedOutbox } from '../services/library/outbox/runtime';
 import { useWatchedOutboxStore } from '../store/watchedOutboxStore';
+import { agDonusu } from '../services/library/kuyrukSeridi';
 import { logError } from '../utils/errorLog';
 
 export function useWatchedOutbox() {
@@ -20,15 +21,20 @@ export function useWatchedOutbox() {
       logError('watchedOutbox.start', error);
     });
     void start();
-    const retry = () => {
+    const retry = (agGeldi = false) => {
       if (stopped) return;
-      if (useWatchedOutboxStore.getState().ready) resumeWatchedOutbox();
+      if (useWatchedOutboxStore.getState().ready) resumeWatchedOutbox(agGeldi);
       else void start();
     };
     const app = AppState.addEventListener('change', (state) => { if (state === 'active') retry(); });
-    const net = NetInfo.addEventListener((state) => { if (state.isConnected && state.isInternetReachable !== false) retry(); });
+    const dondu = agDonusu();
+    const net = NetInfo.addEventListener((state) => {
+      const bagli = !!state.isConnected && state.isInternetReachable !== false;
+      const agGeldi = dondu(bagli);
+      if (bagli) retry(agGeldi);
+    });
     // Çevrimiçi/geçici 5xx için de bekleme; sonsuz sıkı retry döngüsü yok.
-    const timer = setInterval(retry, 30000);
+    const timer = setInterval(() => retry(), 30000);
     return () => { stopped = true; app.remove(); net(); clearInterval(timer); stopWatchedOutbox(); };
   }, [accessToken, isGuest, epoch, oturumSahibi]);
 }

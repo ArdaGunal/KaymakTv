@@ -1,7 +1,13 @@
-import { OUTBOX_PREFIX, validateJob, izlemeNiyetleriniTamamla, izlemeIsiTamam, type WatchedDraft, type WatchedJob, type WatchedPart, type OutboxSession } from './types';
+import { OUTBOX_PREFIX, validateJob, izlemeNiyetleriniTamamla, izlemeIsiTamam, kaymakaYazildi, traktEklemesiniDusur,
+  type WatchedDraft, type WatchedJob, type WatchedPart, type OutboxSession, type TraktHedefi } from './types';
 
 /** M465 · Bizim sunucuya aynı anda gönderilen en çok sezon parçası. */
 const KAYMAK_DALGA = 4;
+/** Aynı istekle düzelmeyecek yanıtlar: iş «gönderilemedi» olur, kuyruk sürer. */
+const KALICI = new Set([400, 403, 404, 409, 410, 422]);
+class KatalogBekliyor extends Error {
+  constructor(public neden: unknown) { super('Sezon kataloğu okunamadı.'); }
+}
 
 type Ports = {
   read: (key: string) => Promise<string | null>;
@@ -10,17 +16,21 @@ type Ports = {
   kaymak: (job: WatchedJob, part: WatchedPart, session: OutboxSession) => Promise<void>;
   trakt: (job: WatchedJob, part: WatchedPart, session: OutboxSession) => Promise<void>;
   refresh: (session: OutboxSession) => Promise<void>;
-  changed: (jobs: WatchedJob[], error: boolean, basarisiz: WatchedJob[]) => void;
+  /** `jobs`: KaymakTV'ye henüz yazılıp okunmamışlar. `traktBekleyen`: yalnız Trakt adımı kalan iş sayısı. */
+  changed: (jobs: WatchedJob[], error: boolean, basarisiz: WatchedJob[], traktBekleyen: number) => void;
 };
 
-/** Yaz-önce günlüğü. Tek sürücü, seri disk güncellemeleri, sabit tarih damgası. */
+/** Yaz-önce günlüğü. İki şerit (KaymakTV, Trakt), her biri tek uçuş; seri disk güncellemeleri, sabit tarih damgası. */
 export function createWatchedOutbox(ports: Ports) {
   let session: OutboxSession | null = null;
   let generation = 0;
   let jobs: WatchedJob[] = [];
   let loaded = false;
   let serial = Promise.resolve();
-  let flight: Promise<void> | null = null;
+  let kaymakUcusu: Promise<void> | null = null;
+  let traktUcusu: { gen: number; sonuc: Promise<void> } | null = null;
+  let traktDuragi = 0;
+  let kilit: unknown;
   let counter = 0;
   let hataliIzlemeyiTazele = false;
   const lock = <T>(work: () => Promise<T>): Promise<T> => {
@@ -30,16 +40,22 @@ export function createWatchedOutbox(ports: Ports) {
   };
   const valid = (s: OutboxSession, gen: number) => session === s && generation === gen;
   const save = (owner: string, list: WatchedJob[]) =>
-    ports.write(OUTBOX_PREFIX + owner, JSON.stringify({ version: 1, jobs: list }));
+    ports.write(OUTBOX_PREFIX + owner, JSON.stringify({ version: 1, jobs: list, ...(kilit ? { traktKilidi: kilit } : {}) }));
   const pending = () => jobs.filter((job) => job.basarisiz === undefined);
-  const bildir = (error = false) => ports.changed(pending(), error, jobs.filter((job) => job.basarisiz !== undefined));
+  /** Ekranda bekleyen: KaymakTV'ye yazılıp geri okunmamış. */
+  const ekranda = () => pending().filter((job) => !job.okundu);
+  /** Trakt adımı, KaymakTV'ye yazılmış her iş için; sunucu okuması düşse de Trakt yazımı bekletilmez. */
+  const traktaGidecek = () => session?.trakt ? pending().filter((job) => kaymakaYazildi(job) && !izlemeIsiTamam(job)) : [];
+  const bildir = (error = false) =>
+    ports.changed(ekranda(), error, jobs.filter((job) => job.basarisiz !== undefined),
+      pending().filter((job) => job.okundu).length);
   const requireSession = () => {
     if (!session || !loaded) throw new Error('İşaretleme kuyruğu için oturum henüz hazır değil.');
     return session;
   };
-  const update = (s: OutboxSession, gen: number, id: string, job: WatchedJob) => lock(async () => {
+  const update = (s: OutboxSession, gen: number, id: string, degistir: (job: WatchedJob) => WatchedJob | null) => lock(async () => {
     if (!valid(s, gen)) throw new Error('İşaretleme oturumu değişti.');
-    const next = jobs.map((j) => j.id === id ? job : j);
+    const next = jobs.flatMap((j) => j.id === id ? degistir(j) ?? [] : [j]);
     await save(s.owner, next);
     if (!valid(s, gen)) throw new Error('İşaretleme oturumu değişti.');
     jobs = next;
@@ -51,6 +67,7 @@ export function createWatchedOutbox(ports: Ports) {
     session = null;
     loaded = false;
     jobs = [];
+    kilit = undefined;
     hataliIzlemeyiTazele = false;
     bildir();
   };
@@ -58,8 +75,8 @@ export function createWatchedOutbox(ports: Ports) {
     stop();
     session = s;
     const gen = generation;
-    // Önceki oturumun uçuşu bitmeden belirsiz Trakt POST'u tekrarlanmaz.
-    await flight?.catch(() => {});
+    // Önceki oturumun yazımı bitmeden aynı iş yeniden gönderilmez (Trakt'ınkini `traktaYaz` bekler).
+    await kaymakUcusu?.catch(() => {});
     await lock(async () => {
       const raw = await ports.read(OUTBOX_PREFIX + s.owner);
       if (!valid(s, gen)) return;
@@ -69,6 +86,7 @@ export function createWatchedOutbox(ports: Ports) {
           || !data.jobs.every((j: WatchedJob) => validateJob(j, s.owner))) {
           throw new Error('İşaretleme günlüğü okunamadı; korunuyor, üzerine yazılmadı.');
         }
+        kilit = data.traktKilidi;
         jobs = data.jobs.map((job: WatchedJob) => izlemeNiyetleriniTamamla(job, true));
         if (jobs.some((job, i) => job !== data.jobs[i])) await save(s.owner, jobs);
         if (!valid(s, gen)) return;
@@ -93,106 +111,108 @@ export function createWatchedOutbox(ports: Ports) {
     });
     return job;
   };
-  const drain = (): Promise<void> => {
-    if (flight) return flight;
-    if (!session || !loaded || !hataliIzlemeyiTazele && pending().length === 0) return Promise.resolve();
+  /** Kesin ret: iş işaretlenir, kuyruk sürer. Döner: işaretlendi mi. */
+  const kaliciHata = async (s: OutboxSession, gen: number, id: string, error: unknown) => {
+    const hata = error as { durum?: number; response?: { status?: number } };
+    const durum = hata.response?.status ?? hata.durum;
+    if (!durum || !KALICI.has(durum)) return false;
+    // Son geçerli kontrol noktası, kısmi ve belirsiz ACK alan yazmaları korur.
+    await update(s, gen, id, (job) => ({ ...job, basarisiz: durum }));
+    return true;
+  };
+
+  /** Bir işin KaymakTV yazımı. `false` = sezon kataloğu şu an okunamadı, yazıma geçilmedi. */
+  const isiYaz = async (s: OutboxSession, gen: number, ilk: WatchedJob) => {
+    let job = JSON.parse(JSON.stringify(ilk)) as WatchedJob;
+    const kaydet = () => update(s, gen, job.id, () => job);
+    for (const part of job.parts) {
+      if (part.episodes !== '*') continue;
+      try {
+        part.episodes = await ports.expand(job, part, s);
+      } catch (error) {
+        const durum = (error as { response?: { status?: number } })?.response?.status;
+        throw durum && KALICI.has(durum) ? error : new KatalogBekliyor(error);
+      }
+      if (!part.episodes.length) throw { durum: 400 };
+      await kaydet();
+    }
+    // M465 · H7: bizim yazmamız aynı damgayla tekrar güvenli (idempotent)
+    // → çok sezonlu plan sezon sezon SIRAYLA değil. Ölçüm: 4 sezon ≈
+    // 4 × 1,3 sn ≈ 5,6 sn bekliyordu. 🔴 İLK PARÇA TEK BAŞINA: katalogda
+    // eksik varsa Worker o yazmada Pi'den çeker (`cozVeGerekirseCek`);
+    // paralel yazmalar aynı eksiği görüp Pi'nin TEK kovalı oran sınırına
+    // aynı anda yüklenmesin. Kalanlar en çok 4'lü dalgalarla. Her parçanın
+    // kontrol noktası kendi yazması bitince diske iner; kill/replay yalnız
+    // bitmemiş parçaları tekrarlar.
+    const niyetli = izlemeNiyetleriniTamamla(job, true);
+    if (niyetli !== job) {
+      job = niyetli;
+      await kaydet();
+    }
+    const bekleyen = job.parts.filter((p) => !p.kaymakDone && p.niyet !== 'toplu_temsilci');
+    const kaymakYaz = async (part: WatchedPart) => {
+      await ports.kaymak(job, part, s);
+      part.kaymakDone = true;
+      await kaydet();
+    };
+    if (bekleyen.length > 0) await kaymakYaz(bekleyen[0]);
+    for (let i = 1; i < bekleyen.length; i += KAYMAK_DALGA) {
+      if (!valid(s, gen)) return;
+      const dalga = await Promise.allSettled(bekleyen.slice(i, i + KAYMAK_DALGA).map(kaymakYaz));
+      const hata = dalga.find((sonuc) => sonuc.status === 'rejected');
+      if (hata?.status === 'rejected') throw hata.reason;
+    }
+    for (const part of job.parts) {
+      if (!valid(s, gen)) return;
+      if (!part.kaymakDone && part.niyet === 'toplu_temsilci') await kaymakYaz(part);
+    }
+  };
+
+  /** Tek tam okuma: teyitli işler ekrandan düşer; Trakt adımı kalan iş `okundu` olarak bekler. */
+  const okuVeDus = async (s: OutboxSession, gen: number) => {
+    const teyitli = new Set(pending().filter((j) => !j.okundu && kaymakaYazildi(j)).map((j) => j.id));
+    await ports.refresh(s);
+    await lock(async () => {
+      if (!valid(s, gen)) return;
+      const next = jobs.flatMap((j) => !teyitli.has(j.id) ? [j] : izlemeIsiTamam(j) ? [] : [{ ...j, okundu: true }]);
+      if (teyitli.size) await save(s.owner, next);
+      if (!valid(s, gen)) return;
+      hataliIzlemeyiTazele = false;
+      jobs = next;
+      bildir();
+    });
+  };
+
+  /**
+   * 1. şerit · bütün işlerin KaymakTV yazımı + tek tam okuma (P2/Q1). Trakt'ı beklemez.
+   * Tek uçuş: eşzamanlı çağrılar aynı sözü paylaşır.
+   */
+  const kaymakaYaz = (): Promise<void> => {
+    if (kaymakUcusu) return kaymakUcusu;
+    if (!session || !loaded || !hataliIzlemeyiTazele && !ekranda().length) return Promise.resolve();
     const s = session;
     const gen = generation;
     const run = async () => {
+      const katalogsuz = new Map<string, unknown>();
       try {
-        while (valid(s, gen) && pending().length > 0) {
-          const pendingJob = pending().find((j) => !izlemeIsiTamam(j));
-          if (!pendingJob) {
-            const completed = new Set(pending().map((j) => j.id));
-            await ports.refresh(s);
-            if (!valid(s, gen)) return;
-            hataliIzlemeyiTazele = false;
-            await lock(async () => {
+        while (valid(s, gen)) {
+          const job = ekranda().find((j) => !kaymakaYazildi(j) && !katalogsuz.has(j.id));
+          if (job) {
+            try {
+              await isiYaz(s, gen, job);
+            } catch (error) {
               if (!valid(s, gen)) return;
-              const next = jobs.filter((j) => !completed.has(j.id));
-              await save(s.owner, next);
-              if (!valid(s, gen)) return;
-              jobs = next;
-              bildir();
-            });
+              // Sezon kataloğu okunamayan iş arkadakileri durdurmaz; turun sonunda hata olarak döner.
+              if (error instanceof KatalogBekliyor) katalogsuz.set(job.id, error.neden);
+              else if (await kaliciHata(s, gen, job.id, error)) hataliIzlemeyiTazele = true;
+              else throw error;
+            }
             continue;
           }
-          let job = JSON.parse(JSON.stringify(pendingJob)) as WatchedJob;
-          try {
-            for (const part of job.parts) {
-              if (!valid(s, gen)) return;
-              if (part.episodes === '*') {
-                part.episodes = await ports.expand(job, part, s);
-                if (!part.episodes.length) throw { durum: 400 };
-                await update(s, gen, job.id, job);
-              }
-            }
-            // M465 · H7: bizim yazmamız aynı damgayla tekrar güvenli (idempotent)
-            // → çok sezonlu plan sezon sezon SIRAYLA değil. Ölçüm: 4 sezon ≈
-            // 4 × 1,3 sn ≈ 5,6 sn bekliyordu. 🔴 İLK PARÇA TEK BAŞINA: katalogda
-            // eksik varsa Worker o yazmada Pi'den çeker (`cozVeGerekirseCek`);
-            // paralel yazmalar aynı eksiği görüp Pi'nin TEK kovalı oran sınırına
-            // aynı anda yüklenmesin. Kalanlar en çok 4'lü dalgalarla. Her parçanın
-            // kontrol noktası kendi yazması bitince diske iner; kill/replay yalnız
-            // bitmemiş parçaları tekrarlar. Trakt aşağıda SIRALI kalır.
-            const niyetli = izlemeNiyetleriniTamamla(job, true);
-            if (niyetli !== job) {
-              job = niyetli;
-              await update(s, gen, job.id, job);
-            }
-            const bekleyen = job.parts.filter((p) => !p.kaymakDone && p.niyet !== 'toplu_temsilci');
-            const kaymakYaz = async (part: WatchedPart) => {
-              await ports.kaymak(job, part, s);
-              part.kaymakDone = true;
-              await update(s, gen, job.id, job);
-            };
-            if (bekleyen.length > 0) await kaymakYaz(bekleyen[0]);
-            for (let i = 1; i < bekleyen.length; i += KAYMAK_DALGA) {
-              if (!valid(s, gen)) return;
-              const dalga = await Promise.allSettled(bekleyen.slice(i, i + KAYMAK_DALGA).map(kaymakYaz));
-              const hata = dalga.find((sonuc) => sonuc.status === 'rejected');
-              if (hata?.status === 'rejected') throw hata.reason;
-            }
-            for (const part of job.parts) {
-              if (!valid(s, gen)) return;
-              if (!part.kaymakDone && part.niyet === 'toplu_temsilci') await kaymakYaz(part);
-            }
-            for (let i = 0; i < job.parts.length; i++) {
-              const part = job.parts[i];
-              if (!valid(s, gen)) return;
-              if (job.trakt && !part.traktDone) {
-                if (!valid(s, gen)) return;
-                // Trakt POST idempotent DEĞİL: uçuş notu önce diske, belirsiz
-                // uçuşun tekrarında adaptör geçmişi kontrol edip yalnız eksik yazar.
-                const replay = !!part.traktStarted;
-                part.traktStarted = true;
-                await update(s, gen, job.id, job);
-                if (!valid(s, gen)) return;
-                await ports.trakt(job, { ...part, traktStarted: replay }, s);
-                part.traktDone = true;
-                await update(s, gen, job.id, job);
-              }
-            }
-            if (!valid(s, gen)) return;
-            // Hızlı bir turun bütün yazmaları biter, sonra TEK tam tazeleme.
-          } catch (error) {
-            if (!valid(s, gen)) return;
-            const hata = error as { durum?: number; response?: { status?: number } };
-            const durum = hata.response?.status ?? hata.durum;
-            if (durum !== 400 && durum !== 403 && durum !== 404 && durum !== 409 && durum !== 410 && durum !== 422) throw error;
-            // Son geçerli kontrol noktası, kısmi ve belirsiz ACK alan yazmaları korur.
-            const kayit = jobs.find((j) => j.id === job.id) ?? pendingJob;
-            await update(s, gen, job.id, { ...kayit, basarisiz: durum });
-            if (valid(s, gen)) hataliIzlemeyiTazele = true;
-          }
+          if (!hataliIzlemeyiTazele && !ekranda().some(kaymakaYazildi)) break;
+          await okuVeDus(s, gen);
         }
-        if (hataliIzlemeyiTazele && valid(s, gen)) {
-          await ports.refresh(s);
-          if (valid(s, gen)) {
-            hataliIzlemeyiTazele = false;
-            bildir();
-          }
-        }
+        if (valid(s, gen) && katalogsuz.size) throw katalogsuz.values().next().value;
       } catch (error) {
         // Oturum kapandıysa eski uçuşun sonucu yeni hesaba uygulanmaz.
         // Diskteki son checkpoint aynı sahibin sonraki girişinde sürdürülür.
@@ -201,9 +221,77 @@ export function createWatchedOutbox(ports: Ports) {
         throw error;
       }
     };
-    const promise = run().finally(() => { if (flight === promise) flight = null; });
-    flight = promise;
+    const promise = run().finally(() => { if (kaymakUcusu === promise) kaymakUcusu = null; });
+    kaymakUcusu = promise;
     return promise;
+  };
+
+  /** 2. şerit · KaymakTV'ye yazılmış işlerin Trakt yazımı; sıralı (Trakt POST'u idempotent değil). */
+  const traktaYaz = (): Promise<void> => {
+    if (traktUcusu?.gen === generation) return traktUcusu.sonuc;
+    if (!session?.trakt || !loaded || !traktaGidecek().length) return Promise.resolve();
+    const s = session;
+    const gen = generation;
+    const onceki = traktUcusu?.sonuc;
+    const run = async () => {
+      // Önceki oturumun uçuşu bitmeden belirsiz Trakt POST'u tekrarlanmaz.
+      await onceki?.catch(() => {});
+      while (valid(s, gen) && !traktDuragi) {
+        const job = traktaGidecek()[0];
+        if (!job) return;
+        const i = job.parts.findIndex((p) => !p.traktDone);
+        const parca = (yama: Partial<WatchedPart>) => update(s, gen, job.id, (j) => {
+          const yeni = { ...j, parts: j.parts.map((p, k) => k === i ? { ...p, ...yama } : p) };
+          return yeni.okundu && izlemeIsiTamam(yeni) ? null : yeni; // son parça: iş aynı disk yazımında düşer
+        });
+        try {
+          // Uçuş notu önce diske; belirsiz uçuşun tekrarında adaptör geçmişi kontrol edip yalnız eksik yazar.
+          await parca({ traktStarted: true });
+          if (!valid(s, gen)) return;
+          await ports.trakt(job, { ...job.parts[i], traktStarted: !!job.parts[i].traktStarted }, s);
+          await parca({ traktDone: true });
+        } catch (error) {
+          if (!valid(s, gen)) return;
+          if (!await kaliciHata(s, gen, job.id, error)) throw error;
+        }
+      }
+    };
+    const ucus = { gen, sonuc: run().finally(() => { if (traktUcusu === ucus) traktUcusu = null; }) };
+    traktUcusu = ucus;
+    return ucus.sonuc;
+  };
+
+  /** Kaldırılan izlemenin bekleyen Trakt eklemesi: yoldaki POST biter, sonra düşer (çağıran Trakt'tan da siler). */
+  const traktiDusur = async (hedef: TraktHedefi) => {
+    if (!session || !loaded) return;
+    const s = session;
+    const gen = generation;
+    traktDuragi++;
+    try {
+      await traktUcusu?.sonuc.catch(() => {});
+      await lock(async () => {
+        if (!valid(s, gen)) return;
+        const next = traktEklemesiniDusur(jobs, hedef);
+        if (next === jobs) return;
+        await save(s.owner, next);
+        if (!valid(s, gen)) return;
+        jobs = next;
+        bildir();
+      });
+    } finally {
+      traktDuragi--;
+    }
+  };
+
+  /** Trakt kilidi kuyrukla aynı kayıtta: uygulama kapanınca sıfırlanmaz, çıkışta kuyrukla birlikte silinir. */
+  const kilidiYaz = (yeni: unknown) => {
+    const s = requireSession();
+    const gen = generation;
+    return lock(async () => {
+      if (!valid(s, gen) || (kilit ?? null) === (yeni ?? null)) return;
+      kilit = yeni ?? undefined;
+      await save(s.owner, jobs);
+    });
   };
   const retryFailed = async () => {
     const s = requireSession();
@@ -231,5 +319,7 @@ export function createWatchedOutbox(ports: Ports) {
       bildir();
     });
   };
-  return { start, stop, enqueue, drain, retryFailed, discardFailed, current: () => session, pending };
+  return { start, stop, enqueue, kaymakaYaz, traktaYaz, traktiDusur, retryFailed, discardFailed,
+    /** KaymakTV'ye yazılmamış iş kalmadı (Trakt şeridi ancak o zaman başlar). */
+    yazimBitti: () => pending().every(kaymakaYazildi), kilit: () => kilit, kilidiYaz, current: () => session, pending: ekranda };
 }

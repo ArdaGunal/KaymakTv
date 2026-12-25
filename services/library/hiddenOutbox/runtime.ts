@@ -1,4 +1,4 @@
-import { onOturumKusagiDegisti, oturumDiskIsi } from '../../auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumDiskIsi, oturumKusagi } from '../../auth/sessionEpoch';
 import { sahipUyusmadi } from '../../auth/oturumOlaylari';
 import { kaymakBelgeYuku } from '../../auth/oturumBelgesi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,13 +8,16 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useHiddenOutboxStore } from '../../../store/hiddenOutboxStore';
 import { CACHE_KEYS, safeStorageSet } from '../utils';
 import { logError, logWarning } from '../../../utils/errorLog';
+import { kuyrukSeridi } from '../kuyrukSeridi';
+import { kuyrukKimligi } from '../kuyrukKimligi';
 import { createHiddenOutbox } from './engine';
 import { setHiddenProjection } from './projection';
 import { readHiddenSnapshot, sendHidden } from './transport';
 import type { HiddenDraft } from './types';
 
 let version = 0;
-let retryAt = 0;
+let sonKusak = 0;
+let sonOturum: { owner: string; token: string } | null = null;
 let starting: { token: string; version: number; promise: Promise<void> } | null = null;
 function persistVisibleHidden() {
   const store = useLibraryStore.getState();
@@ -42,7 +45,7 @@ const engine = createHiddenOutbox({
 });
 export function stopHiddenOutbox() {
   version++;
-  retryAt = 0;
+  serit.durdur();
   starting = null;
   engine.stop();
   useHiddenOutboxStore.setState({ ready: false, saveError: false });
@@ -65,8 +68,16 @@ export function startHiddenOutbox(token: string, beklenenSahip: string | null = 
       sahipUyusmadi();
       throw new Error('Gizleme kuyruğu bu oturumun hesabına ait değil; başlatılmadı.');
     }
-    await engine.start({ owner, token });
+    // P2/Q2: erişim ve belge birlikte okunur; belge sahibinin değilse erişim kullanılır.
+    const kimlik = isKaymakSessionToken(token) ? token : await kuyrukKimligi(token, owner);
     if (expected !== version) return;
+    await engine.start({ owner, token, kimlik });
+    if (expected !== version) return;
+    // Bekleme aynı sahipte korunur; yeni giriş ya da başka sahip sıfırlar.
+    if (sonKusak !== oturumKusagi() || sonOturum?.owner !== owner) serit.kur(null);
+    else if (sonOturum.token !== token) serit.erisimYenilendi();
+    sonKusak = oturumKusagi();
+    sonOturum = { owner, token };
     useHiddenOutboxStore.setState({ ready: true });
     resumeHiddenOutbox();
   })().finally(() => { if (starting?.promise === promise) starting = null; });
@@ -90,14 +101,12 @@ export async function queueHidden(draft: HiddenDraft) {
     throw error;
   }
 }
-export function resumeHiddenOutbox(hemen = false) {
-  if (!hemen && Date.now() < retryAt) return;
-  if (hemen) retryAt = 0;
-  const expected = version;
-  void engine.drain().then(() => {
-    if (expected === version && useHiddenOutboxStore.getState().ready && engine.pending().length) resumeHiddenOutbox();
-  }).catch((error) => {
-    if (expected !== version) return;
+const serit = kuyrukSeridi({
+  calis: () => engine.drain(),
+  basarili: () => {
+    if (useHiddenOutboxStore.getState().ready && engine.pending().length) serit.dene();
+  },
+  hata: (error) => {
     const status = error?.response?.status;
     if (status === 412) {
       // Ç7 Kenar 2: sunucu hiçbir şey yazmadı; iş diskte bekler, kuyruk kimlik yeniden çözülünce başlar.
@@ -106,14 +115,18 @@ export function resumeHiddenOutbox(hemen = false) {
       sahipUyusmadi();
       return;
     }
-    const raw = error?.response?.headers?.['retry-after'];
-    const seconds = Number(raw);
-    const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - Date.now();
-    retryAt = Date.now() + (status === 429 ? Math.max(30000, Number.isFinite(delay) ? delay : 60000) : 5000);
     logWarning('hiddenOutbox.retry', new Error(status ? `Gizleme gönderimi bekliyor (${status}).` : 'Gizleme gönderimi bekliyor.'));
     const session = engine.current();
     if (status === 401 && session && !isKaymakSessionToken(session.token)) void refreshAccessToken().catch(() => {});
-  });
+  },
+});
+
+/** `elle`: «Tekrar dene» (429 beklemesi de atlanır). `agGeldi`: bağlantı döndü, yalnız ağ hatası beklemesi atlanır. */
+export function resumeHiddenOutbox(neden?: 'elle' | 'agGeldi') {
+  if (!useHiddenOutboxStore.getState().ready) return; // açılınca kendisi başlar
+  if (neden === 'elle') serit.elleDene();
+  if (neden === 'agGeldi') serit.agGeldi();
+  serit.dene();
 }
 
 onOturumKusagiDegisti(stopHiddenOutbox);

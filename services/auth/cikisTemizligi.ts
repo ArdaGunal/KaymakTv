@@ -89,6 +89,30 @@ export async function bekleyenIsSayilari(sahip: string | null): Promise<{ benim:
 }
 
 /**
+ * v1.0.4 · P2: uyarı metni için döküm. `kaymak` = henüz hiçbir yere yazılmamış iş; `trakt` = KaymakTV'de
+ * kayıtlı, yalnız Trakt'a gönderilecek iş (kaybolacak denmez). `haric`: bu hesabın kuyruğu sayılmaz.
+ */
+export async function bekleyenIsDokumu(haric?: string | null): Promise<{ kaymak: number; trakt: number }> {
+  const sayi = { kaymak: 0, trakt: 0 };
+  try {
+    const anahtarlar = (await AsyncStorage.getAllKeys()).filter((k) => KUYRUK_ONEKLERI.some((o) => k.startsWith(o))
+      && (!haric || sahibi(k) !== haric.toLowerCase()));
+    if (anahtarlar.length === 0) return sayi;
+    for (const [, deger] of await AsyncStorage.multiGet(anahtarlar)) {
+      try {
+        const jobs = deger ? JSON.parse(deger)?.jobs : null;
+        if (Array.isArray(jobs)) for (const job of jobs) sayi[job?.okundu === true ? 'trakt' : 'kaymak']++;
+      } catch {
+        // Bozuk kayıt sayılmaz — zaten gönderilemez.
+      }
+    }
+  } catch {
+    // Okunamadı: uyarı yok (bugünkü `bekleyenIsSayisi` gibi).
+  }
+  return sayi;
+}
+
+/**
  * Başka hesapla giriş onaylandı: öbür sahiplerin kuyrukları ve liste aktarım kayıtları silinir; cihazdaki
  * kural onayı kaydı da gider ki yeni hesap onu devralmasın. `sahip`'in kendi kayıtları kalır.
  */

@@ -90,7 +90,7 @@ T.ok(`Yazilan ${yazilan.size} SecureStore anahtarinin HEPSI cikista siliniyor`, 
 T.H('Uyari (useSettings.handleLogout)');
 const ayar = oku('hooks/useSettings.ts');
 const cikis = ayar.slice(ayar.indexOf('const handleLogout'), ayar.indexOf('const handleDeleteAccount'));
-T.ok('Bekleyen is varsa ONCE onay, vazgecerse cikis YOK', /const bekleyen = await bekleyenIsSayisi\(\);/.test(cikis) && /if \(!devam\) return;/.test(cikis) && cikis.indexOf('confirmAsync(') < cikis.indexOf('await removeKeys()'));
+T.ok('Bekleyen is varsa ONCE onay, vazgecerse cikis YOK', /const metin = bekleyenIsMetni\(t, await bekleyenIsDokumu\(\), 'cikisBekleyenMetin'\);\s*if \(metin\)/.test(cikis) && /if \(!devam\) return;/.test(cikis) && cikis.indexOf('confirmAsync(') < cikis.indexOf('await removeKeys()'));
 for (const dil of ['tr', 'en']) {
   const s = JSON.parse(oku(`locales/${dil}/settings.json`));
   T.ok(`${dil}: uyari metinleri var, sayi {{n}} ile`, !!s.cikisBekleyenBaslik && /\{\{n\}\}/.test(s.cikisBekleyenMetin || '') && !!s.cikisYineDeCik);

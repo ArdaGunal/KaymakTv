@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { FeedActivity } from '../types';
 import { useLibraryActions } from '../../../context/LibraryContext';
 import { unwatchByEvent } from '../../../services/api/library';
-import { flushWatchedOutbox } from '../../../services/library/outbox/runtime';
+import { bekleyenTraktiDusur, flushWatchedOutbox } from '../../../services/library/outbox/runtime';
 import { useAuth } from '../../../context/AuthContext';
 import { useMyUserId } from './useMyUserId';
 import { useQuickBlock } from './useQuickBlock';
@@ -24,7 +24,7 @@ import {
 import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { buildMediaHref } from '../utils/feedNavigation';
 import { isUserPublished } from '../utils/activityKind';
-import { useOpenEpisode } from './useOpenEpisode';
+import { parseEpisodeCode, useOpenEpisode } from './useOpenEpisode';
 
 /**
  * C2 · Bir aktivitenin kullanıcı eylemleri — akış kartı (FeedCard), detay
@@ -218,6 +218,10 @@ export function useActivityActions(
       if (epoch !== oturumKusagi()) return;
       await unwatchByEvent(olayId);
       if (epoch !== oturumKusagi()) return;
+      if (activity.showId) void bekleyenTraktiDusur({
+        mediaType: activity.activityType === 'watched_movie' ? 'movie' : 'show', mediaId: activity.showId,
+        ...parseEpisodeCode(activity.episodeNumber), watchedAt: activity.activityAt,
+      });
       invalidateFeedCache();
       await refreshLibrary().catch((error) => console.warn('[Kütüphane] Yenileme tamamlanamadı:', error));
       return epoch === oturumKusagi();

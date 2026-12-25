@@ -18,7 +18,7 @@ import { filmIzlemesiniGeriAl } from './optimistikFilm';
 import { unwatchEpisode } from './progressUndo';
 import { deleteMediaFromHistory } from './collections';
 import { CACHE_KEYS, safeStorageSet, setShowProgressMap, setWatchedMovies } from '../utils';
-import { flushWatchedOutbox } from '../outbox/runtime';
+import { bekleyenTraktiDusur, flushWatchedOutbox } from '../outbox/runtime';
 import { recordMutationResult } from '../../../utils/metrics';
 import { logError } from '../../../utils/errorLog';
 import { filmIzlemeSayisi, ilerlemedenBolumSayisi } from '../../../utils/izlemeSayisi';
@@ -41,6 +41,7 @@ export const unwatchLastEpisodePlay = async (showId: number, season: number, epi
     await libraryApi.unwatchLastEpisodePlay(showId, season, episode);
     guncel.dogrula();
     recordMutationResult('unwatchLastEpisodePlay', true);
+    void bekleyenTraktiDusur({ mediaType: 'show', mediaId: showId, season, episode, enYeni: true });
     // Önceki izlemenin damgası ve süreler sunucudan gelir (nesil korumalı, gecikmeli).
     tazelemeyiPlanla(showId);
     return mevcutIlerleme(showId);
@@ -69,6 +70,7 @@ export const unwatchLastMoviePlay = async (movieId: number) => {
     await libraryApi.unwatchLastMoviePlay(movieId);
     guncel.dogrula();
     recordMutationResult('unwatchLastMoviePlay', true);
+    void bekleyenTraktiDusur({ mediaType: 'movie', mediaId: movieId, enYeni: true });
   } catch (error) {
     guncel.dogrula();
     logError('mutations.sonIzleme.unwatchLastMoviePlay', error);

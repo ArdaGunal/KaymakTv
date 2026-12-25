@@ -1,4 +1,4 @@
-import { onOturumKusagiDegisti, oturumDiskIsi } from '../../auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumDiskIsi, oturumKusagi } from '../../auth/sessionEpoch';
 import { sahipUyusmadi } from '../../auth/oturumOlaylari';
 import { kaymakBelgeYuku } from '../../auth/oturumBelgesi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,10 +12,13 @@ import { createWatchedOutbox } from './engine';
 import { setWatchedProjection, clearSettledProjection } from './projection';
 import { expandWatchedSeason, writeKaymakWatched, writeTraktWatched, readWatchedSnapshot } from './transport';
 import { logWarning, logError } from '../../../utils/errorLog';
-import type { WatchedDraft } from './types';
+import { beklemeyiOku, kuyrukSeridi } from '../kuyrukSeridi';
+import { kuyrukKimligi } from '../kuyrukKimligi';
+import { kaymakaYazildi, type TraktHedefi, type WatchedDraft } from './types';
 
 let version = 0;
-let retryAt = 0;
+let sonKusak = 0;
+let sonOturum: { owner: string; token: string } | null = null;
 let starting: { token: string; version: number; promise: Promise<void> } | null = null;
 const engine = createWatchedOutbox({
   read: (key) => AsyncStorage.getItem(key),
@@ -37,14 +40,15 @@ const engine = createWatchedOutbox({
     void safeStorageSet(CACHE_KEYS.watchedShows, JSON.stringify(useLibraryStore.getState().watchedShows));
     void safeStorageSet(CACHE_KEYS.watchedMovies, JSON.stringify(useLibraryStore.getState().watchedMovies));
   },
-  changed: (jobs, hasError, basarisiz) => {
+  changed: (jobs, hasError, basarisiz, traktBekleyen) => {
     setWatchedProjection(jobs);
     // Sunucu okuması ve disk checkpoint'i bitene kadar kart nihai caughtUp
     // sayılmaz. Identiteler hesap değişiminde changed([]) ile temizlenir.
     const pendingShowIds = [...new Set(jobs.filter((j) => j.mediaType === 'show').map((j) => j.mediaId))];
-    const bekliyor = hasError || Date.now() < retryAt;
+    const bekliyor = hasError || kaymakSeridi.bekliyor();
     useWatchedOutboxStore.setState({ pendingCount: jobs.length, pendingShowIds, hasError: bekliyor,
-      failedIds: basarisiz.map((job) => job.id), failedStatus: basarisiz.at(-1)?.basarisiz, ...(bekliyor ? {} : { durum: undefined }) });
+      failedIds: basarisiz.map((job) => job.id), failedStatus: basarisiz.at(-1)?.basarisiz,
+      failedTrakt: basarisiz.length > 0 && basarisiz.every(kaymakaYazildi), traktBekleyen, ...(bekliyor ? {} : { durum: undefined }) });
     if (!jobs.length) return;
     const store = useLibraryStore.getState();
     store.setShowProgressMap(store.showProgressMap);
@@ -57,7 +61,8 @@ const engine = createWatchedOutbox({
 
 export function stopWatchedOutbox() {
   version++;
-  retryAt = 0;
+  kaymakSeridi.durdur();
+  traktSeridi.durdur();
   starting = null;
   setWatchedProjection([], true);
   engine.stop();
@@ -85,8 +90,13 @@ export function startWatchedOutbox(token: string, beklenenSahip: string | null =
       sahipUyusmadi();
       throw new Error('İşaretleme kuyruğu bu oturumun hesabına ait değil; başlatılmadı.');
     }
-    await engine.start({ owner, token, trakt: !isKaymakSessionToken(token) });
+    const trakt = !isKaymakSessionToken(token);
+    // Erişim ve belge birlikte okunur (Q2); belge sahibinin değilse erişim kullanılır.
+    const kimlik = trakt ? await kuyrukKimligi(token, owner) : token;
     if (expected !== version) return;
+    await engine.start({ owner, token, trakt, kimlik });
+    if (expected !== version) return;
+    beklemeleriKur(owner, token);
     useWatchedOutboxStore.setState({ ready: true });
     resumeWatchedOutbox();
   })().finally(() => { if (starting?.promise === promise) starting = null; });
@@ -109,18 +119,39 @@ export const queueWatched = async (draft: WatchedDraft) => {
     throw error;
   }
 };
-export function resumeWatchedOutbox() {
-  if (Date.now() < retryAt) return;
-  const expected = version;
-  void engine.drain().then(() => {
+
+/** Bekleme aynı sahipte korunur: yenilenen erişimle yeniden başlamak sayacı sıfırlamaz. Yeni giriş sıfırlar. */
+function beklemeleriKur(owner: string, token: string) {
+  const yeniGiris = sonKusak !== oturumKusagi();
+  if (yeniGiris || sonOturum?.owner !== owner) {
+    kaymakSeridi.kur(null);
+    traktSeridi.kur(yeniGiris ? null : beklemeyiOku(engine.kilit(), Date.now()));
+    if (yeniGiris) void kilidiSakla(null);
+  } else if (sonOturum.token !== token) {
+    kaymakSeridi.erisimYenilendi();
+    traktSeridi.erisimYenilendi();
+  }
+  sonKusak = oturumKusagi();
+  sonOturum = { owner, token };
+}
+const kilidiSakla = async (kilit: object | null) => {
+  try { await engine.kilidiYaz(kilit); }
+  catch { logWarning('watchedOutbox.kilit', new Error('Trakt beklemesi diske yazılamadı.')); }
+};
+
+/** Token/gövde loglanmaz. Kayıt korunur. */
+const beklemeKaydi = (ad: string, status?: number) =>
+  logWarning(ad, new Error(status ? `İşaretleme gönderimi bekliyor (${status}).` : 'İşaretleme gönderimi bekliyor.'));
+
+const kaymakSeridi = kuyrukSeridi({
+  calis: () => engine.kaymakaYaz(),
+  basarili: () => {
     // Eski uçuş kapanırken diske eklenen yeni niyet 30sn zamanlayıcıyı beklemez.
-    if (expected === version && useWatchedOutboxStore.getState().ready && engine.pending().length) resumeWatchedOutbox();
-  }).catch((error) => {
-    if (expected !== version) return;
+    if (useWatchedOutboxStore.getState().ready && engine.pending().length) kaymakSeridi.dene();
+    else traktSeridi.dene();
+  },
+  hata: (error) => {
     const status = error?.response?.status;
-    const retryAfter = error?.response?.headers?.['retry-after'];
-    const seconds = Number(retryAfter);
-    const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
     if (status === 412) {
       // Ç7 Kenar 2: iş başka hesabın belgesiyle gidiyordu; sunucu hiçbir şey yazmadı. Kuyruk durur,
       // iş diskte sahibinin anahtarında kalır; kimlik yeniden çözülünce kuyruk yeniden başlar.
@@ -130,22 +161,45 @@ export function resumeWatchedOutbox() {
       return;
     }
     useWatchedOutboxStore.setState({ durum: status });
-    const bekle = status === 429 || status === 503;
-    retryAt = Date.now() + (bekle ? Math.max(30000, Number.isFinite(delay) ? delay : status === 503 ? 30000 : 60000) : 5000);
-    // Token/gövde loglanmaz. Kayıt korunur; bant kullanıcıya durum bildirir.
-    logWarning('watchedOutbox.retry', new Error(error?.response?.status
-      ? `İşaretleme gönderimi bekliyor (${error.response.status}).` : 'İşaretleme gönderimi bekliyor.'));
-    // Yakalanmış token eskidiyse ortak tek-uçuş yenilemeyi kullan. Auth'ın
+    beklemeKaydi('watchedOutbox.retry', status);
+    // Yakalanmış kimlik eskidiyse ortak tek-uçuş yenilemeyi kullan. Auth'ın
     // token olayı kök sürücüyü yeniden başlatır; Google-only ASLA yenilemez.
     if (status === 401 && engine.current()?.trakt) void refreshAccessToken().catch(() => {});
-  });
+    // Yazımlar bitti, yalnız sunucu okuması düştüyse Trakt adımı onu beklemez.
+    else if (engine.yazimBitti()) traktSeridi.dene();
+  },
+});
+
+/** Trakt adımı: KaymakTV yazımı bittikten sonra. Hatası ekranda «kaydedilmedi» göstermez. */
+const traktSeridi = kuyrukSeridi({
+  calis: () => engine.traktaYaz(),
+  hata: (error, bekleme) => {
+    beklemeKaydi('watchedOutbox.trakt', error?.response?.status);
+    if (error?.response?.status === 401) void refreshAccessToken(engine.current()?.token).catch(() => {});
+    useWatchedOutboxStore.setState({ traktKilitli: bekleme.durum === 423 });
+  },
+  degisti: (bekleme) => {
+    if (!bekleme) useWatchedOutboxStore.setState({ traktKilitli: false });
+    void kilidiSakla(bekleme && bekleme.kilit > 0 ? bekleme : null);
+  },
+});
+
+/** `agGeldi`: bağlantı koptuktan sonra döndü; ağ hatası beklemesi atlanır (429 ve kilit atlanmaz). */
+export function resumeWatchedOutbox(agGeldi = false) {
+  if (!useWatchedOutboxStore.getState().ready) return; // açılınca kendisi başlar
+  if (agGeldi) {
+    kaymakSeridi.agGeldi();
+    traktSeridi.agGeldi();
+  }
+  kaymakSeridi.dene();
 }
 export async function retryWatchedOutbox() {
   const expected = version;
   try {
     await engine.retryFailed();
     if (expected !== version) return;
-    retryAt = 0;
+    kaymakSeridi.elleDene();
+    traktSeridi.elleDene();
     useWatchedOutboxStore.setState({ saveError: false });
     resumeWatchedOutbox();
   } catch (error) {
@@ -168,14 +222,28 @@ export async function discardFailedWatchedOutbox(ids: readonly string[]) {
   }
 }
 
-/** Geri alma/silme önceki bekleyen eklemeyi SOLLAMAZ. Ağ yoksa silme yapılmaz. */
+/** Geri alma/silme bekleyen KaymakTV yazımını SOLLAMAZ; ağ yoksa silme yapılmaz. Trakt adımını beklemez. */
 export async function flushWatchedOutbox() {
   if (!engine.current()) throw new Error('İşaretleme oturumu hazır değil.');
   const expected = version;
-  await engine.drain();
+  await engine.kaymakaYaz();
   if (expected !== version) throw new Error("İşaretleme oturumu değişti.");
   if (engine.pending().length) throw new Error('Önce bekleyen işaretlemelerin gönderilmesi gerekiyor.');
   clearSettledProjection();
+}
+
+/**
+ * KaymakTV'den kaldırma BAŞARILI olduktan sonra çağrılır: o izlemenin bekleyen Trakt eklemesi düşer. Çağıran
+ * Trakt'tan da siliyorsa bunu bekler; yoldaki ekleme silmenin arkasından yazılmasın.
+ */
+export async function bekleyenTraktiDusur(hedef: TraktHedefi) {
+  const expected = version;
+  try {
+    await engine.traktiDusur(hedef);
+  } catch (error) {
+    if (expected === version) logError('watchedOutbox.traktiDusur', error);
+  }
+  if (expected === version) resumeWatchedOutbox();
 }
 
 onOturumKusagiDegisti(stopWatchedOutbox);

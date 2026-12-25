@@ -11,7 +11,7 @@ import { resumeHiddenOutbox } from '../services/library/hiddenOutbox/runtime';
 
 /** Başarı = cihazda kalıcı. Sunucuya henüz gitmediyse bu bilgi saklanmaz. */
 export default function WatchedOutboxBanner() {
-  const { pendingCount, hasError, ready, saveError, durum, failedIds, failedStatus } = useWatchedOutboxStore();
+  const { pendingCount, hasError, ready, saveError, durum, failedIds, failedStatus, failedTrakt } = useWatchedOutboxStore();
   const hidden = useHiddenOutboxStore();
   const { t } = useTranslation('common');
   const insets = useSafeAreaInsets();
@@ -25,11 +25,11 @@ export default function WatchedOutboxBanner() {
   return <View style={[styles.banner, { bottom: insets.bottom + 76 }]}>
     <Text style={styles.text}>{[
       watchedVisible ? t(saveError ? 'watchedSaveError' : ready ? beklemeAnahtari ?? 'watchedQueued' : 'watchedQueueUnavailable', { count: pendingCount }) : null,
-      failedCount ? [t("watchedFailed", { count: failedCount }), failedKey && t(failedKey)].filter(Boolean).join(" ") : null,
+      failedCount ? [t(failedTrakt ? "watchedFailedTrakt" : "watchedFailed", { count: failedCount }), failedKey && t(failedKey)].filter(Boolean).join(" ") : null,
       hidden.pendingCount || hidden.hasError || hidden.saveError ? t(hiddenText, { count: hidden.pendingCount }) : null,
     ].filter(Boolean).join('\n')}</Text>
     {((ready && (hasError || failedCount)) || (hidden.ready && hidden.hasError && !hidden.saveError)) && <Pressable
-      onPress={() => { if (ready) void retryWatchedOutbox(); resumeHiddenOutbox(true); }} accessibilityRole="button">
+      onPress={() => { if (ready) void retryWatchedOutbox(); resumeHiddenOutbox('elle'); }} accessibilityRole="button">
       <Text style={styles.retry}>{t('retry')}</Text>
     </Pressable>}
     {ready && failedCount > 0 && <Pressable onPress={vazgec} accessibilityRole="button">
