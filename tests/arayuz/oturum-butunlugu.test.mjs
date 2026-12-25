@@ -46,7 +46,7 @@ const bearerGuard = tsLoader(root, {
     BELGE_DEGISIMI_IZI: 'kaymakBelgeDegisimi', belgeDegisiyor: () => false, hesapGecersizBildir: () => { bearerLogout++; },
     diskOturumunuDenetle: () => {}, oturumSuresiDolduBildir: () => { throw new Error('neden yokken süre doldu'); },
   },
-  '../auth/oturumBelgesi': { yerelKilitte: () => false, belgeKilidiniBekle: async () => {} },
+  '../auth/oturumBelgesi': { belgeKilidiniBekle: async () => {} },
 })('services/api/workerYanitKoruyucu.ts');
 bearerGuard.workerYanitKoruyucusunuKur();
 const staleSession = (token) => ({

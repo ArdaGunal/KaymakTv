@@ -4,7 +4,7 @@ import { isKaymakSessionToken } from './traktClient';
 import {
   BELGE_DEGISIMI_IZI, belgeDegisiyor, diskOturumunuDenetle, hesapGecersizBildir, oturumSuresiDolduBildir,
 } from '../auth/oturumDenetimi';
-import { belgeKilidiniBekle, yerelKilitte } from '../auth/oturumBelgesi';
+import { belgeKilidiniBekle } from '../auth/oturumBelgesi';
 
 /**
  * M525 (b) — Worker `invalid_token` → otomatik çıkış (yalnız KaymakTV oturum belgesi).
@@ -24,6 +24,7 @@ import { belgeKilidiniBekle, yerelKilitte } from '../auth/oturumBelgesi';
  */
 const KAYMAK_WORKER_URL = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 let kuruldu = false;
+const KILIT_ICI_UCLAR = ['/account/oturum-yenile', '/account/diger-cihazlardan-cik'];
 
 /** SAF — isteğin gövdesinde giden kimlik; okunamazsa `null`. */
 export function gonderilenKimlik(veri: unknown): string | null {
@@ -58,8 +59,9 @@ async function yetkisizYaniti(hata: any): Promise<void> {
   if (!KAYMAK_WORKER_URL || !url?.startsWith(KAYMAK_WORKER_URL) || url.includes('/auth/trakt/')) return;
   const r = hata.response;
   const sent = gonderilenBearer(hata?.config?.headers) ?? gonderilenKimlik(hata?.config?.data);
-  // Kilit içindeki işin (yenileme, «diğer cihazlardan çık») kendi 401'i kilidi beklemez.
-  if (!yerelKilitte()) await belgeKilidiniBekle();
+  // Kilit içindeki işin (yenileme, «diğer cihazlardan çık») KENDİ 401'i kilidi beklemez (kilitlenirdi);
+  // aynı süreçteki başka isteklerin 401'i bekler: yenileme bitince disk yeniden okunur.
+  if (!KILIT_ICI_UCLAR.some((uc) => url.includes(uc))) await belgeKilidiniBekle();
   // Bu sekme «diğer cihazlardan çık» sürüyor: yoldaki istekler eski belgeyle 401 alır, karar o işin.
   if (belgeDegisiyor()) return;
   const oturum = await SecureStore.getItemAsync('traktAccessToken');

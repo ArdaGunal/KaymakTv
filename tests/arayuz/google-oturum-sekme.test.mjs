@@ -157,3 +157,43 @@ test('Ç7 kabul 6 · çevrimdışı/429/502: çıkış yok; iki sekme: biri yeni
   assert.equal(s2.m.epoch.oturumKusagi(), kusak2, 'sekme 2 kuşağı aynı (ekran sıfırlanmaz)');
   assert.equal(s1.uyarilar.length + s2.uyarilar.length, 0);
 });
+
+test('B1 · Worker isteği eski belgeyle 401 alırsa sekme diskteki belgeye geçer (Supabase belgesi yeni belgeyle istenir)', async (t) => {
+  const A0 = belge(uuidA, 2, 30, 'eski');
+  const A1 = belge(uuidA, 0, 30, 'yeni');
+  const s = await acikSekme(t, jwt, A0);
+  for (let i = 0; i < 20; i++) await firsat();
+  s.storage.setItem('traktAccessToken', A1);
+  s.worker['/bildirim/kutu'] = () => ({ status: 401, data: { success: false, code: 'invalid_token' } });
+  await s.axios.get('https://worker.invalid/bildirim/kutu', { headers: { Authorization: `Bearer ${A0}` } }).catch(() => {});
+  await bekle(async () => (await s.kimlik.supabaseErisimTokeni()) === 'JWT-' + A1.slice(-4), 'yeni belgeye geçti');
+  assert.deepEqual([...s.supabase], [A1]);
+});
+
+test('B1 · Trakt\'lı sekme: diskte yeni erişim anahtarı varken 401 → kasa yenilemesi yok, diskteki alınır', async (t) => {
+  const s = await acikSekme(t, (tok) => (tok === 'trakt-T1' ? jwt(tok) : ret));
+  s.storage.setItem('traktAccessToken', 'trakt-T0');
+  s.storage.setItem('traktAuthProvider', 'trakt');
+  s.storage.setItem('kaymakOturum', belge(uuidA, 1));
+  s.storage.setItem('kaymakMyUsername', 'ad');
+  s.storage.setItem('kaymakMyAvatarUrl', 'https://img.invalid/a.png');
+  const { AuthProvider } = s.load('context/AuthContext.tsx');
+  s.render(() => React.createElement(AuthProvider, null, null));
+  for (let i = 0; i < 30; i++) await firsat();
+  s.storage.setItem('traktAccessToken', 'trakt-T1');
+  await bekle(async () => (await s.kimlik.supabaseErisimTokeni()) === 'JWT-' + 'trakt-T1'.slice(-4), 'düzeldi');
+  assert.equal(s.istekler.filter((i) => i.yol.startsWith('/auth/trakt')).length, 0, 'kasa yenilemesi yok');
+});
+
+test('B2 · aynı belge için ikinci kurtarma yenileme atmaz; durdurulan belge geri çekilme bitse de istenmez', async (t) => {
+  const A0 = belge(uuidA, 2);
+  const s = await acikSekme(t, () => ret, A0);
+  s.worker[YENILE] = () => ({ status: 503, data: {} });
+  const eski = s.load('services/auth/eskiSekme.ts');
+  assert.equal(await eski.eskiSekmeyiKurtar(A0), 'yenileme');
+  assert.equal(await eski.eskiSekmeyiKurtar(A0), 'denendi');
+  assert.equal(istekSayisi(s, YENILE), 1);
+  s.kimlik.supabaseKimliginiTemizle(); // geri çekilme süresi doldu
+  assert.equal(await s.kimlik.supabaseErisimTokeni(), null);
+  assert.equal(s.supabase.length, 0, 'durdurulan belgeyle istek yok');
+});

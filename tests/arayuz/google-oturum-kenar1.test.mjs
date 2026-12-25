@@ -86,7 +86,7 @@ test('Kenar 1 · satır 2: yanıt kayboldu → eski belgeyle sürer; 1 saat dolm
 });
 
 test('Kenar 1 · satır 3: geç yanıt — çıkış, başka hesap ya da yeni belge araya girdiyse yazılmaz', async (t) => {
-  for (const araya of ['cikis', 'baska-hesap', 'yeni-belge']) {
+  for (const araya of ['cikis', 'baska-hesap', 'yeni-belge', 'kusak']) {
     const s = sekme(t);
     const eski = belge(uuidA, 8);
     googleDiski(s.storage, eski);
@@ -96,7 +96,8 @@ test('Kenar 1 · satır 3: geç yanıt — çıkış, başka hesap ya da yeni be
     const y = s.load('services/auth/oturumYenile.ts');
     const sonuc = y.oturumuGerekirseYenile();
     await geldi.promise;
-    const diskte = { cikis: null, 'baska-hesap': belge(uuidB), 'yeni-belge': belge(uuidA, 0, 30, 'baska-sekme') }[araya];
+    // `kusak`: oturum değişti ama disk henüz aynı (yazım sırası) — yalnız kuşak denetimi yakalar.
+    const diskte = { cikis: null, 'baska-hesap': belge(uuidB), 'yeni-belge': belge(uuidA, 0, 30, 'baska-sekme'), kusak: eski }[araya];
     if (araya !== 'yeni-belge') s.m.epoch.oturumKusaginiIlerlet();
     if (diskte) s.storage.setItem('traktAccessToken', diskte); else s.storage.removeItem('traktAccessToken');
     yanit.resolve(yeniBelge({ n: 0 })());
@@ -136,6 +137,8 @@ test('Kenar 1 · satır 5: bu cihaz «diğer cihazlardan çık» derken yenileme
   await yenilemeGeldi.promise;
   // Eski belgeyle yoldaki istek 401 alır: kilit beklenir.
   const bayat = s.axios.get('https://worker.invalid/bildirim/kutu', { headers: { Authorization: `Bearer ${A0}` } }).catch(() => {});
+  for (let i = 0; i < 10; i++) await firsat(); // 401 kilidi bekliyor; disk henüz eski belge
+  assert.equal(s.storage.getItem('traktAccessToken'), A0, 'kilit beklenirken çıkış yok');
   const dcc = tut.dcc.calistir();
   for (let i = 0; i < 10; i++) await firsat();
   assert.equal(istekSayisi(s, '/account/diger-cihazlardan-cik'), 0, '«diğer cihazlardan çık» kilidi bekler');

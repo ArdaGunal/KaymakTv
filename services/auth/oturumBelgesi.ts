@@ -37,15 +37,9 @@ const kilitler = (): Kilitler | null => {
 };
 
 let zincir: Promise<unknown> = Promise.resolve();
-let tutulan = 0;
-/** Bu süreç şu an kilidi tutuyor mu (kilit içindeki işin kendi 401'i kilidi beklememeli). */
-export const yerelKilitte = (): boolean => tutulan > 0;
 
 export function belgeKilidi<T>(is: () => Promise<T>): Promise<T> {
-  const calistir = async () => {
-    tutulan++;
-    try { return await is(); } finally { tutulan--; }
-  };
+  const calistir = () => is();
   const l = kilitler();
   const sonuc = zincir.then(() => (l ? l.request(BELGE_KILIDI, calistir) as Promise<T> : calistir()));
   zincir = sonuc.catch(() => {});
