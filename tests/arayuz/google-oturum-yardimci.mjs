@@ -61,6 +61,22 @@ export function googleDiski(storage, token) {
   storage.setItem('kaymakMyAvatarUrl', 'https://img.invalid/a.png');
 }
 
+/** Sekmeler arası `navigator.locks` benzeri: tek sıra (paylaşımlı istek de sıraya girer). */
+export function ortakKilitler() {
+  let zincir = Promise.resolve();
+  const istekler = [];
+  return {
+    istekler,
+    request(ad, a, b) {
+      istekler.push(ad);
+      const is = typeof a === 'function' ? a : b;
+      const sonuc = zincir.then(() => is());
+      zincir = sonuc.catch(() => {});
+      return sonuc;
+    },
+  };
+}
+
 export const isler = (storage, onek, sahip) => JSON.parse(storage.getItem(onek + sahip) ?? '{"jobs":[]}').jobs;
 export const IZLEME = 'kaymak-watched-outbox-v1:';
 export const GIZLEME = 'kaymak-hidden-outbox-v1:';

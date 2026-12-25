@@ -53,6 +53,7 @@ export function tarayici(t, secenek = {}) {
     react: { ...React, default: React, useEffect: (etki) => etkiler.push(etki) },
     '@react-native-community/netinfo': { default: { addEventListener: () => () => {} } },
     'expo-crypto': { randomUUID },
+    'expo-router': { useRouter: () => ({ replace() {}, push() {}, back() {} }) },
     'expo-device': {},
     'expo-notifications': {},
     'expo-image': { Image: { clearDiskCache: async () => true, clearMemoryCache: async () => true } },
