@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { OUTBOX_PREFIX } from '../library/outbox/types';
 import { HIDDEN_OUTBOX_PREFIX } from '../library/hiddenOutbox/types';
+import { TAKIP_NOTU_ONEKI } from '../library/takipNotu';
+import { oturumDiskIsi, oturumKorumasiniAl } from './sessionEpoch';
 import { LISTE_AKTARIM_ONEKI } from '../lists/listeAktarimAnahtari';
 import { KURAL_ONAYI_ANAHTARI } from '../../utils/kuralOnayi';
 import { SURUM_ONBELLEK_ANAHTARI } from '../../features/versionGate/services/surumKarari';
@@ -64,7 +66,7 @@ export async function bekleyenIsSayisi(): Promise<number> {
 
 const KUYRUK_ONEKLERI = [OUTBOX_PREFIX, HIDDEN_OUTBOX_PREFIX];
 const sahibi = (anahtar: string): string | null => {
-  const onek = [...KUYRUK_ONEKLERI, LISTE_AKTARIM_ONEKI].find((o) => anahtar.startsWith(o));
+  const onek = [...KUYRUK_ONEKLERI, LISTE_AKTARIM_ONEKI, TAKIP_NOTU_ONEKI].find((o) => anahtar.startsWith(o));
   return onek ? anahtar.slice(onek.length).toLowerCase() : null;
 };
 
@@ -117,16 +119,22 @@ export async function bekleyenIsDokumu(haric?: string | null): Promise<{ kaymak:
 }
 
 /**
- * Başka hesapla giriş onaylandı: öbür sahiplerin kuyrukları ve liste aktarım kayıtları silinir; cihazdaki
+ * Başka hesapla giriş onaylandı: öbür sahiplerin kuyrukları, takip notları ve liste aktarım kayıtları silinir; cihazdaki
  * kural onayı kaydı da gider ki yeni hesap onu devralmasın. `sahip`'in kendi kayıtları kalır.
  */
-export async function baskaSahibinIzleriniSil(sahip: string | null): Promise<void> {
+export async function baskaSahibinIzleriniSil(sahip: string | null, yalnizTakipNotlari = false): Promise<void> {
   const ben = sahip?.toLowerCase() ?? null;
-  const silinecek = (await AsyncStorage.getAllKeys()).filter((k) => {
-    const s = sahibi(k);
-    return s !== null && s !== ben;
+  const guncel = oturumKorumasiniAl();
+  await oturumDiskIsi(async () => {
+    if (!guncel()) return;
+    const silinecek = (await AsyncStorage.getAllKeys()).filter((k) => {
+      if (yalnizTakipNotlari && !k.startsWith(TAKIP_NOTU_ONEKI)) return false;
+      const s = sahibi(k);
+      return s !== null && s !== ben;
+    });
+    if (!yalnizTakipNotlari) silinecek.push(KURAL_ONAYI_ANAHTARI);
+    if (guncel() && silinecek.length) await AsyncStorage.multiRemove(silinecek);
   });
-  await AsyncStorage.multiRemove([...silinecek, KURAL_ONAYI_ANAHTARI]);
 }
 
 /** İzin listesi dışındaki BÜTÜN AsyncStorage anahtarları (kuyruklar dahil). */

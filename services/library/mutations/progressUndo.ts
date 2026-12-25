@@ -9,19 +9,25 @@ import { logError } from '../../../utils/errorLog';
 import { flushWatchedOutbox, traktanSil } from '../outbox/runtime';
 import { ciftYaz } from '../ciftYaz';
 import { kaymakYoluMu } from './yazimKapisi';
+import { takibiGeriGetir } from './collections';
+import { mediaFor } from '../mediaMeta';
+import { isaretDegisimi, takipAnahtari } from '../takipNotu';
 import { nesliArtir, ilerlemeNesli, mevcutIlerleme, kaymakIlerlemeTazele, tazelemeyiPlanla, geriAlVeyaTazele, izlenmeyenDiziyiDusur } from './progressState';
 
 export const unwatchEpisode = async (showId: number, season: number, episode: number) => {
   const guncel = oturumKorumasiniAl();
+  const media = mediaFor(showId, 'show');
   await flushWatchedOutbox();
   guncel.dogrula();
   let previousState: any = null;
   const kaymak = await kaymakYoluMu();
+  let traktSilindi = kaymak;
   guncel.dogrula();
   // 🔴 NESLİ HEMEN ARTIR: bu andan itibaren uçuşta olan her tazeleme
   // BAYATTIR (bkz. yarış koruması notu). Yazma başarısız olsa bile artırmak
   // doğru — bayat bir yanıtı yazmaktansa bir tazelemeyi atlamak güvenli.
   const nesilBaslangic = nesliArtir(showId);
+  const oncekiIsaret = isaretDegisimi(takipAnahtari('show', showId));
 
   console.log(`[OPTIMISTIC UI] Bölüm UI'da Kaldırılıyor: Show ${showId}, S${season}E${episode}`);
 
@@ -40,8 +46,11 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
     console.log(`[API REQUEST] Trakt'tan Bölüm Siliniyor...`);
     await ciftYaz(
       () => libraryApi.unwatchEpisode(showId, season, episode),
-      kaymak ? null : () => traktanSil({ mediaType: 'show', mediaId: showId, season, episode },
-        () => removeEpisodeFromHistoryTrakt(showId, season, episode)),
+      kaymak ? null : async () => {
+        await traktanSil({ mediaType: 'show', mediaId: showId, season, episode },
+          () => removeEpisodeFromHistoryTrakt(showId, season, episode));
+        traktSilindi = true;
+      },
     );
     guncel.dogrula();
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);
@@ -65,6 +74,7 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
     // KORUYOR (ezmiyor), boş `seasons` yanıtında mağazayı BOZMUYOR.
     recordMutationResult('unwatchEpisode', true);
     izlenmeyenDiziyiDusur(showId);
+    if (traktSilindi) takibiGeriGetir(showId, 'show', media, oncekiIsaret);
     // 🔴 İYİMSER DEĞER ANINDA DÖNÜYOR, ağ TURU BEKLENMİYOR (M322).
     // İyimser durum M321'den beri EKSİKSİZ; beklemek yalnızca gecikme
     // ekliyordu ve dönen bayat yanıt ekranı geri düşürüyordu.
@@ -90,15 +100,18 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
 
 export const unwatchSeason = async (showId: number, season: number) => {
   const guncel = oturumKorumasiniAl();
+  const media = mediaFor(showId, 'show');
   await flushWatchedOutbox();
   guncel.dogrula();
   let previousState: any = null;
   const kaymak = await kaymakYoluMu();
+  let traktSilindi = kaymak;
   guncel.dogrula();
   // 🔴 NESLİ HEMEN ARTIR: bu andan itibaren uçuşta olan her tazeleme
   // BAYATTIR (bkz. yarış koruması notu). Yazma başarısız olsa bile artırmak
   // doğru — bayat bir yanıtı yazmaktansa bir tazelemeyi atlamak güvenli.
   const nesilBaslangic = nesliArtir(showId);
+  const oncekiIsaret = isaretDegisimi(takipAnahtari('show', showId));
 
   console.log(`[OPTIMISTIC UI] Sezon UI'da Kaldırılıyor: Show ${showId}, S${season}`);
 
@@ -117,8 +130,11 @@ export const unwatchSeason = async (showId: number, season: number) => {
     console.log(`[API REQUEST] Trakt'tan Sezon Siliniyor...`);
     await ciftYaz(
       () => libraryApi.unwatchSeason(showId, season),
-      kaymak ? null : () => traktanSil({ mediaType: 'show', mediaId: showId, season },
-        () => removeSeasonFromHistoryTrakt(showId, season)),
+      kaymak ? null : async () => {
+        await traktanSil({ mediaType: 'show', mediaId: showId, season },
+          () => removeSeasonFromHistoryTrakt(showId, season));
+        traktSilindi = true;
+      },
     );
     guncel.dogrula();
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);
@@ -139,6 +155,7 @@ export const unwatchSeason = async (showId: number, season: number) => {
     // KORUYOR (ezmiyor), boş `seasons` yanıtında mağazayı BOZMUYOR.
     recordMutationResult('unwatchSeason', true);
     izlenmeyenDiziyiDusur(showId);
+    if (traktSilindi) takibiGeriGetir(showId, 'show', media, oncekiIsaret);
     // 🔴 İYİMSER DEĞER ANINDA DÖNÜYOR, ağ TURU BEKLENMİYOR (M322).
     // İyimser durum M321'den beri EKSİKSİZ; beklemek yalnızca gecikme
     // ekliyordu ve dönen bayat yanıt ekranı geri düşürüyordu.

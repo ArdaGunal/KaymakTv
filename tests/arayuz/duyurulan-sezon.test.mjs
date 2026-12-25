@@ -76,7 +76,9 @@ const eylemler = tsLoader(T.PROJE_KOKU, {
   '../utils': { setShowProgressMap: (f) => { state.showProgressMap = f(state.showProgressMap); }, persistShowProgressMap: bosIslev },
   '../outbox/runtime': { queueWatched: async (is) => isler.push(is), resumeWatchedOutbox: () => { surus++; } },
   '../../../utils/metrics': { recordMutationResult: bosIslev },
-  '../mediaMeta': { resolveMediaMeta: () => ({}) },
+  '../mediaMeta': { mediaFor: () => ({}), takipteMi: () => false },
+  '@react-native-async-storage/async-storage': {},
+  '../../../utils/errorLog': {},
   './progressState': {
     mevcutIlerleme: (id) => state.showProgressMap[id], nesliArtir: bosIslev,
     reactivateShowTracking: bosIslev, cancelProgressRefresh: bosIslev,

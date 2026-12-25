@@ -50,9 +50,11 @@ function ortam() {
     '@react-native-async-storage/async-storage': { default: depo },
     zustand: require('zustand'),
     '../../api/library': api, '../api/library': api,
-    '../../traktApi': {}, '../hiddenOutbox/runtime': {}, '../watchlistKotasi': {}, '../mediaMeta': { resolveMediaMeta: () => ({}) },
+    '../../traktApi': {}, '../hiddenOutbox/runtime': {}, '../watchlistKotasi': {},
+    '../mediaMeta': { mediaFor: (id, _tur, media) => media ?? { ids: { trakt: id } }, takipteMi: () => false },
     // Kuyruğun mağazaya dokunan iki ucu, `outbox/runtime.ts`'teki sırayla.
     '../outbox/runtime': {
+      watchedOutboxOwner: () => undefined,
       resumeWatchedOutbox: () => {},
       queueWatched: async (is) => {
         isler = [...isler, { ...is, id: 'is' + isler.length }];

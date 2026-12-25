@@ -15,15 +15,23 @@ import { logWarning, logError } from '../../../utils/errorLog';
 import { beklemeyiOku, kuyrukSeridi } from '../kuyrukSeridi';
 import { kuyrukKimligi } from '../kuyrukKimligi';
 import { kaymakaYazildi, type TraktHedefi, type WatchedDraft } from './types';
+import { izlemeYaziminiBildir } from '../izlemeBildirimi';
 
 let version = 0;
 let sonKusak = 0;
 let sonOturum: { owner: string; token: string } | null = null;
 let starting: { token: string; version: number; promise: Promise<void> } | null = null;
+// Okuma düşerse yazım bilgisi sonraki başarılı şerit turuna kadar kalır.
+let yazimYapildi = false;
+let yazimOkundu = false;
 const engine = createWatchedOutbox({
   read: (key) => AsyncStorage.getItem(key),
   write: (key, value) => oturumDiskIsi(() => AsyncStorage.setItem(key, value)),
-  expand: expandWatchedSeason, kaymak: writeKaymakWatched,
+  expand: expandWatchedSeason,
+  kaymak: async (job, part, s) => {
+    await writeKaymakWatched(job, part, s);
+    if (engine.current() === s) yazimYapildi = true;
+  },
   trakt: writeTraktWatched,
   refresh: async (s) => {
     if (engine.current() !== s) return;
@@ -39,6 +47,7 @@ const engine = createWatchedOutbox({
     persistShowProgressMap(useLibraryStore.getState().showProgressMap);
     void safeStorageSet(CACHE_KEYS.watchedShows, JSON.stringify(useLibraryStore.getState().watchedShows));
     void safeStorageSet(CACHE_KEYS.watchedMovies, JSON.stringify(useLibraryStore.getState().watchedMovies));
+    yazimOkundu = yazimYapildi;
   },
   changed: (jobs, hasError, basarisiz, traktBekleyen) => {
     setWatchedProjection(jobs);
@@ -61,6 +70,7 @@ const engine = createWatchedOutbox({
 
 export function stopWatchedOutbox() {
   version++;
+  yazimYapildi = yazimOkundu = false;
   kaymakSeridi.durdur();
   traktSeridi.durdur();
   starting = null;
@@ -119,6 +129,8 @@ export const queueWatched = async (draft: WatchedDraft) => {
     throw error;
   }
 };
+export const watchedOutboxOwner = () => engine.current()?.owner;
+export const watchedOutboxOwnerFromDisk = getMySupabaseUserId;
 
 /** Bekleme aynı sahipte korunur: yenilenen erişimle yeniden başlamak sayacı sıfırlamaz. Yeni giriş sıfırlar. */
 function beklemeleriKur(owner: string, token: string) {
@@ -146,6 +158,11 @@ const beklemeKaydi = (ad: string, status?: number) =>
 const kaymakSeridi = kuyrukSeridi({
   calis: () => engine.kaymakaYaz(),
   basarili: () => {
+    const owner = engine.current()?.owner;
+    if (owner && yazimOkundu) {
+      yazimYapildi = yazimOkundu = false;
+      izlemeYaziminiBildir(owner);
+    }
     // Eski uçuş kapanırken diske eklenen yeni niyet 30sn zamanlayıcıyı beklemez.
     if (useWatchedOutboxStore.getState().ready && engine.pending().length) kaymakSeridi.dene();
     else traktSeridi.dene();

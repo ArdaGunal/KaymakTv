@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { izlemeYaziminiDinle } from '../../../services/library/izlemeBildirimi';
 import { AkisImleciGecersiz, type AkisDevami, type AkisSayfasi, type AkisSekmesi } from '../services/akisOku';
 import { begeniOkumasiniUygula } from '../services/begeniKuyrugu';
 import { isMarathonActivity, type FeedActivity, type FeedItem } from '../types';
@@ -26,6 +27,7 @@ interface FeedState {
   degisiklik: number;
   reset: () => void;
   gecersizKil: () => void;
+  profiliBayatIsaretle: (sahip: string) => void;
   guncellemeBildir: (sekme: AkisSekmesi) => void;
   patchActivity: (id: string, patch: Partial<FeedActivity>) => void;
   removeActivity: (id: string) => void;
@@ -60,6 +62,13 @@ export const useFeedStore = create<FeedState>((set, get) => {
       const listeler = Object.fromEntries(Object.entries(get().listeler).flatMap(([anahtar, durum]) =>
         durum ? [[anahtar, { ...durum, ilkSayfa: null, istek: null, hata: null, yenilemeGerekli: true }] as const] : []));
       set({ listeler, degisiklik: ++degisiklik });
+    },
+    profiliBayatIsaretle: (sahip) => {
+      const anahtar = `profil:${sahip}` as const;
+      const liste = get().listeler[anahtar];
+      if (!liste) return;
+      istekler.delete(anahtar);
+      listeyiYaz(anahtar, { ...liste, istek: null, hata: null, yenilemeGerekli: true });
     },
     patchActivity: (id, patch) => kartlariGuncelle((a) =>
       a.id === id && !isMarathonActivity(a) ? { ...a, ...patch } : a),
@@ -135,3 +144,4 @@ export async function akisIstegi(
 }
 
 onOturumKusagiDegisti(() => useFeedStore.getState().reset());
+izlemeYaziminiDinle((sahip) => useFeedStore.getState().profiliBayatIsaretle(sahip));

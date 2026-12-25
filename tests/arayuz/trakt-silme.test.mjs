@@ -25,6 +25,7 @@ async function kur(yanit = {}) {
       unwatchSeason: worker, unwatchLastEpisodePlay: worker, unwatchLastMoviePlay: worker },
     '../utils': { CACHE_KEYS: {}, safeStorageSet: async () => {}, persistShowProgressMap: bos, setShowProgressMap: bos, setWatchedMovies: bos },
     './gecmisGeriAl': { gecmistenCikar: () => ({ tamamla() {}, geriAl() {} }) }, './koleksiyonGeriAl': {}, '../watchlistKotasi': {},
+    '../mediaMeta': { mediaFor: (id) => ({ ids: { trakt: id } }) },
     './progressState': { nesliArtir: () => 1, ilerlemeNesli: new Map(), kaymakIlerlemeTazele: async () => null, tazelemeyiPlanla: bos,
       geriAlVeyaTazele: bos, izlenmeyenDiziyiDusur: bos,
       mevcutIlerleme: () => ({ seasons: [{ number: 1, episodes: [{ number: 2, completed: true, plays: 2 }] }] }) },

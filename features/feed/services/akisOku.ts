@@ -28,20 +28,22 @@ const kayitMi = (x: unknown): x is Record<string, unknown> => !!x && typeof x ==
 const metin = (x: unknown) => typeof x === 'string' ? x : undefined;
 const sayi = (x: unknown) => typeof x === 'number' && Number.isFinite(x) ? x : undefined;
 
-export function akisKartiniDonustur(kart: unknown): FeedItem {
+export function akisKartiniDonustur(kart: unknown): FeedItem | null {
   if (!kayitMi(kart)) throw new Error('Geçersiz akış kartı');
   const { kart_id: id, kart_turu: kartTuru, sirala_at: activityAt, yazar, tur,
     begendim, like_count: likeCount, comment_count: commentCount, tekrar } = kart;
 
+  if (typeof kartTuru !== 'string' || typeof tur !== 'string') throw new Error('Akış kartı türü geçersiz');
   const gonderi = kartTuru === 'gonderi';
-  const sistem = kartTuru === 'sistem' || kartTuru === 'maraton';
+  const taninan = gonderi && (tur === 'gonderi' || tur === 'inceleme' || tur === 'izleme_notu') ||
+    kartTuru === 'sistem' && (tur === 'izleme_bolum' || tur === 'izleme_film' || tur === 'puan') ||
+    kartTuru === 'maraton' && tur === 'izleme_bolum';
+  if (!taninan) return null;
   const activityType = tur === 'izleme_notu'
     ? kart.media_type === 'movie' ? 'watched_movie' : 'watched_episode'
     : typeof tur === 'string' && Object.prototype.hasOwnProperty.call(turler, tur) ? turler[tur] : undefined;
 
   if (!akisKimligiMi(id) || !tarihMi(activityAt) || !activityType ||
-      !(gonderi && (tur === 'gonderi' || tur === 'inceleme' || tur === 'izleme_notu') ||
-        sistem && (tur === 'izleme_bolum' || tur === 'izleme_film' || tur === 'puan')) ||
       !kayitMi(yazar) || !akisKimligiMi(yazar.id) || yazar.id !== kart.user_id ||
       typeof yazar.username !== 'string' || !yazar.username ||
       typeof begendim !== 'boolean' || typeof tekrar !== 'boolean' ||
@@ -117,7 +119,7 @@ export async function akisSayfasiniOku(kaynak: AkisKaynagi, misafir: boolean, de
     if (!kayitMi(imlec) || !tarihMi(imlec.at) || !akisKimligiMi(imlec.id)) throw new Error('Geçersiz akış imleci');
     sonraki = { at: imlec.at, id: imlec.id };
   }
-  const kartlar = data.kartlar.map(akisKartiniDonustur).filter((kart) => misafirGorebilirMi(kart, misafir));
+  const kartlar = gorulebilirKartlar(data.kartlar, misafir);
   if (typeof kaynak === 'object' && kartlar.some((kart) => kart.user.id !== kaynak.yazar ||
       kart.kartTuru === 'gonderi' && kart.activityType === 'reviewed')) {
     throw new Error('Profil kartı kapsamı geçersiz');
@@ -135,11 +137,15 @@ export async function akisKartiniOku(id: string, misafir: boolean): Promise<Feed
   if (error) throw error;
   if (data == null) return null;
   const kart = akisKartiniDonustur(data);
-  return misafirGorebilirMi(kart, misafir) ? kart : null;
+  return kart && misafirGorebilirMi(kart, misafir) ? kart : null;
 }
 
 function misafirGorebilirMi(kart: FeedItem, misafir: boolean): boolean {
   return !misafir || kart.kartTuru === 'gonderi' && kart.activityType === 'posted';
+}
+
+function gorulebilirKartlar(veri: unknown[], misafir: boolean): FeedItem[] {
+  return veri.map(akisKartiniDonustur).filter((kart): kart is FeedItem => kart !== null && misafirGorebilirMi(kart, misafir));
 }
 
 export async function akisKartlariniOku(ids: string[], misafir: boolean): Promise<FeedItem[]> {
@@ -152,5 +158,5 @@ export async function akisKartlariniOku(ids: string[], misafir: boolean): Promis
   if (epoch !== oturumKusagi()) return [];
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error('Geçersiz kart dizisi');
-  return data.map(akisKartiniDonustur).filter((kart) => misafirGorebilirMi(kart, misafir));
+  return gorulebilirKartlar(data, misafir);
 }

@@ -40,3 +40,25 @@ export function resolveMediaMeta(traktId: number, type: 'show' | 'movie'): Media
   }
   return { title: '' };
 }
+
+/** Günlükte tam API payload'ı/kimlik/anahtar değil yalnız gerekli katalog alanları. */
+export function mediaFor(id: number, type: 'show' | 'movie', data?: any) {
+  const state = useLibraryStore.getState();
+  const list = type === 'movie'
+    ? [...state.watchlistMovies, ...state.watchedMovies]
+    : [...state.watchlistShows, ...state.watchedShows];
+  const media = data || list.find((p: any) => p?.[type]?.ids?.trakt === id)?.[type];
+  const meta = resolveMediaMeta(id, type);
+  return {
+    ids: { trakt: id, tmdb: media?.ids?.tmdb ?? meta.tmdbId },
+    title: media?.title || meta.title, year: media?.year, runtime: media?.runtime,
+    images: media?.images,
+    language: media?.language, original_title: media?.original_title, titles: media?.titles,
+  };
+}
+
+export function takipteMi(id: number, tur: 'show' | 'movie'): boolean {
+  const durum = useLibraryStore.getState();
+  const liste = tur === 'show' ? durum.watchlistShows : durum.watchlistMovies;
+  return liste.some((kayit) => kayit?.[tur]?.ids?.trakt === id);
+}

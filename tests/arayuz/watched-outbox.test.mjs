@@ -219,7 +219,8 @@ const progress = tsLoader(root, {
   },
   '../../../utils/metrics': { recordMutationResult: () => {} },
   '../../../locales/index': { default: { language: 'tr' } },
-  '../mediaMeta': { resolveMediaMeta: () => ({ title: 'Test', tmdbId: 1 }) },
+  '../mediaMeta': { mediaFor: () => ({ title: 'Test', ids: { tmdb: 1 } }), takipteMi: () => false },
+  '@react-native-async-storage/async-storage': {}, '../../../utils/errorLog': {},
   './progressState': { nesliArtir: () => {}, reactivateShowTracking: () => {}, unhideMovieIfNeeded: () => {},
     mevcutIlerleme: (id) => state.showProgressMap[id], cancelProgressRefresh: () => {} },
   './progressUndo': {},
@@ -230,7 +231,6 @@ await tick();
 T.ok('Disk beklerken tik gri ve film listesi degismedi', !state.showProgressMap[33733].seasons[0].episodes[0].completed && state.watchedMovies.length === 0);
 localGate.resolve(); await marking; await movieMarking;
 T.ok('Kalici ACK sonrasi bolum ve film isaretli', state.showProgressMap[33733].seasons[0].episodes[0].completed && state.watchedMovies.length === 1);
-
 T.H('Bekleyen yama: sunucu/cache tazelemesi tiki silemez');
 const projection = tsLoader(root)('services/library/outbox/projection.ts');
 projection.setWatchedProjection([{ ...job, skeleton: [{ number: 1, episodes: [{ number: 6, first_aired: '2020-01-01' }] }] }]);

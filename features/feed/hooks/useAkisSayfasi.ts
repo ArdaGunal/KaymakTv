@@ -11,11 +11,13 @@ import { useFeedDelete } from './useFeedDelete';
 import { useFeedRealtime } from './useFeedRealtime';
 import { useOneGelince } from './useOneGelince';
 
-export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
+export function useAkisSayfasi(kaynak: AkisKaynagi | null, yenilemeIzni = true) {
   const { accessToken, isGuest, isLoading } = useAuth();
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   const [istekSahibi] = useState(() => Symbol());
   const etkinListe = useRef<AkisListeAnahtari | null>(null);
+  const yenilemeIzinli = useRef(yenilemeIzni);
+  yenilemeIzinli.current = yenilemeIzni;
   const sahip = useMyUserId();
   const sekme = typeof kaynak === 'string' ? kaynak : null;
   const yazar = typeof kaynak === 'object' ? kaynak?.yazar : undefined;
@@ -51,7 +53,7 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
     if (!etkin || !anahtar) return;
     etkinListe.current = anahtar;
     const liste = akisListesiniOku(anahtar);
-    if (liste.kaynak !== 'ag' || liste.yenilemeGerekli) void yenile();
+    if (liste.yenilemeGerekli ? yenilemeIzinli.current : liste.kaynak !== 'ag') void yenile();
     return () => {
       etkinListe.current = null;
       akisIsteginiBirak(anahtar, istekSahibi);
@@ -59,14 +61,16 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
   }, [etkin, yenile, anahtar, sekme, degisiklik, istekSahibi]);
 
   useEffect(() => {
-    if (durum.yenilemeGerekli && durum.kaynak === 'yok' && !durum.istek && !durum.hata) void yenile();
-  }, [durum.yenilemeGerekli, durum.kaynak, durum.istek, durum.hata, yenile]);
+    if (!anahtar || !yenilemeIzni) return;
+    const guncel = akisListesiniOku(anahtar);
+    if (guncel.yenilemeGerekli && guncel.kaynak === 'yok' && !guncel.istek && !guncel.hata) void yenile();
+  }, [anahtar, durum, yenile, yenilemeIzni]);
 
   const loadMore = useCallback(async () => {
-    if (etkin && anahtar && etkinListe.current === anahtar && epoch === oturumKusagi()) {
+    if (yenilemeIzni && etkin && anahtar && etkinListe.current === anahtar && epoch === oturumKusagi()) {
       await akisIstegi(anahtar, oku, true, undefined, istekSahibi);
     }
-  }, [etkin, anahtar, epoch, oku, istekSahibi]);
+  }, [etkin, anahtar, epoch, oku, istekSahibi, yenilemeIzni]);
 
   const onScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!anahtar || akisListesiniOku(anahtar).hata) return;
@@ -80,7 +84,7 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null) {
   useFeedRealtime(!!sekme && !isLoading && (isGuest || !!accessToken && !!sahip), isGuest, epoch, accessToken, sahip);
   useOneGelince(() => {
     if (!agdanGelenAkisaBildir(sekme)) void yenile();
-  }, etkin);
+  }, etkin && yenilemeIzni);
 
   return {
     data: etkin ? durum.kartlar : [], kilitli, deleteActivity, onScroll,

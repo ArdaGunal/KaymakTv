@@ -28,6 +28,32 @@ function ortam(rpc, from) {
 }
 const ids = (store, sekme) => Array.from((store.getState().listeler[sekme]?.kartlar ?? []), (a) => a.id);
 
+test('tanınmayan ikili tüm okumalarda atlanır, imleç ilk haliyle döner', async () => {
+  const imlec = { at, id: id(4) };
+  const bilinmeyen = kart(4, { kart_turu: 'maraton', tur: 'puan', begendim: null });
+  const dizi = [kart(2), { kart_turu: 'yeni', tur: 'gonderi' }, bilinmeyen];
+  const o = ortam(async (ad) => ad === 'akis_kart_oku' ? { data: bilinmeyen }
+    : ad === 'akis_kartlari_oku' ? { data: dizi } : sayfa(dizi, imlec));
+  for (const kaynak of ['kesfet', { yazar: id(1) }]) {
+    const sayfa = await o.akisSayfasiniOku(kaynak, false);
+    assert.deepEqual(Array.from(sayfa.kartlar, (k) => k.id), [id(2)]);
+    assert.equal(sayfa.devam.imlec.id, id(4));
+    assert.equal(sayfa.devam.imlec.at, at);
+    assert.equal(sayfa.devam.imza, 'imza');
+  }
+  assert.equal(await o.akisKartiniOku(id(4), false), null);
+  assert.deepEqual(Array.from(await o.akisKartlariniOku([id(2), id(4)], false), (k) => k.id), [id(2)]);
+});
+
+test('tanınan bozuk kart ve tanınan kapsam dışı profil kartı reddedilir', async () => {
+  const bozuk = kart(3, { user_id: id(9) });
+  const o = ortam(async (ad) => ad === 'akis_kart_oku' ? { data: bozuk }
+    : ad === 'akis_kartlari_oku' ? { data: [bozuk] } : sayfa([kart(2)]));
+  await assert.rejects(o.akisKartiniOku(id(3), false), /alanları geçersiz/);
+  await assert.rejects(o.akisKartlariniOku([id(3)], false), /alanları geçersiz/);
+  await assert.rejects(o.akisSayfasiniOku({ yazar: id(9) }, false), /kapsamı geçersiz/);
+});
+
 test('ilk GET parametreleri ve imzalı imleç, 22023 alınca ilk sayfaya dönülür', async () => {
   const cagrilar = [];
   const o = ortam(async (...args) => {

@@ -18,7 +18,7 @@ export function dunya(root, kaynaklar = {}) {
   const d = {
     simdi: Date.parse('2026-12-25T10:00:00Z'), disk: new Map(), kaymakOturum: belge(SAHIP), gecerliSv: 1,
     trakt: null, traktKimlik: null, worker: null, istekler: [], kaymakta: new Set(), traktta: new Set(),
-    traktKapisi: null, okuma: () => tamYanit(), yenileme: async () => {}, yenilenen: 0,
+    traktKapisi: null, okuma: () => tamYanit(), yenileme: async () => {}, yenilenen: 0, sahip: SAHIP,
   };
   const anahtar = (govde) => JSON.stringify(govde.trakt);
   const cagri = async (yontem, url, govde) => {
@@ -44,7 +44,7 @@ export function dunya(root, kaynaklar = {}) {
     return { data: { added: { movies: say(govde.movies), episodes: say(govde.shows, true) } }, headers: {} };
   };
   /** `ek`: mutasyon testlerinin ek taklitleri. */
-  d.surec = (token = 'trakt-erisimi', ek = {}) => {
+  d.surec = (token = 'trakt-erisimi', ek = {}, gercek = []) => {
     const durum = { ready: false, pendingCount: 0, pendingShowIds: [], hasError: false, failedIds: [], saveError: false, traktBekleyen: 0 };
     const gizliDurum = { ready: false, pendingCount: 0, hasError: false, saveError: false };
     const depo = (o) => ({ getState: () => o, setState: (y) => { Object.assign(o, y); } });
@@ -53,11 +53,16 @@ export function dunya(root, kaynaklar = {}) {
     const kutuphane = { showProgressMap: {}, watchedShows: [], watchedMovies: [], watchlistShows: [], watchlistMovies: [],
       hiddenShowIds: [], hiddenMovieIds: [], ...ayarlar };
     const s = { durum, gizliDurum, token, uyari: [] };
-    const load = tsLoader(root, {
+    const taklit = {
       axios: { default: { post: (u, g) => cagri('POST', u, g), get: (u) => cagri('GET', u) } },
       '@react-native-async-storage/async-storage': { default: {
-        getItem: async (k) => d.disk.get(k) ?? null, setItem: async (k, v) => { d.disk.set(k, v); } } },
-      '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => SAHIP },
+        getItem: async (k) => d.disk.get(k) ?? null,
+        setItem: async (k, v) => { if (d.diskYaz) await d.diskYaz(k, v); d.disk.set(k, v); },
+        getAllKeys: async () => [...d.disk.keys()],
+        multiSet: async (ps) => { for (const [k, v] of ps) d.disk.set(k, v); },
+        multiRemove: async (ks) => { for (const k of ks) d.disk.delete(k); },
+      } },
+      '../../../features/feed/services/userBlocks': { getMySupabaseUserId: async () => d.sahip },
       '../../utils/secureStorage': { getItemAsync: async () => d.kaymakOturum },
       '../../api/traktClient': { isKaymakSessionToken: (t) => t.startsWith('kaymak_session_v1.'), TRAKT_CLIENT_ID: 'x',
         refreshAccessToken: async () => { d.yenilenen++; return d.yenileme(s); } },
@@ -67,7 +72,9 @@ export function dunya(root, kaynaklar = {}) {
       '../../../store/hiddenOutboxStore': { useHiddenOutboxStore: depo(gizliDurum) },
       '../../../utils/errorLog': { logWarning: (ad) => { s.uyari.push(ad); }, logError: (ad) => { s.uyari.push(ad); } },
       ...ek,
-    }, { atob: globalThis.atob, TextDecoder, Uint8Array, Date: class extends Date {
+    };
+    for (const ad of gercek) delete taklit[ad];
+    const load = tsLoader(root, taklit, { atob: globalThis.atob, TextDecoder, Uint8Array, Date: class extends Date {
       constructor(...a) { super(...(a.length ? a : [d.simdi])); }
       static now() { return d.simdi; }
     } }, kaynaklar);

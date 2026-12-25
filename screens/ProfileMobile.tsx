@@ -67,7 +67,7 @@ export default function ProfileScreen() {
   // Aktiviteler ilk açılışta (ya da parmak kaydırmaya başlayınca) istenir ve
   // sonra bağlı kalır: Özet'e dönünce kartlar ve kaydırma yeri kaybolmaz.
   const [aktiviteIstendi, setAktiviteIstendi] = useState(false);
-  const aktiviteler = useUserActivity(aktiviteIstendi || activeTab === 'activity');
+  const aktiviteler = useUserActivity(aktiviteIstendi || activeTab === 'activity', activeTab === 'activity');
   const aktiviteIste = useCallback((istendi: boolean) => { if (istendi) setAktiviteIstendi(true); }, []);
   const sekmeSec = useCallback((sekme: ProfileTabKey) => {
     if (sekme === 'activity') setAktiviteIstendi(true);

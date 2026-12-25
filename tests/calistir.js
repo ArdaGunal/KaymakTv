@@ -117,6 +117,8 @@ const TAKIMLAR = [
   { ad: 'trakt-ekran', grup: 'arayuz', dosya: 'arayuz/trakt-ekran.test.mjs', aciklama: 'v1.0.4 P3/P5: 429 suresi ve iptali, kilit/yetki nedeni, akis turu, bos esitleme yaniti, Karsilastir yok' },
   { ad: 'acilis-sorulari', grup: 'arayuz', dosya: 'arayuz/acilis-sorulari.test.mjs', aciklama: 'v1.0.4 P1: acilista tek soru (ad, kural, liste daveti, izin), davet hesapta, 5/15/45 sn yeniden deneme' },
   { ad: 'trakt-silme', grup: 'arayuz', dosya: 'arayuz/trakt-silme.test.mjs', aciklama: 'v1.0.4 denetim: POST yoldayken hesap degisirse Trakt silmesi yok, son izleme sunucu damgasiyla' },
+  { ad: 'takip-geri-gelir', grup: 'arayuz', dosya: 'arayuz/takip-geri-gelir.test.mjs', aciklama: 'K-85: son izleme kaldirilinca onceki takip geri gelir' },
+  { ad: 'isaret-aktivite', grup: 'arayuz', dosya: 'arayuz/isaret-aktivite.test.mjs', aciklama: 'Isaretleme toplu ACK sonrasi yalniz acik kendi Aktivite listesi yenilenir' },
   { ad: 'kutuphane-yaniti', grup: 'arayuz', dosya: 'arayuz/kutuphane-yaniti.test.mjs', aciklama: 'v1.0.4 denetim: alani eksik yanit reddedilir, kirpilmis yanit eldeki ilerlemeyi azaltmaz' },
   { ad: 'kuyruk-seritleri', grup: 'arayuz', dosya: 'arayuz/kuyruk-seritleri.test.mjs', aciklama: 'v1.0.4 P2: once KaymakTV sonra Trakt, Kaymak belgesi, 423 1/6/24 saat, sayili 401, artan aralik, geri alma, gizleme' },
   { ad: 'hidden-outbox', grup: 'arayuz', dosya: 'arayuz/hidden-outbox.test.mjs', aciklama: 'M447: Birak/Geri Al disk ACK, kill/replay, ters niyet, hesap izolasyonu' },

@@ -8,27 +8,14 @@ import { CACHE_KEYS, safeStorageSet, persistShowProgressMap, setShowProgressMap,
 import { queueWatched, resumeWatchedOutbox } from '../outbox/runtime';
 import type { WatchedDraft } from '../outbox/types';
 import { recordMutationResult } from '../../../utils/metrics';
-import { resolveMediaMeta } from '../mediaMeta';
+import { mediaFor, takipteMi } from '../mediaMeta';
+import { isaretiIzle, takipAnahtari, takipDegisimi, takipNotunuYaz } from '../takipNotu';
+import { logWarning } from '../../../utils/errorLog';
 import { nesliArtir, reactivateShowTracking, unhideMovieIfNeeded, mevcutIlerleme, cancelProgressRefresh } from './progressState';
 export { unwatchEpisode, unwatchSeason } from './progressUndo';
 
 export type IsaretlemePlani = { sezon: number; bolumler: number[] };
 
-/** Günlükte tam API payload'ı/kimlik/anahtar değil yalnız gerekli katalog alanları. */
-function mediaFor(id: number, type: 'show' | 'movie', data?: any) {
-  const state = useLibraryStore.getState();
-  const list = type === 'movie'
-    ? [...state.watchlistMovies, ...state.watchedMovies]
-    : [...state.watchlistShows, ...state.watchedShows];
-  const media = data || list.find((p: any) => p?.[type]?.ids?.trakt === id)?.[type];
-  const meta = resolveMediaMeta(id, type);
-  return {
-    ids: { trakt: id, tmdb: media?.ids?.tmdb ?? meta.tmdbId },
-    title: media?.title || meta.title, year: media?.year, runtime: media?.runtime,
-    images: media?.images,
-    language: media?.language, original_title: media?.original_title, titles: media?.titles,
-  };
-}
 function compactSkeleton(seasons?: any[] | null) {
   return seasons?.map((s) => ({
     number: s.number, episodes: s.episodes?.map((e: any) => ({
@@ -44,12 +31,25 @@ const bolumsuzSezon = (iskelet: any[] | null | undefined, ilerleme: any, numara:
 
 const saveIntent = async (draft: WatchedDraft, metric: string) => {
   const guncel = oturumKorumasiniAl();
-  try { return await queueWatched(draft); }
+  const anahtar = takipAnahtari(draft.mediaType, draft.mediaId);
+  const elleDegisim = takipDegisimi(anahtar);
+  // Disk ACK'inde kuyruk projeksiyonu izleme listesini hemen süzer.
+  const takipteydi = takipteMi(draft.mediaId, draft.mediaType);
+  let is: Awaited<ReturnType<typeof queueWatched>>;
+  try { is = await isaretiIzle(anahtar, queueWatched(draft)); }
   catch (error) {
     // Disk hatası: store/yeşil tik değişmeden çağıran görünür hata verir.
     guncel.dogrula();
     recordMutationResult(metric, false);
     throw error;
+  }
+  guncel.dogrula();
+  if (takipteydi) {
+    try {
+      await takipNotunuYaz(is.owner, anahtar, true, () => takipDegisimi(anahtar) === elleDegisim);
+    } catch {
+      if (guncel()) logWarning('takipNotu.yaz', new Error('Takip notu saklanamadı.'));
+    }
   }
 };
 const finishShow = (showId: number, metric: string) => {

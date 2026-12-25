@@ -48,7 +48,11 @@ export function useBaskaHesapOnayi() {
     if (sahip !== 'yeni' && !(typeof sahip === 'string' && UUID.test(sahip))) return true;
     const kim = sahip === 'yeni' ? null : sahip;
     const metin = bekleyenIsMetni(t, await bekleyenIsDokumu(kim), 'hesapDegisimBekleyenMetin');
-    if (!metin) return true;
+    if (!metin) {
+      // Not temizliği girişi durdurmaz: kayıt sahibine bağlı, başka hesapta okunmaz.
+      await baskaSahibinIzleriniSil(kim, true).catch(() => {});
+      return true;
+    }
     const onay = await confirmAsync(
       t('settings:cikisBekleyenBaslik'),
       metin,

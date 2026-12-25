@@ -1,6 +1,7 @@
 import { nativeColor } from '../constants/mobilePalette';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface SnackbarProps {
   visible: boolean;
@@ -9,13 +10,13 @@ interface SnackbarProps {
   onAction?: () => void;
   onDismiss?: () => void;
   duration?: number;
-  /** Varsayılan 'bottom' — mevcut TÜM çağıranların görünümünü korur. 'top':
+  /** Varsayılan 'bottom' — sistem tuşlarının üstünde kalır. 'top':
    * ekranın altına yakın, tekrar tıklanması gereken bir hedefin (ör.
    * account.tsx'teki sürüm numarasına ard arda dokunma) üzerini KAPATIR hale
    * gelen toast'lar için (bkz. docs/HISTORY.md — web'de "2 dokunuş kaldı"
    * yazısı sürüm etiketinin üzerine biniyordu, kullanıcı devam edemiyordu). */
   position?: 'top' | 'bottom';
-  /** 'bottom' konumunda varsayılan 24 yerine; ör. alt sekme çubuğunun üstünde durmak için. */
+  /** 'bottom' için toplam boşluk. Verilmezse 24 + güvenli alt boşluk. */
   altBosluk?: number;
 }
 
@@ -29,6 +30,7 @@ const Snackbar: React.FC<SnackbarProps> = ({
   position = 'bottom',
   altBosluk,
 }) => {
+  const { bottom } = useSafeAreaInsets();
   const isTop = position === 'top';
   // 'top'ta yukarıdan aşağı, 'bottom'ta aşağıdan yukarı kayarak belirir —
   // başlangıç/bitiş yönü konuma göre TERS çevrilir (aksi halde 'top'
@@ -94,8 +96,7 @@ const Snackbar: React.FC<SnackbarProps> = ({
     <Animated.View
       style={[
         styles.container,
-        isTop ? styles.containerTop : styles.containerBottom,
-        !isTop && altBosluk !== undefined && { bottom: altBosluk },
+        isTop ? styles.containerTop : { bottom: altBosluk ?? 24 + bottom },
         { opacity, transform: [{ translateY }] },
       ]}
     >
@@ -134,9 +135,6 @@ const styles = StyleSheet.create({
     zIndex: 9999,
     borderWidth: 1,
     borderColor: nativeColor('surface', '#172033'),
-  },
-  containerBottom: {
-    bottom: 24, // above bottom tabs if any
   },
   containerTop: {
     top: 24, // safe-area/header'ın altında, ekranın en üstüne yakın
