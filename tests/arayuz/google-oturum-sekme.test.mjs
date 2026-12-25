@@ -30,6 +30,8 @@ async function acikSekme(t, belgeYaniti, disk, secenek) {
   const { AuthProvider } = s.load('context/AuthContext.tsx');
   s.render(() => React.createElement(AuthProvider, null, null));
   s.kimlik = s.load('features/feed/services/supabaseKimlik.ts');
+  // Geçici hatadaki yeniden deneme zamanlayıcısı (5/15 dk) koşuyu açık tutmasın.
+  t.after(() => s.load('services/auth/eskiSekme.ts').eskiSekmeDurumunuSifirla());
   return s;
 }
 const jwt = (token) => [200, { success: true, token: 'JWT-' + token.slice(-4), expiresAt: Date.now() / 1000 + 900 }];
@@ -91,11 +93,13 @@ test('B (d) · telefon: kurtarıcı kurulmaz, öne gelme bir şey yapmaz; misafi
     '../../features/feed/services/supabaseKimlik': { onSupabaseKimlikReddi: () => { olay.push('abone'); return () => {}; }, supabaseKimliginiDurdur: () => olay.push('durdur') },
     '../api/traktClient': { isKaymakSessionToken: () => true, refreshAccessToken: async () => olay.push('trakt') },
     './oturumYenile': { belgeyiZorlaYenile: async () => olay.push('yenile') },
-    './oturumDenetimi': { diskOturumunuDenetle: () => olay.push('disk') },
-    './sessionEpoch': { oturumDiskIsi: (f) => f() },
+    './oturumDenetimi': { diskOturumunuDenetle: () => olay.push('disk'), oturumSuresiDolduBildir: () => olay.push('bitti') },
+    './sessionEpoch': { oturumDiskIsi: (f) => f(), onOturumKusagiDegisti: () => () => {}, oturumKorumasiniAl: () => () => true },
   })('services/auth/eskiSekme.ts');
+  globalThis.window = { addEventListener: () => olay.push('online-dinle') };
   eski.eskiSekmeKurtariciniKur();
   eski.eskiSekmeOneGeldi();
+  delete globalThis.window;
   assert.deepEqual(olay, []);
   for (const [ad, kur] of [
     ['misafir', (st) => { st.setItem('traktGuestMode', 'true'); }],
@@ -196,4 +200,65 @@ test('B2 · aynı belge için ikinci kurtarma yenileme atmaz; durdurulan belge g
   s.kimlik.supabaseKimliginiTemizle(); // geri çekilme süresi doldu
   assert.equal(await s.kimlik.supabaseErisimTokeni(), null);
   assert.equal(s.supabase.length, 0, 'durdurulan belgeyle istek yok');
+});
+
+test('B (e) · sekme hep önde: ilk yenileme 502, sonra seyrek yeniden deneme (5 dk, 15 dk) ya da çevrimiçi olayı → kendiliğinden düzelir', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const A0 = belge(uuidA, 2, 30, 'eski');
+  const yeni = belge(uuidA, 0, 30, 'yeni');
+  const s = await acikSekme(t, (tok) => (tok === yeni ? jwt(tok) : ret), A0);
+  let cevap = () => ({ status: 502, data: {} });
+  s.worker[YENILE] = () => cevap();
+  await bekle(async () => (await s.kimlik.supabaseErisimTokeni(), istekSayisi(s, YENILE) === 1), 'ilk yenileme');
+  for (let i = 0; i < 20; i++) await firsat();
+  t.mock.timers.tick(4 * 60_000);
+  for (let i = 0; i < 20; i++) await firsat();
+  assert.equal(istekSayisi(s, YENILE), 1, '5 dk dolmadan yeniden istek yok');
+  assert.equal(s.supabase.length, 1, '130 sn döngüsü yok');
+  t.mock.timers.tick(60_000);
+  await bekle(() => istekSayisi(s, YENILE) === 2, '5. dakikada ikinci deneme');
+  for (let i = 0; i < 20; i++) await firsat();
+  t.mock.timers.tick(14 * 60_000);
+  for (let i = 0; i < 20; i++) await firsat();
+  assert.equal(istekSayisi(s, YENILE), 2, 'sonra 15 dk');
+  cevap = () => ({ data: { success: true, yenilendi: true, kaymakOturum: yeni } });
+  t.mock.timers.tick(60_000);
+  await bekle(async () => (await s.kimlik.supabaseErisimTokeni()) === 'JWT-' + yeni.slice(-4), 'düzeldi');
+  assert.equal(istekSayisi(s, YENILE), 3);
+  assert.equal(s.uyarilar.length, 0, 'uyarı yok');
+  assert.equal(s.storage.getItem('traktAccessToken'), yeni);
+});
+
+test('B (e) · bağlantı dönünce (online) bekleyen deneme hemen yapılır, önce disk okunur', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const A0 = belge(uuidA, 2, 30, 'eski');
+  const A1 = belge(uuidA, 0, 30, 'diskte');
+  const dinleyiciler = {};
+  const s = await acikSekme(t, (tok) => (tok === A1 ? jwt(tok) : ret), A0);
+  const eski = s.load('services/auth/eskiSekme.ts');
+  globalThis.window.addEventListener = (ad, f) => { dinleyiciler[ad] = f; };
+  t.after(eski.eskiSekmeKurtariciniKur());
+  s.worker[YENILE] = () => { throw new Error('Network Error'); };
+  await bekle(async () => (await s.kimlik.supabaseErisimTokeni(), istekSayisi(s, YENILE) === 1), 'ilk yenileme');
+  for (let i = 0; i < 20; i++) await firsat();
+  s.storage.setItem('traktAccessToken', A1); // öbür sekme bu arada yeniledi
+  dinleyiciler.online();
+  await bekle(async () => (await s.kimlik.supabaseErisimTokeni()) === 'JWT-' + A1.slice(-4), 'diskten düzeldi');
+  assert.equal(istekSayisi(s, YENILE), 1, 'disk farklı: yenileme yok');
+});
+
+test('B (f) · sunucu «yenilemeye gerek yok» dedi ama aynı belge yine reddedildi → sonsuz istek yok, uyarı ve süre doldu çıkışı', async (t) => {
+  const A0 = belge(uuidA, 2);
+  const s = await acikSekme(t, () => ret, A0);
+  s.worker[YENILE] = () => ({ data: { success: true, yenilendi: false } });
+  await bekle(async () => (await s.kimlik.supabaseErisimTokeni(), istekSayisi(s, YENILE) === 1), 'yenileme');
+  for (let i = 0; i < 20; i++) await firsat();
+  s.kimlik.supabaseKimliginiTemizle(); // geri çekilme bitti; durdurma `gerek_yok` ile kalkmıştı
+  await s.kimlik.supabaseErisimTokeni();
+  await bekle(() => s.storage.getItem('traktAccessToken') === null, 'süre doldu çıkışı');
+  for (let i = 0; i < 3; i++) await s.kimlik.supabaseErisimTokeni();
+  assert.equal(istekSayisi(s, YENILE), 1, 'ikinci yenileme yok');
+  assert.equal(s.supabase.length, 2, 'belge isteği sınırlı');
+  assert.ok(s.uyarilar.some((u) => /süresi doldu/i.test(u)));
+  assert.equal(isler(s.storage, IZLEME, uuidA).length, 1, 'işaretler kalır');
 });
