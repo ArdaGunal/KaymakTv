@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { OutboxSession, WatchedJob, WatchedPart } from './types';
-import type { KutuphaneYaniti } from '../../api/library';
+import { kutuphaneYaniti } from '../../api/kutuphaneYaniti';
 
 const worker = process.env.EXPO_PUBLIC_KAYMAK_WORKER_URL || '';
 const headers = (s: OutboxSession) => ({
@@ -113,5 +113,4 @@ export function traktTanimadi(notFound: any): boolean {
   return ['movies', 'shows', 'seasons', 'episodes'].some((k) => Array.isArray(notFound?.[k]) && notFound[k].length > 0);
 }
 
-export const readWatchedSnapshot = (s: OutboxSession): Promise<KutuphaneYaniti> =>
-  workerPost('/library/sync', {}, s);
+export const readWatchedSnapshot = async (s: OutboxSession) => kutuphaneYaniti(await workerPost('/library/sync', {}, s));

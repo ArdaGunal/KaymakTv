@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tsLoader } from '../ts-test-loader.mjs';
 import yardimci from '../yardimci.js';
+import { tamYanit } from './kutuphane-yaniti.mjs';
 
 // M525 — oturum bütünlüğü paketi (kullanıcı onayı 2026-10-17: «HEPSİ ŞİMDİ YAPILSIN»).
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -157,7 +158,7 @@ await davranis('A süresi dolar → B açılır: kütüphane, takip ve iki kuyru
       gonderilen.push([yol, JSON.parse(config.data).traktAccessToken]);
       return { data: { success: true, yazilan: 1 } };
     }
-    if (yol === '/library/sync') return { data: { success: true, gizliDiziler: [101], gizliFilmler: [] } };
+    if (yol === '/library/sync') return { data: tamYanit({ gizliDiziler: [101] }) };
     if (yol === '/sync/history') return { data: { added: { movies: 1 } } };
     if (yol === '/api/trakt-proxy') return { data: {} };
     if (yol === '/auth/trakt/token') { gecikmis.resolve(); return red.promise; }
@@ -332,7 +333,7 @@ await davranis('429 ve 503 beklerken banner yeniden denemeyi hemen başlatır', 
   const damgalar = [];
   const durumlar = [429, 503, 200];
   ag.axios = async (config) => {
-    if (config.url.endsWith('/library/sync')) return { data: { success: true } };
+    if (config.url.endsWith('/library/sync')) return { data: tamYanit() };
     assert.ok(config.url.endsWith('/library/watched'));
     const body = JSON.parse(config.data);
     damgalar.push([body.watchedAt, body.niyet]);

@@ -1,6 +1,7 @@
 // v1.0.4 · Ç7 · veri kaybı korumaları: süre doldu (kabul 2), Kenar 2 (beklenenSahip + 412, iki sekme, başka hesap).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { tamYanit } from './kutuphane-yaniti.mjs';
 import {
   uuidA, uuidB, belge, firsat, bekle, izlemeTaslagi, sekme, googleDiski, isler, IZLEME, GIZLEME,
 } from './google-oturum-yardimci.mjs';
@@ -40,7 +41,7 @@ test('Ç7 kabul 2 · süre doldu: 3 izleme + 1 gizleme diskte kalır, uyarı ç�
   // Aynı hesap yeniden girer.
   cevrimdisi = false;
   // Sunucu gizlemeyi tam listede gösterir (motor 200'e değil listeye güvenir).
-  worker['/library/sync'] = () => ({ data: { success: true, gizliDiziler: [21], gizliFilmler: [] } });
+  worker['/library/sync'] = () => ({ data: tamYanit({ gizliDiziler: [21] }) });
   const A2 = belge(uuidA, 0, 30, '2');
   await auth.saveGoogleSession(A2);
   await m.kimlik.setMySupabaseUserId(uuidA);

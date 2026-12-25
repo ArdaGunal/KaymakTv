@@ -21,6 +21,7 @@ import {
   setHiddenShowIds,
   setHiddenMovieIds,
 } from './utils';
+import { kirpilaniBirlestir } from './kirpilmisYanit';
 import { reconcileHiddenIds } from './hiddenSyncGuard';
 import { puanAni, puanlariKoru } from './puanKorumasi';
 import { oturumKorumasiniAl } from '../auth/sessionEpoch';
@@ -119,19 +120,15 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
  * bu cihazda yaşardı. Mağaza yazarları kuyrukta bekleyen işaretleri sunucu verisinin ÜSTÜNE koyar
  * (`outbox/projection.ts`); diske de o birleşik hâl gider.
  *
- * ⚠️ `kirpildi` (sunucu tavanı aşıldı) yanıt YARIMDIR: gelenler yazılır, gelmeyenler önbellekten silinmez.
+ * ⚠️ `kirpildi` (sunucu tavanı aşıldı) yanıt YARIMDIR: önbellekteki izleme silinmez ve azalmaz (`kirpilmisYanit.ts`).
  */
 const izlemeleriYaz = (yanit: KutuphaneYaniti) => {
-  const gelen = yanitiSekillendir(yanit);
   const magaza = useLibraryStore.getState;
-  const birlestir = (yeni: any[], eski: any[], tur: 'show' | 'movie') => {
-    if (!yanit.kirpildi) return yeni;
-    const idler = new Set(yeni.map((o) => o?.[tur]?.ids?.trakt));
-    return [...yeni, ...eski.filter((o) => !idler.has(o?.[tur]?.ids?.trakt))];
-  };
-  setShowProgressMap(yanit.kirpildi ? { ...magaza().showProgressMap, ...gelen.showProgressMap } : gelen.showProgressMap);
-  setWatchedShows(birlestir(gelen.watchedShows, magaza().watchedShows, 'show'));
-  setWatchedMovies(birlestir(gelen.watchedMovies, magaza().watchedMovies, 'movie'));
+  const gelen = yanitiSekillendir(yanit);
+  const izlemeler = yanit.kirpildi ? kirpilaniBirlestir(gelen, magaza()) : gelen;
+  setShowProgressMap(izlemeler.showProgressMap);
+  setWatchedShows(izlemeler.watchedShows);
+  setWatchedMovies(izlemeler.watchedMovies);
   persistShowProgressMap(magaza().showProgressMap);
   safeStorageSet(CACHE_KEYS.watchedShows, JSON.stringify(magaza().watchedShows));
   safeStorageSet(CACHE_KEYS.watchedMovies, JSON.stringify(magaza().watchedMovies));

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { akisGorunurlugunuYenile } from '../../features/feed/services/feedApi';
 import { oturumKusagi } from '../auth/sessionEpoch';
 import { listeHatasiniEsle } from './kaymakListeler';
+import { kutuphaneYaniti } from './kutuphaneYaniti';
 // 🔴 `expo-secure-store` DEĞİL, PLATFORM FARKINDA SARMALAYICI (2026-09-10).
 // Web'de yerel bir anahtarlık yok; ham SecureStore orada FIRLATIYOR. Bu dosya
 // havuzdaki 13 token okuyucudan (`social.ts`, `traktClient.ts`, `feedPublish.ts`
@@ -307,26 +308,7 @@ export const syncLibrary = async (yayinDurumu = false): Promise<KutuphaneYaniti>
     { traktAccessToken: token, ...(yayinDurumu ? { yayinDurumu } : {}) },
     { headers: { 'Content-Type': 'application/json' }, timeout: KUTUPHANE_SINIRI_MS },
   ));
-  const d = res.data || {};
-  const dizi = (x: any) => (Array.isArray(x) ? x : []);
-  // Boş yanıt artık önbelleği boşaltıyor (`kaymakSync.ts`): alanı eksik yanıt «boş» değil, başarısız sayılır.
-  const tam = ['diziler', 'filmler', 'puanDiziler', 'puanFilmler', 'puanBolumler', 'izlemeListesiDiziler',
-    'izlemeListesiFilmler', 'favoriDiziler', 'favoriFilmler', 'gizliDiziler', 'gizliFilmler'].every((a) => Array.isArray(d[a]));
-  return {
-    success: d.success === true && tam,
-    diziler: dizi(d.diziler),
-    filmler: dizi(d.filmler),
-    kirpildi: d.kirpildi === true,
-    puanDiziler: dizi(d.puanDiziler),
-    puanFilmler: dizi(d.puanFilmler),
-    puanBolumler: dizi(d.puanBolumler),
-    izlemeListesiDiziler: dizi(d.izlemeListesiDiziler),
-    izlemeListesiFilmler: dizi(d.izlemeListesiFilmler),
-    favoriDiziler: dizi(d.favoriDiziler),
-    favoriFilmler: dizi(d.favoriFilmler),
-    gizliDiziler: dizi(d.gizliDiziler),
-    gizliFilmler: dizi(d.gizliFilmler),
-  };
+  return kutuphaneYaniti(res.data);
 };
 
 /**

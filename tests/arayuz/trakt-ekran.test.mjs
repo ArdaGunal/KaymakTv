@@ -10,6 +10,7 @@ import { ortam, dugme, kaynak, hataCevabi, id } from './liste-ortam.mjs';
 import { AILELER, dunya } from './otomatik-aktarim-duzeni.mjs';
 import * as C from '../../services/import/aktarimCekirdek.ts';
 import { aktarimMotoruKur } from '../../services/import/aktarimMotoru.ts';
+import { BOS_KUTUPHANE as BOS } from './kutuphane-yaniti.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -317,8 +318,6 @@ test('Günlük akış: hesap değişirse sonraki sayfa istenmez, tazeleme yapıl
 });
 
 // ── Eşitleme yanıtı ──────────────────────────────────────────────────────
-const BOS = Object.fromEntries(['diziler', 'filmler', 'puanDiziler', 'puanFilmler', 'puanBolumler', 'izlemeListesiDiziler',
-  'izlemeListesiFilmler', 'favoriDiziler', 'favoriFilmler', 'gizliDiziler', 'gizliFilmler'].map((a) => [a, []]));
 const DIZI = (n) => ({ traktId: n, title: 'D' + n, ilerleme: { aired: 2, completed: 1, seasons: [], last_watched_at: '2026-12-01T00:00:00Z' } });
 const FILM = (n) => ({ traktId: n, title: 'F' + n, plays: 1, last_watched_at: '2026-12-01T00:00:00Z' });
 

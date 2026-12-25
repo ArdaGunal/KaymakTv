@@ -1,5 +1,6 @@
 // v1.0.4 · Ç7 testlerinin ortak parçaları: sahte Kaymak oturum belgesi, Worker taklidi, bekleme.
 import { tarayici } from './oturum-tarayici.mjs';
+import { tamYanit } from './kutuphane-yaniti.mjs';
 
 export const uuidA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const uuidB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -31,7 +32,7 @@ export function sekme(t, secenek = {}) {
   const s = tarayici(t, secenek);
   const istekler = [];
   const worker = {
-    '/library/sync': (g) => (secenek.sync ? secenek.sync(g) : { data: { success: true, gizliDiziler: [], gizliFilmler: [] } }),
+    '/library/sync': (g) => (secenek.sync ? secenek.sync(g) : { data: tamYanit() }),
     '/account/profile/get': () => ({ data: { success: true, profile: { username: 'ad', avatar_url: null } } }),
   };
   s.ag.axios = async (config) => {
