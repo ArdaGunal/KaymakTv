@@ -76,7 +76,7 @@ test('Motor: kilit ve yetki duruşu nedenini söyler; kilitte başka istek atıl
   assert.equal(await kilit.motor.baslat(), 'bos');
   assert.deepEqual([kilit.motor.durum().neden, kilit.k.yenile], ['kilit', 0]);
   assert.ok(kilit.k.adim.length <= 3, 'yalnız uçuştaki şeritler');
-  const yetki = motorDunyasi({ hatalar: { gecmis: [{ tur: 'yetki', mesaj: 'x' }] }, yenileOk: false });
+  const yetki = motorDunyasi({ hatalar: { gecmis: [{ tur: 'yetki', mesaj: 'x' }, { tur: 'yetki', mesaj: 'x' }] } });
   await yetki.motor.baslat();
   assert.equal(yetki.motor.durum().neden, 'yetki');
   const ozet = motorDunyasi({});

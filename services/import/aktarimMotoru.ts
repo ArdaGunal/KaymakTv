@@ -90,6 +90,9 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
     let faz: MotorFazi = 'kontrol';
     const beklemeler = new Set<{ bitis: number }>();
     let neden: MotorDurumu['neden'] = null;
+    // Erişim yenilenemedi: arıza geçici (izin bittiyse oturum zaten kapanır). «Yetki yok» denmez, sonra yeniden denenir.
+    let yenilenemedi = false;
+    const durusFazi = (): MotorFazi => (yenilenemedi && !neden ? 'ertelendi' : 'bos');
     const yayin = (f: MotorFazi = faz) => {
       if (iptal()) return;
       faz = f;
@@ -156,7 +159,7 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
           if (k.eylem === 'token_yenile') {
             yenilendi = true;
             if (await bag.tokenYenile()) continue;
-            neden = 'yetki';
+            yenilenemedi = true;
             return null;
           }
           if (k.eylem === 'bekle_tekrar' && ardisik < 3) {
@@ -269,7 +272,7 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
                 const ok = await yenileme;
                 yenilemeDenendi = true;
                 if (!ok) {
-                  neden = 'yetki';
+                  yenilenemedi = true;
                   durdu = true;
                   return;
                 }
@@ -310,8 +313,8 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
       let ozet = await ozetAl();
       if (iptal()) return 'bos';
       if (!ozet) {
-        yayin('bos');
-        return 'bos';
+        yayin(durusFazi());
+        return faz;
       }
       tohumla(ozet);
       if (ozet.ilkTamam) {
@@ -339,8 +342,8 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
           }
           if (iptal()) return 'bos';
           if (sonuc.durdu) {
-            yayin('bos');
-            return 'bos';
+            yayin(durusFazi());
+            return faz;
           }
           ertelenen = sonuc.ertelenen;
           if (!sonuc.baskaCihaz) break;

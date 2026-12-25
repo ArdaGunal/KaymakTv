@@ -160,6 +160,18 @@ T.H('d · Yalniz Trakt adimi bekleyen is geri almayi engellemez; kaldirilan izle
   T.ok('Yoldaki biter, oteki is sonra yazilir', d.traktta.size === 2 && d.isler().length === 0);
 }
 {
+  // Trakt seridi surerken eklenen is: KaymakTV yazimi dustuyse Trakt'a da gitmez (sira bozulmaz).
+  const d = dunya(root); let ac; d.traktKapisi = new Promise((r) => { ac = r; });
+  const s = d.surec(); await s.ac(); await s.ekle(film(1)); await s.dene();
+  const yolda = d.traktIstekleri().length;
+  d.worker = agYok; await s.ekle(film(2)); await s.dene();
+  ac(); await dur();
+  T.ok('Serit surerken eklenen is KaymakTV\'ye yazilmadan Trakt\'a gitmez', yolda === 1 && d.traktta.size === 1 && d.traktIstekleri().length === 1
+    && d.isler().map((j) => j.mediaId).join() === '2' && s.durum.pendingCount === 1, `${d.traktta.size}/${d.traktIstekleri().length}`);
+  d.worker = null; await s.dene(true);
+  T.ok('KaymakTV acilinca once oraya, sonra Trakt\'a yazilir', d.kaymakta.size === 2 && d.traktta.size === 2 && d.isler().length === 0);
+}
+{
   const load = tsLoader(root)('services/library/outbox/types.ts');
   const is = (id, watchedAt, ek = {}) => ({ ...film(1, watchedAt), id, owner: SAHIP, trakt: true, okundu: true, parts: [{ kaymakDone: true }], ...ek });
   const liste = [is('eski', '2026-12-01T00:00:00Z'), is('yeni', '2026-12-02T00:00:00Z'), is('sonradan', '2026-12-03T00:00:00Z', { okundu: undefined })];

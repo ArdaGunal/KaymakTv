@@ -158,7 +158,27 @@ T.H('Motor — token yenileme');
 {
   const d = dunya({ hatalar: { gecmis: [{ tur: 'yetki', mesaj: '401' }] }, yenileOk: false, sayfalar: { gecmis: 5 } });
   const f = await aktarimMotoruKur(d.bag, C).baslat();
-  T.ok('yenileme basarisiz -> sessizce durur (bos), Discord yok', f === 'bos' && discord(d.k).length === 0);
+  T.ok('yenileme basarisiz -> sessizce ertelenir, Discord yok', f === 'ertelendi' && discord(d.k).length === 0);
+}
+for (const yer of ['adim', 'ozet']) {
+  // `hep`: yenilenen erisim de reddediliyor. Degilse yenileme bir kez dusuyor (ag / Worker / kasa arizasi).
+  const kur = (hep) => {
+    const y = { tur: 'yetki', mesaj: '401' };
+    const d = dunya({ hatalar: yer === 'adim' ? { gecmis: hep ? [y, y] : [y] } : {} });
+    const { ozetOku, tokenYenile } = d.bag;
+    let ret = yer === 'ozet' ? (hep ? 2 : 1) : 0;
+    d.bag.ozetOku = async () => { if (ret-- > 0) throw Object.assign(new Error('401'), { bilgi: y }); return ozetOku(); };
+    d.bag.tokenYenile = async () => (await tokenYenile()) && (hep || d.k.yenile > 1);
+    return { d, motor: aktarimMotoruKur(d.bag, C) };
+  };
+  const gecici = kur(false);
+  const f = await gecici.motor.baslat();
+  T.ok(`${yer}: gecici yenileme hatasi -> ertelendi, «yetki» denmez, kilit birakilir`, f === 'ertelendi' && gecici.motor.durum().faz === 'ertelendi'
+    && gecici.motor.durum().neden === null && gecici.d.k.yenile === 1 && gecici.d.bag.kilitAl(), `${f}/${gecici.motor.durum().neden}`);
+  gecici.d.kilitBirak();
+  T.ok(`${yer}: sonraki deneme kaldigi yerden bitirir`, await gecici.motor.baslat() === 'bitti');
+  const ret = kur(true);
+  T.ok(`${yer}: yenilenen erisim de 401 -> bos + «yetki»`, await ret.motor.baslat() === 'bos' && ret.motor.durum().neden === 'yetki' && ret.d.k.yenile === 1);
 }
 
 T.H('Motor — cift cihaz (gozlemci modu)');

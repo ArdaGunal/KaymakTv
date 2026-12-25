@@ -36,7 +36,7 @@ export type AdimYaniti = ImportAdimSonucu & { guncellendiAt?: string };
 export interface MotorBagimliliklari {
   ozetOku(): Promise<AktarimOzeti>;
   adimAt(aile: ImportAilesi): Promise<AdimYaniti>;
-  /** Trakt token'ını yeniler; başarısızsa `false` (oturum kapanışı bağlamanın işi). */
+  /** Trakt token'ını yeniler; başarısızsa `false`: motor «ertelendi» olur (izin bittiyse oturumu bağlama kapatır). */
   tokenYenile(): Promise<boolean>;
   tazele(): Promise<void>;
   bekle(ms: number): Promise<void>;
