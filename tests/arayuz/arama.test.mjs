@@ -5,9 +5,7 @@
 // Eski esik 3'tu; iki harf yazan kullanici "arama calismiyor" sanmisti ve
 // "24"/"Us"/"ER" gibi kisa adlar HIC aranamiyordu.
 //
-// 🔴 KAYNAK DENETIMI de var: `useExplore` esigi BES yerde kullaniyor
-// (sayfalama kapisi, yenileme, arama efekti, dil degisimi, isSearching).
-// Biri geride kalirsa ekran "arama modunda" ama veri trend'den gelir.
+// Arama ve trend gecislerini ekran-kilit-kesfet takimi sinar.
 //
 // Cikti ASCII (tests/yardimci.js kurali).
 
@@ -36,8 +34,7 @@ T.ok('Bosluklu tek harf ARAR', aramaAcikMi('  x  ') === true);
 T.H('Kaynak denetimi: useExplore esigi TEK yerden okuyor');
 const kaynak = fs.readFileSync(path.join(KOK, 'hooks', 'useExplore.ts'), 'utf8');
 T.ok('Elle yazilmis 3 karakter esigi KALMADI', !/trim\(\)\.length > 2/.test(kaynak));
-const kullanim = (kaynak.match(/aramaAcikMi\(searchQuery\)/g) || []).length;
-T.ok('Bes kullanim yerinin hepsi ortak karardan', kullanim === 5, `${kullanim} kullanim`);
+T.ok('Arama modu ortak esikten belirlenir', kaynak.includes('isSearching = aramaAcikMi(searchQuery)'));
 T.ok('utils/arama.ts iceri aktarilmis', /from '\.\.\/utils\/arama'/.test(kaynak));
 
 T.bitir();

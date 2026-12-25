@@ -25,6 +25,18 @@ for (const f of fs.readdirSync(path.join(root, 'locales/tr'))) {
   T.ok(`${f}: TR/EN anahtar esitligi${yalnizTr.length || yalnizEn.length ? ` — yalniz TR: ${yalnizTr.slice(0, 5)} yalniz EN: ${yalnizEn.slice(0, 5)}` : ''}`, !yalnizTr.length && !yalnizEn.length);
 }
 
+// Yanlış kodlamayla yazılan Türkçe harf «?» ya da U+FFFD olur («Y?klenemedi», v1.0.4 U2'de bulundu).
+const bozukMetin = (v) => typeof v === 'string'
+  ? /\p{L}\?\p{L}|(^|\s)\?+\p{L}|\uFFFD/u.test(v.replace(/https?:\S+/g, ''))
+  : !!v && typeof v === 'object' && Object.values(v).some(bozukMetin);
+for (const dil of ['tr', 'en']) {
+  const bozuk = fs.readdirSync(path.join(root, 'locales', dil)).flatMap((f) =>
+    Object.entries(JSON.parse(fs.readFileSync(path.join(root, 'locales', dil, f), 'utf8')))
+      .filter(([, v]) => bozukMetin(v)).map(([k]) => `${f}:${k}`));
+  T.ok(`${dil}: kodlamasi bozuk metin yok (${bozuk.join(', ') || 'temiz'})`, bozuk.length === 0);
+}
+T.ok('Bozuk metin denetimi yakalar, soru cumlesini yakalamaz', bozukMetin('Y?klenemedi.') && bozukMetin('??lem') && !bozukMetin('Emin misin? Geri alınamaz.'));
+
 // Bu turda bulunan çıplak JSX metinleri geri gelmesin.
 const oku = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 T.ok('Herkese acik profil sekmeleri ceviride (mobil + web)', ['screens/PublicProfileMobile.tsx', 'screens/PublicProfileDesktop.tsx'].every((f) => !/>(Aktiviteler|Diziler|Filmler)</.test(oku(f))));

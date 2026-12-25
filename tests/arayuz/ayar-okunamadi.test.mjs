@@ -35,7 +35,7 @@ function ortam(auth = { accessToken: 't1', isGuest: false, authProvider: 'trakt'
     '../features/feed/services/profile': servis,
     '../features/feed/services/userBlocks': { setMySupabaseUserId: async () => {} },
     '../../../services/auth/sessionEpoch': { oturumKusagi: () => oturum.kusak },
-    '../services/auth/sessionEpoch': { oturumKusagi: () => oturum.kusak },
+    '../services/auth/sessionEpoch': { oturumKusagi: () => oturum.kusak, onOturumKusagiDegisti: () => () => {} },
     '../services/akisYazimHatasi': { akisYazimHataAnahtari: () => null },
     '../services/feedApi': { akisGorunurlugunuYenile() {} },
     '../services/feedPrivacy': { getFeedPrivacySettings: oku, updateFeedPrivacy: async () => {} },

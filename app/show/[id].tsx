@@ -18,6 +18,7 @@ import { ilkTakipNotuyla } from '../../utils/ilkTakip';
 import MediaHero from '../../components/MediaHero';
 import DetayKaydirma from '../../components/detail/DetayKaydirma';
 import { useAppBack } from '../../hooks/useAppBack';
+import ParcaDurumu from '../../components/detail/ParcaDurumu';
 import MediaCast from '../../components/MediaCast';
 import HorizontalMediaList from '../../components/HorizontalMediaList';
 import MediaCommentsSection from '../../components/reviews/MediaCommentsSection';
@@ -74,10 +75,7 @@ export default function ShowDetailScreen() {
   // bu satırlar yüzünden ekstra render tetiklemez.
   const { toggleWatchlistStatus, toggleFavoriteStatus, toggleHiddenFromProgress, deleteMediaFromHistory } = useLibraryActions();
 
-  // `refreshData` → `LoadFailedState.onRetry` (aşağıda). Y1'de eski tüketicisi
-  // (inceleme yayını sonrası tazeleme) kaldırılmıştı ve bir süre boşta kaldı;
-  // hata ekranının "Tekrar Dene"si eklenince yeniden bağlandı.
-  const { mediaData, computedSeasons, isLoading, hasError, isCircuitBreakerError, refreshData } = useShowDetail(traktIdNum, tmdbId, showProgress);
+  const { mediaData, computedSeasons, isLoading, hasError, isCircuitBreakerError, refreshData, parcalar, parcayiYenile } = useShowDetail(traktIdNum, tmdbId, showProgress);
   const showData = useTmdbBasliklari(mediaData.summary, 'tv');
   // 2.6.5 madde 6: paylaşım linkinde `?tmdbId=` yok → afiş/arka plan hiç istenmiyordu.
   const etkinTmdbId = (tmdbId as string | undefined) || (showData?.ids?.tmdb ? String(showData.ids.tmdb) : undefined);
@@ -234,9 +232,11 @@ export default function ShowDetailScreen() {
   );
 
   const castSection = (
-    <SectionErrorBoundary label="show-cast">
-      <MediaCast cast={castData} />
-    </SectionErrorBoundary>
+    <ParcaDurumu baslik={t('castTitle')} durum={parcalar.kadro} yenile={() => parcayiYenile('kadro')}>
+      <SectionErrorBoundary label="show-cast">
+        <MediaCast cast={castData} />
+      </SectionErrorBoundary>
+    </ParcaDurumu>
   );
 
   const commentsSection = (
@@ -252,13 +252,16 @@ export default function ShowDetailScreen() {
     />
   );
 
-  const relatedSection = relatedShows && relatedShows.length > 0 ? (
-    <SectionErrorBoundary label="show-related">
-      <HorizontalMediaList title={t('relatedShows')} data={relatedShows} type="show" />
-    </SectionErrorBoundary>
-  ) : null;
+  const relatedSection = (
+    <ParcaDurumu baslik={t('relatedShows')} durum={parcalar.benzerler} yenile={() => parcayiYenile('benzerler')}>
+      {relatedShows.length > 0 ? (
+        <SectionErrorBoundary label="show-related">
+          <HorizontalMediaList title={t('relatedShows')} data={relatedShows} type="show" />
+        </SectionErrorBoundary>
+      ) : null}
+    </ParcaDurumu>
+  );
 
-  // Iki propta da ayni arama yapiliyordu — tek yerde turetiliyor.
   const selectedEpisodeRating = userRatingsEpisodes?.find((r: any) => r.episode?.ids?.trakt === selectedEpisode?.traktId);
 
   const overlays = (
@@ -300,24 +303,25 @@ export default function ShowDetailScreen() {
                 {hero}
                 <View style={[styles.webBlock, styles.webFlush]}>{castSection}</View>
                 <View style={styles.webBlock}>{commentsSection}</View>
-                {relatedSection ? <View style={[styles.webBlock, styles.webFlush]}>{relatedSection}</View> : null}
+                {(parcalar.benzerler !== 'tamam' || relatedShows.length > 0) && <View style={[styles.webBlock, styles.webFlush]}>{relatedSection}</View>}
               </>
             }
             rail={
-              <SeasonsRailWeb
-                seasons={computedSeasons || []}
-                showTraktId={traktIdNum}
-                showSlug={showData?.ids?.slug}
-                showTitle={gorunenBaslik(showData, i18n.language)}
-                showTmdbId={etkinTmdbId}
-                expandedSeasons={expandedSeasons}
-                onToggleSeason={toggleSeason}
-                onSelectEpisode={(ep, seasonNumber) => setSelectedEpisode({ season: seasonNumber, episode: ep.number, title: ep.title, traktId: ep?.ids?.trakt, playCount: ep.playCount })}
-                // 🆕 M425 — webde de işaretleme kararları ve iyimser iskelet.
-                tumSezonlar={tumSezonlar}
-                iskeletSezonlar={iskeletSezonlar}
-                showMedia={showData}
-              />
+              <ParcaDurumu baslik={t('seasons')} durum={parcalar.sezonlar} yenile={() => parcayiYenile('sezonlar')}>
+                <SeasonsRailWeb
+                  seasons={computedSeasons || []}
+                  showTraktId={traktIdNum}
+                  showSlug={showData?.ids?.slug}
+                  showTitle={gorunenBaslik(showData, i18n.language)}
+                  showTmdbId={etkinTmdbId}
+                  expandedSeasons={expandedSeasons}
+                  onToggleSeason={toggleSeason}
+                  onSelectEpisode={(ep, seasonNumber) => setSelectedEpisode({ season: seasonNumber, episode: ep.number, title: ep.title, traktId: ep?.ids?.trakt, playCount: ep.playCount })}
+                  tumSezonlar={tumSezonlar}
+                  iskeletSezonlar={iskeletSezonlar}
+                  showMedia={showData}
+                />
+              </ParcaDurumu>
             }
           />
         </ScrollView>
@@ -356,21 +360,23 @@ export default function ShowDetailScreen() {
               {bolum === 'fragman' && <MediaTrailer fragman={fragman} yapimAdi={gorunenBaslik(showData, i18n.language)} noPadding />}
               {bolum === 'yorumlar' && <View style={styles.section}>{commentsSection}</View>}
               {bolum === 'sezonlar' && (
-                <SeasonsListMobile
-                  seasons={computedSeasons}
-                  showTraktId={traktIdNum}
-                  showSlug={showData?.ids?.slug}
-                  showTitle={gorunenBaslik(showData, i18n.language)}
-                  showTmdbId={etkinTmdbId}
-                  expandedSeasons={expandedSeasons}
-                  onToggleSeason={toggleSeason}
-                  onSelectEpisode={(ep, seasonNumber) => setSelectedEpisode({ season: seasonNumber, episode: ep.number, title: ep.title, traktId: ep?.ids?.trakt, playCount: ep.playCount })}
-                  tumSezonlar={tumSezonlar}
-                  iskeletSezonlar={iskeletSezonlar}
-                  showMedia={showData}
-                />
+                <ParcaDurumu baslik={t('seasons')} durum={parcalar.sezonlar} yenile={() => parcayiYenile('sezonlar')}>
+                  <SeasonsListMobile
+                    seasons={computedSeasons}
+                    showTraktId={traktIdNum}
+                    showSlug={showData?.ids?.slug}
+                    showTitle={gorunenBaslik(showData, i18n.language)}
+                    showTmdbId={etkinTmdbId}
+                    expandedSeasons={expandedSeasons}
+                    onToggleSeason={toggleSeason}
+                    onSelectEpisode={(ep, seasonNumber) => setSelectedEpisode({ season: seasonNumber, episode: ep.number, title: ep.title, traktId: ep?.ids?.trakt, playCount: ep.playCount })}
+                    tumSezonlar={tumSezonlar}
+                    iskeletSezonlar={iskeletSezonlar}
+                    showMedia={showData}
+                  />
+                </ParcaDurumu>
               )}
-              {bolum === 'benzerler' && <View style={styles.webFlush}>{relatedSection}</View>}
+              {bolum === 'benzerler' && (parcalar.benzerler !== 'tamam' || relatedShows.length > 0) && <View style={styles.webFlush}>{relatedSection}</View>}
             </React.Fragment>
           ))}
         </View>

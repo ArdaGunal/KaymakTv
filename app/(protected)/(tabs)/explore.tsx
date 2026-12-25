@@ -48,6 +48,8 @@ export default function ExploreScreen() {
 
   const {
     loading,
+    sekmeler,
+    tekrarDene,
     loadingMore,
     refreshing,
     error,
@@ -119,9 +121,10 @@ export default function ExploreScreen() {
   }
 
   // Aramada sekme başına sonuç sayısı (yüklenirken yok).
-  const aramaSayilari: SearchTabCounts | undefined = isSearching && !loading && !error
-    ? { show: searchShows.length, movie: searchMovies.length }
-    : undefined;
+  const aramaSayilari: SearchTabCounts | undefined = isSearching ? {
+    show: sekmeler.show.loading || sekmeler.show.error ? undefined : searchShows.length,
+    movie: sekmeler.movie.loading || sekmeler.movie.error ? undefined : searchMovies.length,
+  } : undefined;
 
   // Web: arama çubuğu artık `position: sticky` ile DEĞİL, mobildeki
   // `renderPinnedBar()` ile AYNI güvenilir desende — listenin/grid'in
@@ -171,7 +174,7 @@ export default function ExploreScreen() {
       </View>
 
       <View style={styles.headerContainerWeb}>
-        {isSearching && !loading && currentData.length === 0 && (
+        {isSearching && !loading && !error && currentData.length === 0 && (
           <Text style={styles.emptyText}>{t('common:noResults')}</Text>
         )}
       </View>
@@ -193,6 +196,7 @@ export default function ExploreScreen() {
           loading={loading}
           loadingMore={loadingMore}
           error={error}
+          onRetry={() => tekrarDene(activeTab)}
           onEndReached={fetchMore}
           header={renderDesktopScrollHeader()}
           refreshControl={refreshControl}
@@ -219,14 +223,14 @@ export default function ExploreScreen() {
     return (
       <KesfetListesi
         data={sekmeVerisi(sekme)}
-        loading={loading}
-        error={error}
+        loading={sekmeler[sekme].loading}
+        error={sekmeler[sekme].error}
         isSearching={isSearching}
         etkin={aktif ? { loadingMore, loadMoreFailed, fetchMore, retryLoadMore, refreshing, onRefresh } : undefined}
         digerSekme={digerSayi > 0 ? { ad: sekmeAdi(diger), sayi: digerSayi, git: () => setActiveTab(diger) } : null}
         progressStatuses={sekme === 'show' ? progressStatuses : undefined}
         altBosluk={insets.bottom + 100}
-        onRetry={onRefresh}
+        onRetry={() => tekrarDene(sekme)}
       />
     );
   };

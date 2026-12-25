@@ -224,14 +224,17 @@ export const getTraktClient = async () => {
     timeout: 20000,
   });
 
-  // Devre kesici (Circuit Breaker): bir endpoint art arda başarısız oluyorsa
-  // (bkz. response interceptor'daki onFailure çağrıları) bu istek AĞA HİÇ
-  // GÖNDERİLMEDEN anında reddedilir — "OPEN sırasında reject immediately,
-  // queue'ye gitme" davranışı. Her istek başlarken kendi endpoint anahtarını
-  // config'e işler ki response interceptor'da hangi breaker'ın güncelleneceği
-  // (başarı/başarısızlık) bilinsin.
+  // Devre kesici: uç art arda düşüyorsa istek AĞA GÖNDERİLMEDEN reddedilir. Anahtar config'e yazılır
+  // ki yanıt tarafı hangi kesiciyi güncelleyeceğini bilsin.
   instance.interceptors.request.use((config) => {
     guncel.dogrula();
+    // `sonTarih` (yalnız detay okumaları): oturum beklemesinden ve her yeniden denemeden sonra kalan süre.
+    const sonTarih = (config as typeof config & { sonTarih?: number }).sonTarih;
+    if (sonTarih !== undefined) {
+      const kalan = sonTarih - Date.now();
+      if (kalan <= 0) return Promise.reject(new Error('Trakt istek süresi doldu.'));
+      config.timeout = Math.min(config.timeout || Infinity, kalan);
+    }
     const key = normalizeEndpointKey(config.url || '');
     if (!getCircuitBreaker(key).canRequest()) {
       return Promise.reject(
@@ -341,19 +344,16 @@ export const getTraktClient = async () => {
         }
       }
 
-      // 429 Too Many Requests (Rate Limit) Koruması — üstel geri çekilme (jitter'lı)
-      // + devre kesici. ESKİ DAVRANIŞ: sabit 2.5s bekleyip SINIRSIZ tekrar
-      // deniyordu — endpoint kalıcı olarak 429 dönüyorsa istemci sonsuza kadar
-      // aynı hızda vurmaya devam ederdi. Artık her 429'da breaker'a bir
-      // başarısızlık işlenir; art arda 5 başarısızlık sonrası breaker OPEN'a
-      // geçer ve bir sonraki deneme (request interceptor'da) ağa hiç
-      // gönderilmeden anında reddedilir — bu döngü kendiliğinden durur.
+      // 429: üstel geri çekilme (jitter'lı) + devre kesici. Sınırsız sabit aralıklı deneme YOK: art arda
+      // 5 başarısızlıkta kesici açılır ve sonraki deneme ağa gitmeden reddedilir, döngü kendiliğinden durur.
       if (error.response?.status === 429) {
         if (breakerKey) getCircuitBreaker(breakerKey).onFailure();
 
         const attempt = ((originalRequest._retryAttempt = (originalRequest._retryAttempt || 0) + 1));
         const retryAfter = error.response.headers?.['retry-after'];
         const delay = calculateBackoffDelay(attempt - 1, retryAfter);
+        const { sonTarih } = originalRequest;
+        if (sonTarih !== undefined && Date.now() + delay >= sonTarih) return Promise.reject(error);
         console.warn(`[Trakt API] 429 Rate Limit aşıldı (deneme ${attempt}). ${delay}ms sonra tekrar denenecek...`);
         // Akışı bozmaz (otomatik tekrar denenir) ama Geliştirici Paneli'nin
         // "Uyarı" sayacı için anlamlı — kalıcı hata DEĞİL, gerçek bir uyarı.
@@ -362,6 +362,7 @@ export const getTraktClient = async () => {
         });
 
         await wait(delay);
+        if (sonTarih !== undefined && Date.now() >= sonTarih) return Promise.reject(error);
         return instance(originalRequest);
       }
 

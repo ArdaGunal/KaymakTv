@@ -215,10 +215,11 @@ test('dizi sayfası: geç biten puan yalnız kendi bölümünün penceresini kap
     const bos = () => ({}); const isler = [];
     const is = () => { const b = beklet(); isler.push(b); return b.soz; };
     const magaza = { showProgressMap: {}, userRatingsEpisodes: [101, 102].map((n) => ({ rating: 4, episode: { ids: { trakt: n } } })) };
-    const e = ekranOrtami(t, { params: { id: '33-dark' }, gercek: ['DetayKaydirma'], sahte: {
+    const e = ekranOrtami(t, { params: { id: '33-dark' }, gercek: ['DetayKaydirma', 'ParcaDurumu'], sahte: {
       '../../components/detail/DetayKaydirma': { default: ({ children }) => children },
       '../../components/SectionErrorBoundary': { default: ({ children }) => children },
-      '../../hooks/useShowDetail': { useShowDetail: () => ({ mediaData: { summary: { ids: { trakt: 33, slug: 'dark' }, title: 'Dark' } }, computedSeasons: [], isLoading: false }) },
+      '../../hooks/useShowDetail': { useShowDetail: () => ({ mediaData: { summary: { ids: { trakt: 33, slug: 'dark' }, title: 'Dark' }, cast: [], related: [] }, computedSeasons: [], isLoading: false,
+        parcalar: { sezonlar: 'tamam', kadro: 'tamam', benzerler: 'tamam' } }) },
       '../../hooks/useShowDetailHandlers': { useShowDetailHandlers: () => ({ handleRateEpisode: is, handleRemoveEpisodeRating: is }) },
       '../../hooks/useMediaReviews': { useMediaReviews: bos }, '../../hooks/useShowTmdbGorselleri': { useShowTmdbGorselleri: bos },
       '../../context/LibraryContext': { useLibrarySelector: (f) => f(magaza), useLibraryActions: bos },

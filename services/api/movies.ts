@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { OKUMA_SURESI, type OkumaSecenegi } from '../../utils/okumaSuresi';
 import { getTraktClient } from './traktClient';
 // 🆕 L7+ — film katalog uçları da Pi'nin önbellekli geçidinden geçiyor.
 // Desen ve geri düşüş sözleşmesi shows.ts ile BİREBİR aynı; gerekçeler
@@ -24,6 +25,7 @@ export const getTrendingMovies = async (page = 1, limit = 7, force = false) => {
   try {
     const response = await axios.get(TRAKT_PROXY_URL, {
       params: { endpoint: '/movies/trending', extended: 'full', page, limit },
+      timeout: OKUMA_SURESI.trend,
     });
     trendingMoviesCache.set(page, { data: response.data, fetchedAt: Date.now() });
     return response.data;
@@ -33,15 +35,16 @@ export const getTrendingMovies = async (page = 1, limit = 7, force = false) => {
   }
 };
 
-export const getMovieSummary = async (movieId: number | string) => {
+export const getMovieSummary = async (movieId: number | string, secenek?: OkumaSecenegi) => {
   const lang = dilKodu(i18n.language);
   try {
     const ham = await fetchCatalogOrFallback(
       'L7/getMovieSummary',
       `/movies/${movieId}`,
       { extended: 'full', translations: lang },
-      async () => (await (await getTraktClient()).get(`/movies/${movieId}?extended=full&translations=${lang}`)).data,
-      { movieId: String(movieId) }
+      async (config) => (await (await getTraktClient()).get(`/movies/${movieId}?extended=full&translations=${lang}`, config)).data,
+      { movieId: String(movieId) },
+      secenek?.sureMs
     );
     return ham;
   } catch (error) {
@@ -50,17 +53,18 @@ export const getMovieSummary = async (movieId: number | string) => {
   }
 };
 
-export const getRelatedMovies = async (movieId: number | string) => {
+export const getRelatedMovies = async (movieId: number | string, secenek?: OkumaSecenegi) => {
   try {
     return await fetchCatalogOrFallback(
       'L7/getRelatedMovies',
       `/movies/${movieId}/related`,
       { extended: 'full' },
-      async () => (await (await getTraktClient()).get(`/movies/${movieId}/related?extended=full`)).data,
-      { movieId: String(movieId) }
+      async (config) => (await (await getTraktClient()).get(`/movies/${movieId}/related?extended=full`, config)).data,
+      { movieId: String(movieId) },
+      secenek?.sureMs
     );
   } catch (error) {
     console.error(`Trakt API Hatasi (getRelatedMovies - ${movieId}):`, error);
-    return [];
+    throw error;
   }
 };

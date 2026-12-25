@@ -24,6 +24,7 @@ import IncelemeNotu from '../../components/reviews/IncelemeNotu';
 import { useAppBack } from '../../hooks/useAppBack';
 import { useDetailLayout } from '../../hooks/useDetailLayout';
 import DetailWebLayout from '../../components/detail/DetailWebLayout';
+import ParcaDurumu from '../../components/detail/ParcaDurumu';
 import MediaCast from '../../components/MediaCast';
 import HorizontalMediaList from '../../components/HorizontalMediaList';
 import MediaCommentsSection from '../../components/reviews/MediaCommentsSection';
@@ -81,7 +82,7 @@ export default function MovieDetailScreen() {
   const { traktId: traktIdNum } = parseMediaSlug(idStr as string);
 
   // `refreshData` → `LoadFailedState.onRetry` (bkz. app/show/[id].tsx'teki aynı not).
-  const { mediaData, images, fragman, isLoading, hasError, isCircuitBreakerError, refreshData } = useMovieDetail(traktIdNum, tmdbId as string);
+  const { mediaData, images, fragman, isLoading, hasError, isCircuitBreakerError, refreshData, parcalar, parcayiYenile } = useMovieDetail(traktIdNum, tmdbId as string);
   const movieData = useTmdbBasliklari(mediaData.summary, 'movie');
   const castData = mediaData.cast;
   const relatedMovies = mediaData.related;
@@ -237,16 +238,22 @@ export default function MovieDetailScreen() {
   );
 
   const castSection = (
-    <SectionErrorBoundary label="movie-cast">
-      <MediaCast cast={castData} />
-    </SectionErrorBoundary>
+    <ParcaDurumu baslik={t('castTitle')} durum={parcalar.kadro} yenile={() => parcayiYenile('kadro')}>
+      <SectionErrorBoundary label="movie-cast">
+        <MediaCast cast={castData} />
+      </SectionErrorBoundary>
+    </ParcaDurumu>
   );
 
-  const relatedSection = relatedMovies && relatedMovies.length > 0 ? (
-    <SectionErrorBoundary label="movie-related">
-      <HorizontalMediaList title={t('relatedMovies')} data={relatedMovies} type="movie" />
-    </SectionErrorBoundary>
-  ) : null;
+  const relatedSection = (
+    <ParcaDurumu baslik={t('relatedMovies')} durum={parcalar.benzerler} yenile={() => parcayiYenile('benzerler')}>
+      {relatedMovies.length > 0 ? (
+        <SectionErrorBoundary label="movie-related">
+          <HorizontalMediaList title={t('relatedMovies')} data={relatedMovies} type="movie" />
+        </SectionErrorBoundary>
+      ) : null}
+    </ParcaDurumu>
+  );
 
   const overlays = (
     <>
@@ -276,7 +283,7 @@ export default function MovieDetailScreen() {
                 <View style={[styles.webBlock, styles.webAction]}>{watchAction}</View>
                 <View style={styles.webBlock}>{commentsSection}</View>
                 <View style={[styles.webBlock, styles.webFlush]}>{castSection}</View>
-                {relatedSection ? <View style={[styles.webBlock, styles.webFlush]}>{relatedSection}</View> : null}
+                {(parcalar.benzerler !== 'tamam' || relatedMovies.length > 0) && <View style={[styles.webBlock, styles.webFlush]}>{relatedSection}</View>}
               </>
             }
           />

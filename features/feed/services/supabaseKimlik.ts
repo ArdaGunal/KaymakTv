@@ -72,22 +72,36 @@ async function belgeIste(oturumTokeni: string): Promise<AlinanBelge> {
   // süre ömürden düşülmüş olur (hata yönü: biraz erken yenilemek).
   const alis = saatOku();
   const denetci = new AbortController();
-  const zamanlayici = setTimeout(() => denetci.abort(), ISTEK_SINIRI_MS);
-  let res: Response;
-  try {
-    res = await fetch(`${KAYMAK_WORKER_URL}/auth/supabase-token`, {
+  const oku = async () => {
+    const res = await fetch(`${KAYMAK_WORKER_URL}/auth/supabase-token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ traktAccessToken: oturumTokeni }),
       signal: denetci.signal,
     });
+    const veri = await res.json().catch((error) => {
+      if (error?.name === 'SyntaxError') return null;
+      throw error;
+    });
+    return { res, veri };
+  };
+  let yanit: Awaited<ReturnType<typeof oku>>;
+  let zamanlayici: ReturnType<typeof setTimeout>;
+  const sinir = new Promise<never>((_, reject) => {
+    zamanlayici = setTimeout(() => {
+      reject(new Error('Belge süresi doldu.'));
+      denetci.abort();
+    }, ISTEK_SINIRI_MS);
+  });
+  try {
+    yanit = await Promise.race([oku(), sinir]);
   } catch (error) {
-    // Ağ hatası ya da sınır aşımı → geçici.
+    // Başlık veya gövde kesilirse bir kez daha dene.
     throw new BelgeHatasi(`supabase-token ağ: ${(error as Error)?.message ?? error}`, null, true);
   } finally {
-    clearTimeout(zamanlayici);
+    clearTimeout(zamanlayici!);
   }
-  const veri = await res.json().catch(() => null);
+  const { res, veri } = yanit;
   if (!res.ok || !veri?.success || typeof veri.token !== 'string') {
     const mesaj = `supabase-token ${res.status} ${veri?.code ?? ''}`.trim();
     throw new BelgeHatasi(mesaj, res.status, GECICI_DURUMLAR.includes(res.status));

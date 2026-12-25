@@ -170,14 +170,13 @@ interface ExploreWebGridProps {
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
+  onRetry: () => void;
   onEndReached: () => void;
   header: React.ReactElement;
   refreshControl: React.ReactElement<any>;
   screenWidth: number;
   onScroll?: (offsetY: number) => void;
-  /** bkz. hooks/useExplore.ts'teki `loadMoreFailed` başlığı — sonsuz istek
-   * döngüsünü kıran kapı. Bu true iken `onEndReached` artık otomatik
-   * tetiklenmiyor, kullanıcıya görünür bir "Tekrar Dene" gösterilir. */
+  /** Sonsuz istek kapısı (hooks/useExplore.ts): true iken otomatik istek yok, «Tekrar Dene» görünür. */
   loadMoreFailed: boolean;
   onRetryLoadMore: () => void;
 }
@@ -193,6 +192,7 @@ const ExploreWebGrid = React.forwardRef<FlatList<any>, ExploreWebGridProps>(func
   loading,
   loadingMore,
   error,
+  onRetry,
   onEndReached,
   header,
   refreshControl,
@@ -206,6 +206,14 @@ const ExploreWebGrid = React.forwardRef<FlatList<any>, ExploreWebGridProps>(func
   const totalGapWidth = CARD_GAP * (COLUMN_COUNT - 1);
   const availableWidth = Math.min(screenWidth, 1280) - containerPadding * 2;
   const cardWidth = Math.floor((availableWidth - totalGapWidth) / COLUMN_COUNT);
+  const hata = error && !loading ? (
+    <View style={styles.centerState}>
+      <Text style={styles.errorText}>{error}</Text>
+      <TouchableOpacity style={styles.loadMoreRetryBtn} onPress={onRetry} activeOpacity={0.8}>
+        <Text style={styles.loadMoreRetryBtnText}>{t('common:retry')}</Text>
+      </TouchableOpacity>
+    </View>
+  ) : null;
 
   return (
     <FlatList
@@ -221,7 +229,7 @@ const ExploreWebGrid = React.forwardRef<FlatList<any>, ExploreWebGridProps>(func
       contentContainerStyle={[styles.gridContainer, { paddingHorizontal: containerPadding }]}
       columnWrapperStyle={styles.columnWrapper}
       showsVerticalScrollIndicator={false}
-      ListHeaderComponent={header}
+      ListHeaderComponent={<>{header}{data.length > 0 ? hata : null}</>}
       onScroll={onScroll ? (e) => onScroll(e.nativeEvent.contentOffset.y) : undefined}
       scrollEventThrottle={16}
       onEndReached={onEndReached}
@@ -233,9 +241,6 @@ const ExploreWebGrid = React.forwardRef<FlatList<any>, ExploreWebGridProps>(func
             <ActivityIndicator size="small" />
           </View>
         ) : loadMoreFailed ? (
-          // Otomatik yeniden deneme BİLİNÇLİ OLARAK yok (bkz. useExplore.ts
-          // `showLoadMoreFailed` başlığı) — sessizlik kabul edilemez (AI_RULES
-          // §2), bu yüzden açık bir "Tekrar Dene" gösteriliyor.
           <View style={styles.loadMoreFailedBox}>
             <Text style={styles.loadMoreFailedText}>{t('media:exploreLoadMoreFailed', 'Devamı yüklenemedi.')}</Text>
             <TouchableOpacity style={styles.loadMoreRetryBtn} onPress={onRetryLoadMore} activeOpacity={0.8}>
@@ -247,11 +252,7 @@ const ExploreWebGrid = React.forwardRef<FlatList<any>, ExploreWebGridProps>(func
       ListEmptyComponent={
         loading ? (
           <PosterGridSkeleton columns={COLUMN_COUNT} cardWidth={cardWidth} aspectRatio={2 / 3} gap={CARD_GAP} paddingHorizontal={containerPadding} />
-        ) : error ? (
-          <View style={styles.centerState}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        ) : null
+        ) : hata
       }
     />
   );

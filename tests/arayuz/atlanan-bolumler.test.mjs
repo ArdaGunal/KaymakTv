@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yardimci from '../yardimci.js';
+import { tsLoader } from '../ts-test-loader.mjs';
+import { bekleyenYanit, bosalt, miniReact } from '../mini-react.mjs';
 import { atlananBolumler } from '../../utils/atlananBolumler.ts';
 
 const { baslat } = yardimci;
@@ -85,9 +87,34 @@ T.H('M419 kaynak denetimleri');
 T.ok('Null/eksik ilerleme "dizi bitti" SAYILMIYOR', /if \(newProgress && !newProgress\.next_episode && !newProgress\.catalogIncomplete\b/.test(dugme));
 T.ok('Diyalog dalinda kilit acik kaliyor',
   /performCheckIn = async \(planlanan[^)]*\) => \{\s+if \(!guncel\(\)\) return;\s+setIsCheckLoading\(true\);/.test(kanca));
-const kesfet = fs.readFileSync(path.join(KOK, 'hooks', 'useExplore.ts'), 'utf8');
-T.ok('Arama yolunda refreshing kapaniyor',
-  (kesfet.match(/setRefreshing\(false\)/g) || []).length >= 2);
+const R = miniReact();
+const aramalar = [];
+const { useExplore } = tsLoader(KOK, {
+  react: R,
+  'react-i18next': { useTranslation: () => ({ t: (a) => a, i18n: { language: 'tr' } }) },
+  '../context/AuthContext': { useAuth: () => ({ isGuest: true }) },
+  '../services/traktApi': {
+    getTrendingShows: async () => [],
+    getTrendingMovies: async () => [],
+    searchTrakt: () => {
+      const yanit = bekleyenYanit();
+      aramalar.push(yanit);
+      return yanit.soz;
+    },
+  },
+})('hooks/useExplore.ts');
+const kesfet = R.baglan(useExplore);
+kesfet().setSearchQuery('a');
+for (const yanit of aramalar) yanit.coz([]);
+await bosalt();
+const aramaYenilemesi = kesfet().onRefresh();
+aramalar[2].coz([]);
+await bosalt();
+const digeriBekleniyor = kesfet().refreshing;
+aramalar[3].reddet(new Error('ag'));
+await aramaYenilemesi;
+T.ok('Arama yenilemesi iki istek de bitince, biri dusse bile kapanir', digeriBekleniyor && !kesfet().refreshing);
+R.ayir();
 const kart = fs.readFileSync(path.join(KOK, 'components', 'ShowCard.tsx'), 'utf8');
 const izgara = fs.readFileSync(path.join(KOK, 'components', 'explore', 'ExploreWebGrid.tsx'), 'utf8');
 T.ok('Iki "+" dugmesinde de misafir kapisi var',

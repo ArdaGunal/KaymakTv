@@ -5,6 +5,7 @@ import { listeDavetiniCoz, type ListeDaveti } from '../../../utils/listeDaveti';
 import { profilYamasiOnayIsterMi } from '../../../utils/kuralOnayi';
 import { askiYanitiCoz, type AskiBilgisi } from '../../../utils/hesapAskisi';
 import { tekUcus } from '../../../utils/tekUcus';
+import { sureyleSinirla } from '../../../utils/okumaSuresi';
 
 // Profil güncelleme (kullanıcı adı + Google profil fotoğrafı kabul/red) —
 // Google-only kullanıcı onboarding'i VE Ayarlar/Hesap'tan sonraki
@@ -154,23 +155,28 @@ async function getMyProfileTekil(traktAccessToken: string): Promise<MyProfile> {
 export async function setAccountPrivacy(
   traktAccessToken: string,
   isPrivate: boolean
-): Promise<{ isPrivate: boolean; onaylananIstek: number }> {
+): Promise<{ isPrivate: boolean; onaylananIstek: number; belirsiz?: false } | { belirsiz: true; onaylananIstek: 0 }> {
+  const sureMs = 30_000;
+  const belirsiz = { belirsiz: true, onaylananIstek: 0 } as const;
   if (!KAYMAK_WORKER_URL) throw new Error('EXPO_PUBLIC_KAYMAK_WORKER_URL tanımlı değil.');
   let response;
   try {
-    response = await axios.post(
+    response = await sureyleSinirla(axios.post(
       `${KAYMAK_WORKER_URL}/account/privacy`,
       { traktAccessToken, isPrivate },
-      { headers: { 'Content-Type': 'application/json' }, timeout: 10000 }
-    );
+      { headers: { 'Content-Type': 'application/json' }, timeout: sureMs }
+    ), sureMs);
   } catch (error: any) {
-    if (error?.response?.data) response = error.response;
-    else throw error;
+    // Yanıt yoksa istek sunucuda tamamlanmış olabilir: ne başarı ne ret denir.
+    if (!error?.response) return belirsiz;
+    response = error.response;
   }
-  if (!response.data?.success) {
+  const { status, data } = response;
+  if ((status >= 400 && status < 500 && status !== 408) || (status === 200 && data?.success === false)) {
     throw new Error(response.data?.message || 'Gizlilik ayarı kaydedilemedi.');
   }
-  return { isPrivate: !!response.data.isPrivate, onaylananIstek: Number(response.data.onaylananIstek) || 0 };
+  if (status !== 200 || data?.success !== true || typeof data.isPrivate !== 'boolean') return belirsiz;
+  return { isPrivate: data.isPrivate, onaylananIstek: Number(data.onaylananIstek) || 0 };
 }
 
 export class ProfileUpdateError extends Error {

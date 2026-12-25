@@ -38,7 +38,24 @@ export function miniReact() {
       slots[k] = { fn, deps };
       return fn;
     },
+    useMemo(fn, deps) {
+      const k = i++;
+      const s = slots[k];
+      if (s && deps.every((d, j) => Object.is(d, s.deps[j]))) return s.v;
+      const v = fn();
+      slots[k] = { v, deps };
+      return v;
+    },
+    useSyncExternalStore(aboneOl, oku) {
+      const [, tazele] = R.useState(0);
+      R.useEffect(() => aboneOl(() => tazele((n) => n + 1)), [aboneOl]);
+      return oku();
+    },
     baglan(hook) { bilesen = hook; R.ciz(); return () => son; },
+    ayir() {
+      for (const s of slots) s?.temiz?.();
+      slots = [];
+    },
     ciz() {
       cizerken = true;
       do {
@@ -69,3 +86,9 @@ export function sahteZaman() {
 
 /** Söz kuyruğu boşalsın (mikro görevler). */
 export const bosalt = () => new Promise((r) => setImmediate(r));
+
+export function bekleyenYanit() {
+  let coz, reddet;
+  const soz = new Promise((resolve, reject) => { coz = resolve; reddet = reject; });
+  return { soz, coz, reddet };
+}

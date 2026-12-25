@@ -1,149 +1,67 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { getEpisodeDetail, getShowSummary } from '../services/traktApi';
 import { getEpisodeStill } from '../services/tmdbApi';
 import { cacheManager } from '../utils/cacheManager';
+import { OKUMA_SURESI, sureyleSinirla } from '../utils/okumaSuresi';
+import { showDetayAnahtari } from './useDetayParcalari';
 
-interface EpisodeMediaData {
-  detail: any;
-  stillUrl: string | null;
-  cast: any[];
-  /** Dizinin TMDB kimliği — URL'de yoksa (paylaşım linki) burada çözülür. */
-  showTmdbId: number | null;
-}
+const bos = {
+  detail: null as any, stillUrl: null as string | null, cast: [] as any[], showTmdbId: null as number | null,
+};
 
+// Sayfa yalnız bölümün KENDİ verisini bekler. O gelmezse `hasError` (🔴 Y17: yoksa ekran «Tarih yok»
+// diye sahte veri çizer). Görsel ve kadro süslemedir, sonradan eklenir; kimlik paylaşım linkinde özetten çözülür.
 export const useEpisodeDetail = (
   showId: string | string[] | undefined,
   showTmdbId: string | string[] | undefined,
   season: string | string[] | undefined,
-  episode: string | string[] | undefined
+  episode: string | string[] | undefined,
 ) => {
-  const [mediaData, setMediaData] = useState<EpisodeMediaData>({
-    detail: null,
-    stillUrl: null,
-    cast: [],
-    showTmdbId: null
-  });
-  const [isLoading, setIsLoading] = useState(true);
-  /**
-   * 🔴 Y17: bu alan EKSİKTİ ve ekran hata durumunda SAHTE VERİ çiziyordu.
-   *
-   * `getEpisodeDetail` başarısız olduğunda `detail` null kalıyor, ekran ise
-   * `episodeData?.title || t('episodeNum')` gibi fallback'lerle sayfayı
-   * BAŞARIYLA AÇILMIŞ gibi çiziyordu: "Bölüm 5 · Henüz özet yok · Tarih yok".
-   * Daha kötüsü `first_aired` boş kaldığı için "TBA" rozeti çıkıyor ve
-   * "İzledim" butonu tamamen kayboluyordu — yani Trakt çöktüğü için
-   * kullanıcıya "bu bölüm henüz yayınlanmadı" deniyordu. Boş ekrandan kötü:
-   * uygulama YALAN söylüyordu.
-   */
-  const [hasError, setHasError] = useState(false);
-  // Y22 (F15 cihaz testi, HISTORY Madde 194): devre kesici reddi de
-  // `hasError`'a düşüyordu ve `LoadFailedState` gerçek ağ hatasıyla AYNI
-  // genel mesajı gösteriyordu. Devre 5 art arda hatada 30sn boyunca isteği
-  // ağa hiç göndermez (bkz. utils/circuitBreaker.ts) — kullanıcı internet
-  // geri geldikten sonra "Tekrar Dene"ye bassa bile devre süresi dolana
-  // kadar aynı hatayı görüyor ve "tekrar dene çalışmıyor" sanıyordu.
-  const [isCircuitBreakerError, setIsCircuitBreakerError] = useState(false);
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [deneme, setDeneme] = useState(0);
+  const [id, tmdb, sNum, eNum] = [showId, showTmdbId, season, episode].map((alan) => parseInt(String(alan), 10) || 0);
+  const gecerli = !!id && !!String(season ?? '').trim() && !!eNum;
+  const kapsam = useMemo(() => ({}), [id, tmdb, sNum, eNum, deneme, gecerli]);
+  const ilk = () => ({ kapsam, mediaData: bos, isLoading: gecerli, hasError: false, isCircuitBreakerError: false });
+  const [durum, setDurum] = useState(ilk);
 
   useEffect(() => {
-    let isMounted = true;
-    
-    if (!showId || !season || !episode) {
-      setIsLoading(false);
-      return;
-    }
-
-    const loadData = async () => {
-      setIsLoading(true);
-      setHasError(false);
-      setIsCircuitBreakerError(false);
-      try {
-        const traktIdNum = parseInt(showId as string, 10);
-        const tmdbIdNum = showTmdbId ? parseInt(showTmdbId as string, 10) : NaN;
-        const sNum = parseInt(season as string, 10);
-        const eNum = parseInt(episode as string, 10);
-
-        // Fetch cast and backdrop from Show Cache — useShowDetail'in yazdığı
-        // güncel anahtarla aynı olmalı, aksi halde burası hep boş döner.
-        const cacheKey = `@show_detail_v3_${traktIdNum}`;
-        const cachedShowContent = await cacheManager.get<any>(cacheKey);
-        
-        let castData: any[] = [];
-        let fallbackBackdrop = null;
-        
-        if (cachedShowContent) {
-          if (cachedShowContent.cast) {
-            castData = cachedShowContent.cast.slice(0, 5);
-          }
-          if (cachedShowContent.summary?.images?.backdrop) {
-            fallbackBackdrop = cachedShowContent.summary.images.backdrop;
-          }
-        }
-
-        // 2.6.5 madde 6: paylaşım linkinde `?showTmdbId=` YOK → görsel hiç
-        // istenmiyordu. Kimlik önce dizi önbelleğinden, yoksa dizi özetinden
-        // (katalog geçidi) — bölüm detayıyla AYNI turda, sayfa iki kez yüklenmez.
-        const tmdbKimligi: Promise<number> = !isNaN(tmdbIdNum)
-          ? Promise.resolve(tmdbIdNum)
-          : Number(cachedShowContent?.summary?.ids?.tmdb)
-            ? Promise.resolve(Number(cachedShowContent.summary.ids.tmdb))
-            : getShowSummary(traktIdNum).then((s: any) => Number(s?.ids?.tmdb) || NaN).catch(() => NaN);
-
-        // Yorumlar bu batch'te DEĞİL — bilinçli (S12, yukarıdaki not).
-        const results = await Promise.allSettled([
-          getEpisodeDetail(traktIdNum, sNum, eNum),
-          tmdbKimligi.then((tid) => (!isNaN(tid) ? getEpisodeStill(tid, sNum, eNum) : null)),
-          tmdbKimligi
-        ]);
-
-        const detailRes = results[0].status === 'fulfilled' ? results[0].value : null;
-        let stillRes = results[1].status === 'fulfilled' ? results[1].value : null;
-        const cozulenTmdbId = results[2].status === 'fulfilled' && !isNaN(results[2].value) ? results[2].value : null;
-
-        if (!stillRes) {
-          stillRes = fallbackBackdrop;
-        }
-
-        // Bölümün KENDİ verisi gelmediyse bu bir hatadır. `stillUrl` ve `cast`
-
-        // eksikliği hata DEĞİL — onlar süsleme, fallback'leri var.
-
-        if (isMounted && !detailRes) {
-          setHasError(true);
-          if (results[0].status === 'rejected' && (results[0].reason as any)?.isCircuitBreakerRejection) {
-            setIsCircuitBreakerError(true);
-          }
-        }
-
-
-        if (isMounted) {
-          setMediaData(prev => ({
-            ...prev,
-            detail: detailRes,
-            stillUrl: stillRes,
-            cast: castData,
-            showTmdbId: cozulenTmdbId
-          }));
-        }
-      } catch (e) {
-        console.error('Error loading episode detail:', e);
-        if (isMounted) {
-          setHasError(true);
-          if ((e as any)?.isCircuitBreakerRejection) setIsCircuitBreakerError(true);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
+    let aktif = true;
+    setDurum(ilk());
+    if (!gecerli) return;
+    const guncelle = (veri: Partial<typeof bos>, ek?: Partial<typeof durum>) => {
+      if (aktif) setDurum((onceki) => ({ ...onceki, ...ek, mediaData: { ...onceki.mediaData, ...veri } }));
     };
+    const sureMs = OKUMA_SURESI.bolum;
+    void sureyleSinirla(getEpisodeDetail(id, sNum, eNum, { sureMs }), sureMs)
+      .then((detail) => guncelle({ detail }, { isLoading: false, hasError: !detail }))
+      .catch((error) => guncelle({}, { isLoading: false, hasError: true, isCircuitBreakerError: !!error?.isCircuitBreakerRejection }));
 
-    loadData();
-    
-    return () => { isMounted = false; };
-  }, [showId, showTmdbId, season, episode, refreshTrigger]);
+    const onbellek = sureyleSinirla(cacheManager.get<any>(showDetayAnahtari + id), sureMs).catch(() => null);
+    void onbellek.then((kayit) => {
+      guncelle({ cast: Array.isArray(kayit?.cast) ? kayit.cast.slice(0, 5) : [] });
+    });
+    void (async () => {
+      let stillUrl = null;
+      try {
+        const ozetSuresi = OKUMA_SURESI.ozet;
+        let kimlik = tmdb || Number((await onbellek)?.summary?.ids?.tmdb);
+        if (!aktif) return;
+        if (!kimlik) {
+          const ozet: any = await sureyleSinirla(getShowSummary(id, { sureMs: ozetSuresi }), ozetSuresi);
+          kimlik = Number(ozet?.ids?.tmdb);
+        }
+        if (aktif && kimlik) {
+          guncelle({ showTmdbId: kimlik });
+          stillUrl = await sureyleSinirla(getEpisodeStill(kimlik, sNum, eNum), OKUMA_SURESI.tmdb);
+        }
+      } catch {
+        // Görsel gelmezse dizi arka planı kullanılır.
+      }
+      if (aktif) guncelle({ stillUrl: stillUrl || (await onbellek)?.summary?.images?.backdrop || null });
+    })();
+    return () => { aktif = false; };
+  }, [kapsam]);
 
-  const refreshData = () => setRefreshTrigger(prev => prev + 1);
-
-  return { mediaData, isLoading, hasError, isCircuitBreakerError, refreshData };
+  const { mediaData, isLoading, hasError, isCircuitBreakerError } = durum.kapsam === kapsam ? durum : ilk();
+  return { mediaData, isLoading, hasError, isCircuitBreakerError, refreshData: () => setDeneme((n) => n + 1) };
 };

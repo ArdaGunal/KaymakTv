@@ -14,6 +14,7 @@ import MediaCommentsSection from '../../components/reviews/MediaCommentsSection'
 import { useScrollToComment } from '../../hooks/useScrollToComment';
 import SectionErrorBoundary from '../../components/SectionErrorBoundary';
 import { formatEpisodeCode } from '../../utils/formatEpisodeCode';
+import ParcaDurumu from '../../components/detail/ParcaDurumu';
 import MediaCast from '../../components/MediaCast';
 import { useLibrary } from '../../context/LibraryContext';
 import { getProgressBarColor } from '../../utils/progressBarColor';
@@ -256,29 +257,31 @@ export default function EpisodeDetailScreen() {
               </>
             }
             rail={
-              <SeasonsRailWeb
-                seasons={railData.computedSeasons || []}
-                tumSezonlar={railEvren.tumSezonlar}
-                iskeletSezonlar={railEvren.iskeletSezonlar}
-                showMedia={railData.mediaData?.summary}
-                showTraktId={traktIdNum}
-                showSlug={showSlug}
-                showTitle={showName}
-                showTmdbId={showTmdbId as string}
-                expandedSeasons={expandedSeasons}
-                onToggleSeason={(n) => setExpandedSeasons((prev) => ({ ...prev, [n]: !prev[n] }))}
-                onSelectEpisode={(ep, seasonNumber) => {
-                  // Bu ekranda "bolum secenekleri" modali yok — ray bir GEZINME
-                  // araci, o yuzden secim dogrudan o bolume goturur (buton olu
-                  // kalmasin).
-                  const epId = ep?.ids?.trakt;
-                  if (!epId) return;
-                  const epSlug = generateEpisodeSlug(traktIdNum, showSlug, showName, seasonNumber, ep.number, epId);
-                  router.push(`/episode/${epSlug}${showTmdbId ? `?showTmdbId=${showTmdbId}` : ''}`);
-                }}
-                activeSeasonNumber={season}
-                activeEpisodeNumber={episode}
-              />
+              <ParcaDurumu baslik={t('media:seasons')} durum={railData.parcalar.sezonlar} yenile={() => railData.parcayiYenile('sezonlar')}>
+                <SeasonsRailWeb
+                  seasons={railData.computedSeasons || []}
+                  tumSezonlar={railEvren.tumSezonlar}
+                  iskeletSezonlar={railEvren.iskeletSezonlar}
+                  showMedia={railData.mediaData?.summary}
+                  showTraktId={traktIdNum}
+                  showSlug={showSlug}
+                  showTitle={showName}
+                  showTmdbId={showTmdbId as string}
+                  expandedSeasons={expandedSeasons}
+                  onToggleSeason={(n) => setExpandedSeasons((prev) => ({ ...prev, [n]: !prev[n] }))}
+                  onSelectEpisode={(ep, seasonNumber) => {
+                    // Bu ekranda "bolum secenekleri" modali yok — ray bir GEZINME
+                    // araci, o yuzden secim dogrudan o bolume goturur (buton olu
+                    // kalmasin).
+                    const epId = ep?.ids?.trakt;
+                    if (!epId) return;
+                    const epSlug = generateEpisodeSlug(traktIdNum, showSlug, showName, seasonNumber, ep.number, epId);
+                    router.push(`/episode/${epSlug}${showTmdbId ? `?showTmdbId=${showTmdbId}` : ''}`);
+                  }}
+                  activeSeasonNumber={season}
+                  activeEpisodeNumber={episode}
+                />
+              </ParcaDurumu>
             }
           />
         </ScrollView>

@@ -50,6 +50,14 @@ export default function KesfetListesi({
 }: KesfetListesiProps) {
   const { t } = useTranslation(['media', 'common']);
   const aramadaBos = isSearching && !loading && !error && data.length === 0;
+  const hata = error && !loading ? (
+    <View style={styles.hata}>
+      <Text style={styles.hataMetin}>{error}</Text>
+      <TouchableOpacity style={styles.tekrarDugme} onPress={onRetry}>
+        <Text style={styles.tekrarDugmeMetin}>{t('common:retry')}</Text>
+      </TouchableOpacity>
+    </View>
+  ) : null;
 
   return (
     <FlatList
@@ -77,7 +85,7 @@ export default function KesfetListesi({
               </TouchableOpacity>
             ) : null}
           </View>
-        ) : null
+        ) : data.length > 0 ? hata : null
       }
       ListFooterComponent={
         etkin?.loadingMore ? (
@@ -106,14 +114,7 @@ export default function KesfetListesi({
       ListEmptyComponent={
         loading ? (
           <MediaRowSkeleton paddingHorizontal={0} />
-        ) : error ? (
-          <View style={styles.hata}>
-            <Text style={styles.hataMetin}>{error}</Text>
-            <TouchableOpacity style={styles.tekrarDugme} onPress={onRetry}>
-              <Text style={styles.tekrarDugmeMetin}>{t('common:retry')}</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null
+        ) : hata
       }
     />
   );

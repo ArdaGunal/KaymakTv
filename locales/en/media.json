@@ -1,4 +1,5 @@
 {
+  "parcaYuklenemedi": "Couldn't load.",
   "activityDeleteConfirmMessage": "Are you sure you want to delete this activity? This action cannot be undone.",
   "activityDeleteConfirmTitle": "Delete Activity",
   "activityDeleteError": "There was a problem deleting the activity/activities. Please try again.",

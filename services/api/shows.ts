@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { OKUMA_SURESI, type OkumaSecenegi } from '../../utils/okumaSuresi';
 import { getTraktClient } from './traktClient';
 import { fetchCatalogOrFallback } from './traktCatalogClient';
 import i18n from '../../locales/index';
@@ -30,6 +31,7 @@ export const getTrendingShows = async (page = 1, limit = 7, force = false) => {
   try {
     const response = await axios.get(TRAKT_PROXY_URL, {
       params: { endpoint: '/shows/trending', extended: 'full', page, limit },
+      timeout: OKUMA_SURESI.trend,
     });
     trendingShowsCache.set(page, { data: response.data, fetchedAt: Date.now() });
     return response.data;
@@ -39,7 +41,7 @@ export const getTrendingShows = async (page = 1, limit = 7, force = false) => {
   }
 };
 
-export const getShowSummary = async (showId: number) => {
+export const getShowSummary = async (showId: number, secenek?: OkumaSecenegi) => {
   const lang = dilKodu(i18n.language);
   try {
     // 🆕 L7+: geçitten geçer, geçit çalışmazsa eski yola düşer
@@ -50,8 +52,9 @@ export const getShowSummary = async (showId: number) => {
       'L7/getShowSummary',
       `/shows/${showId}`,
       { extended: 'full', translations: lang },
-      async () => (await (await getTraktClient()).get(`/shows/${showId}?extended=full&translations=${lang}`)).data,
-      { showId: String(showId) }
+      async (config) => (await (await getTraktClient()).get(`/shows/${showId}?extended=full&translations=${lang}`, config)).data,
+      { showId: String(showId) },
+      secenek?.sureMs
     );
     // 🔴 Çeviri İKİ yola da uygulanır — geçit ham Trakt yanıtını döner,
     // eski yol da artık ham dönüyor. Dönüşüm tek yerde.
@@ -62,7 +65,7 @@ export const getShowSummary = async (showId: number) => {
   }
 };
 
-export const getShowSeasons = async (showId: number) => {
+export const getShowSeasons = async (showId: number, secenek?: OkumaSecenegi) => {
   // 🆕 LazyFetch L7: bu çağrı KATALOG verisidir (kimseye ait değil) ve
   // L7'ye kadar Pi'yi hiç görmüyordu. Ölçülen kazanç: 610 ms → 2,4 ms.
   // L7+ turunda elle yazılmış geçit+geri düşüş bloğu
@@ -73,8 +76,9 @@ export const getShowSeasons = async (showId: number) => {
       'L7/getShowSeasons',
       `/shows/${showId}/seasons`,
       { extended: 'full,episodes' },
-      async () => (await (await getTraktClient()).get(`/shows/${showId}/seasons?extended=full,episodes`)).data,
-      { showId: String(showId) }
+      async (config) => (await (await getTraktClient()).get(`/shows/${showId}/seasons?extended=full,episodes`, config)).data,
+      { showId: String(showId) },
+      secenek?.sureMs
     );
   } catch (error) {
     console.error(`Trakt API Hatasi (getShowSeasons - ${showId}):`, error);
@@ -82,14 +86,15 @@ export const getShowSeasons = async (showId: number) => {
   }
 };
 
-export const getRelatedShows = async (showId: number) => {
+export const getRelatedShows = async (showId: number, secenek?: OkumaSecenegi) => {
   try {
     return await fetchCatalogOrFallback(
       'L7/getRelatedShows',
       `/shows/${showId}/related`,
       { extended: 'full', limit: '10' },
-      async () => (await (await getTraktClient()).get(`/shows/${showId}/related?extended=full&limit=10`)).data,
-      { showId: String(showId) }
+      async (config) => (await (await getTraktClient()).get(`/shows/${showId}/related?extended=full&limit=10`, config)).data,
+      { showId: String(showId) },
+      secenek?.sureMs
     );
   } catch (error) {
     console.error(`Trakt API Hatasi (getRelatedShows - ${showId}):`, error);
@@ -97,18 +102,19 @@ export const getRelatedShows = async (showId: number) => {
   }
 };
 
-export const getEpisodeDetail = async (showId: number, season: number, episode: number) => {
+export const getEpisodeDetail = async (showId: number, season: number, episode: number, secenek?: OkumaSecenegi) => {
   const lang = dilKodu(i18n.language);
   try {
     const ham = await fetchCatalogOrFallback(
       'L7/getEpisodeDetail',
       `/shows/${showId}/seasons/${season}/episodes/${episode}`,
       { extended: 'full', translations: lang },
-      async () =>
+      async (config) =>
         (await (await getTraktClient()).get(
-          `/shows/${showId}/seasons/${season}/episodes/${episode}?extended=full&translations=${lang}`
+          `/shows/${showId}/seasons/${season}/episodes/${episode}?extended=full&translations=${lang}`, config
         )).data,
-      { showId: String(showId), bolum: `S${season}E${episode}` }
+      { showId: String(showId), bolum: `S${season}E${episode}` },
+      secenek?.sureMs
     );
     return ham;
   } catch (error) {

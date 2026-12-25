@@ -23,7 +23,8 @@
 // kullanıcıların dizi ekranını kırabilirdi. Bayrak kapalıyken bu dosya
 // zaten hiç devreye girmez.
 
-import axios from 'axios';
+import axios, { type AxiosRequestConfig } from 'axios';
+import { sureyleSinirla } from '../../utils/okumaSuresi';
 import { logWarning } from '../../utils/errorLog';
 
 // `TMDB_PROXY_URL` ile BİREBİR aynı desen (services/tmdbApi.ts:12):
@@ -87,16 +88,17 @@ const logCatalogConfigOnce = () => {
  * @throws Pi'ye ulaşılamazsa / geçit reddederse — çağıran taraf ESKİ yola
  *         düşmekle yükümlü (bkz. `shows.ts` `getShowSeasons`).
  */
-export const fetchTraktCatalog = async (endpoint: string, params: Record<string, string> = {}) => {
+export const fetchTraktCatalog = async (endpoint: string, params: Record<string, string> = {}, sureMs?: number) => {
   logCatalogConfigOnce();
 
-  const response = await axios.get(CATALOG_URL, {
+  const istek = axios.get(CATALOG_URL, {
     params: { ...params, endpoint },
     // Katalog verisi büyük olabiliyor (ölçüm: Breaking Bad sezonları
     // 63 KB ham) ve Pi soğukken Trakt'a gidiyor. Yine de bir üst sınır
     // şart: sonsuz bekleyen bir istek, dizi ekranını kilitli bırakırdı.
-    timeout: 15000,
+    timeout: sureMs ?? 15000,
   });
+  const response = await (sureMs === undefined ? istek : sureyleSinirla(istek, sureMs));
   return response.data;
 };
 
@@ -138,17 +140,19 @@ export const fetchCatalogOrFallback = async <T>(
   etiket: string,
   endpoint: string,
   params: Record<string, string>,
-  eskiYol: () => Promise<T>,
-  etiketler: Record<string, string> = {}
+  eskiYol: (config?: AxiosRequestConfig & { sonTarih: number }) => Promise<T>,
+  etiketler: Record<string, string> = {},
+  sureMs?: number
 ): Promise<T> => {
   // 🔴 Bayrak KAPALIYKEN de bir kez raporlanır — kapalıyken hiç hata
   // oluşmayacağı için panel boş kalır ve "sorun yok" ile "hiç denenmedi"
   // ayırt edilemezdi (yukarıdaki teşhis notu).
   logCatalogConfigOnce();
 
+  const sonTarih = sureMs === undefined ? undefined : Date.now() + sureMs;
   if (isTraktCatalogViaPiEnabled()) {
     try {
-      return (await fetchTraktCatalog(endpoint, params)) as T;
+      return (await fetchTraktCatalog(endpoint, params, sureMs === undefined ? undefined : Math.floor(sureMs * 2 / 3))) as T;
     } catch (error) {
       // `logWarning` → yalnızca cihazdaki günlük + Geliştirici Paneli;
       // Discord'a GİTMEZ (teşhis gürültüsü operasyon kanalını kirletmesin).
@@ -157,5 +161,8 @@ export const fetchCatalogOrFallback = async <T>(
     }
   }
 
-  return eskiYol();
+  if (sonTarih === undefined) return eskiYol();
+  const kalan = sonTarih - Date.now();
+  if (kalan <= 0) throw new Error('Trakt istek süresi doldu.');
+  return sureyleSinirla(eskiYol({ sonTarih, timeout: kalan }), kalan);
 };

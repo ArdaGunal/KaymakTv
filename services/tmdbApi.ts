@@ -1,3 +1,4 @@
+import { OKUMA_SURESI } from '../utils/okumaSuresi';
 import axios from 'axios';
 import i18n from '../locales/index';
 import { DESTEKLENEN_DILLER, dilKodu, yerelEtiket } from '../locales/diller';
@@ -109,10 +110,10 @@ const yedekleSonuclandir = async (type: 'show' | 'movie', tmdbId: number, cacheK
 
 // TMDB'ye HER ZAMAN proxy üzerinden gidilir (native dahil) — anahtar yalnızca
 // sunucu tarafında (`server.js` → `TMDB_API_KEY`) tutulur.
-export const fetchFromTmdb = async (endpoint: string, params: any = {}, timeout?: number) => {
+export const fetchFromTmdb = async (endpoint: string, params: any = {}, timeout = OKUMA_SURESI.tmdb) => {
   return axios.get(TMDB_PROXY_URL, {
     params: { ...params, endpoint },
-    ...(timeout === undefined ? {} : { timeout }),
+    timeout,
   });
 };
 
@@ -302,7 +303,7 @@ export const getMovieBackdrop = async (tmdbId: number): Promise<string | null> =
   }
 };
 
-export const getTmdbCast = async (tmdbId: number, type: 'tv' | 'movie'): Promise<any[]> => {
+export const getTmdbCastStrict = async (tmdbId: number, type: 'tv' | 'movie'): Promise<any[]> => {
   const cacheKey = `@tmdb_cast_cache_${type}_${tmdbId}`;
   
   if (memoryCache.has(cacheKey)) {
@@ -314,8 +315,8 @@ export const getTmdbCast = async (tmdbId: number, type: 'tv' | 'movie'): Promise
       language: yerelEtiket(i18n.language)
     });
     
-    // Convert TMDB format to the expected Trakt-like format for MediaCast
-    const cast = response.data.cast?.map((c: any) => ({
+    if (!Array.isArray(response.data?.cast)) throw new Error('TMDB kadrosu okunamadı.');
+    const cast = response.data.cast.map((c: any) => ({
       characters: [c.character],
       person: {
         name: c.name,
@@ -324,14 +325,18 @@ export const getTmdbCast = async (tmdbId: number, type: 'tv' | 'movie'): Promise
           profiles: [{ file_path: c.profile_path }]
         }
       }
-    })) || [];
+    }));
     
     memoryCache.set(cacheKey, cast);
     return cast;
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.response?.status !== 404) throw error;
     return [];
   }
 };
+
+export const getTmdbCast = (tmdbId: number, type: 'tv' | 'movie'): Promise<any[]> =>
+  getTmdbCastStrict(tmdbId, type).catch(() => []);
 
 export const getEpisodeTmdbCast = async (tmdbId: number, season: number, episode: number): Promise<any[]> => {
   if (!tmdbId || isNaN(tmdbId)) return [];
