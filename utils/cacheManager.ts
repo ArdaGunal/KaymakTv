@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CACHE_TTL } from './cacheTTL';
+import { dilsizKayitMi } from './icerikOnbellekAnahtari';
 
 const CACHE_PREFIXES = [
   '@show_detail_',
@@ -48,6 +49,16 @@ export const cacheManager = {
       } catch (e) {
         console.error('Failed to clean cache or save data after cleanup:', e);
       }
+    }
+  },
+
+  /** Önceki sürümlerin artık okunmayan dilsiz kayıtları cihazda birikmesin. */
+  async eskiKayitlariSil(): Promise<void> {
+    try {
+      const eskiler = (await AsyncStorage.getAllKeys()).filter(dilsizKayitMi);
+      if (eskiler.length > 0) await AsyncStorage.multiRemove(eskiler);
+    } catch (e) {
+      console.warn('[Cache] Eski kayıtlar silinemedi:', e);
     }
   },
 

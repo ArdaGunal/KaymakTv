@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { izlemeRozeti } from '../utils/izlemeSayisi';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { ChevronDown, ChevronUp, Check, CheckCheck, RotateCcw, Trash2 } from './icons';
@@ -62,18 +62,6 @@ export default function SeasonAccordion({
   const airedInSeason = seasonProgress?.aired || 0;
   const isSeasonWatched = !!seasonProgress && airedInSeason > 0 && seasonProgress.completed >= airedInSeason;
 
-  // 🆕 M420 — sezonda VAR OLAN ve YAYINLANMIŞ bölüm numaraları. Bu liste
-  // katalogdan geliyor (ekran zaten çizmek için kullanıyor) ve "öncekileri de
-  // işaretleyeyim mi?" sorusunun ilerleme kaydını beklememesini sağlıyor:
-  // yeni eklenen dizide o kayıt ilk işaretlemeden 2-3 sn SONRA geliyor.
-  const yayinlanmisNumaralar = useMemo(
-    () => (season.episodes || [])
-      .filter((ep: any) => bolumYayinlandiMi(ep, season.aired_episodes || 0))
-      .map((ep: any) => ep.number)
-      .filter((n: any) => typeof n === 'number'),
-    [season.episodes, season.aired_episodes],
-  );
-
   const seasonLabel = season.number === 0
     ? t('specials', 'Özel Bölümler')
     : t('seasonNum', { number: season.number });
@@ -82,30 +70,42 @@ export default function SeasonAccordion({
   const sezon = useSezonIsaretleme({
     season, showTraktId, seasonLabel, isSeasonWatched, tumSezonlar, showMedia, iskeletSezonlar,
   });
+  const { yayinlanan: yayinlanmisNumaralar } = sezon;
+  const acilabilir = !!season.episodes?.length;
+  const acik = acilabilir && isExpanded;
+  const baslikTarihi = season.first_aired ? new Date(season.first_aired) : null;
 
   return (
     <View style={[styles.seasonContainer, Platform.OS !== 'web' && styles.nativeSeasonContainer]}>
       <TouchableOpacity
-        style={[styles.seasonHeader, Platform.OS !== 'web' && styles.nativeSeasonHeader, !isExpanded && { borderBottomLeftRadius: 15, borderBottomRightRadius: 15 }]}
-        onPress={onToggle}
+        style={[styles.seasonHeader, Platform.OS !== 'web' && styles.nativeSeasonHeader, !acik && { borderBottomLeftRadius: 15, borderBottomRightRadius: 15 }]}
+        onPress={acilabilir ? onToggle : undefined}
+        disabled={!acilabilir}
         activeOpacity={0.7}
       >
-        <Text style={[styles.seasonTitle, Platform.OS !== 'web' && styles.nativeSeasonTitle]}>
-          {season.number === 0 ? t('specials', 'Özel Bölümler') : t('seasonNum', { number: season.number })}
-        </Text>
+        <View style={styles.baslikMetni}>
+          <Text style={[styles.seasonTitle, Platform.OS !== 'web' && styles.nativeSeasonTitle]}>{seasonLabel}</Text>
+          {season.duyuruldu && (
+            <Text style={styles.episodeDate}>
+              {t('media:seasonAnnounced') + ' · ' + (baslikTarihi && baslikTarihi.getTime() > Date.now()
+                ? baslikTarihi.toLocaleDateString(yerelEtiket(i18n.language))
+                : t('media:seasonDateTba'))}
+            </Text>
+          )}
+        </View>
         <View style={styles.seasonHeaderRight}>
-           <TouchableOpacity
+           {yayinlanmisNumaralar.length > 0 && <TouchableOpacity
               onPress={sezon.sezonDugmesi}
               style={[styles.markSeasonBtn, isSeasonWatched && styles.markSeasonBtnWatched]}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
            >
               <CheckCheck color={nativeColor('text', "#ffffff")} size={20} />
-           </TouchableOpacity>
-           {isExpanded ? <ChevronUp color={nativeColor('muted', "#a3a3a3")} /> : <ChevronDown color={nativeColor('muted', "#a3a3a3")} />}
+           </TouchableOpacity>}
+           {acilabilir && (acik ? <ChevronUp color={nativeColor('muted', "#a3a3a3")} /> : <ChevronDown color={nativeColor('muted', "#a3a3a3")} />)}
         </View>
       </TouchableOpacity>
 
-      {isExpanded && season.episodes && (
+      {acik && (
         <View style={styles.episodesList}>
           {season.episodes.map((ep: any) => {
              const isWatchedLocal = ep.isWatchedLocal;
@@ -238,6 +238,7 @@ const styles = StyleSheet.create({
         } as any 
       : {}),
   },
+  baslikMetni: { flexShrink: 1 },
   seasonTitle: {
     fontSize: 16,
     fontWeight: 'bold',

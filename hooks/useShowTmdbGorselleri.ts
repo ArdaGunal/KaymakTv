@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { dilKodu } from '../locales/diller';
 import { getShowBackdrop, getShowPoster } from '../services/tmdbApi';
 import { useFragman } from './useFragman';
 
@@ -8,32 +10,35 @@ import { useFragman } from './useFragman';
  * İkisi paralel, ekran kapandıysa yazılmaz, hata yalnız loglanır. Fragman ayrı: dili izler.
  */
 export function useShowTmdbGorselleri(etkinTmdbId: string | number | null | undefined) {
-  const [backdrop, setBackdrop] = useState<string | null>(null);
-  const [poster, setPoster] = useState<string | null>(null);
+  const { i18n } = useTranslation();
+  const dil = dilKodu(i18n.language);
+  const tmdbId = parseInt(String(etkinTmdbId), 10) || 0;
+  const kapsam = useMemo(() => ({}), [tmdbId, dil]);
+  const [arkaPlan, setBackdrop] = useState<{ tmdbId: number; url: string | null }>();
+  const [afis, setPoster] = useState<{ kapsam: object; url: string | null }>();
   const fragman = useFragman('tv', etkinTmdbId);
 
   useEffect(() => {
-    let isMounted = true;
-    const fetchTmdb = async () => {
-      if (etkinTmdbId) {
-        const tmdbIdNum = parseInt(String(etkinTmdbId), 10);
-        try {
-          const [bd, pst] = await Promise.all([
-            getShowBackdrop(tmdbIdNum),
-            getShowPoster(tmdbIdNum)
-          ]);
-          if (isMounted) {
-            setBackdrop(bd);
-            setPoster(pst);
-          }
-        } catch (error) {
-          console.error('TMDB veri çekme hatası (show detail):', error);
-        }
-      }
-    };
-    fetchTmdb();
-    return () => { isMounted = false; };
-  }, [etkinTmdbId]);
+    if (!tmdbId) return;
+    let aktif = true;
+    void getShowBackdrop(tmdbId)
+      .then((url) => { if (aktif) setBackdrop({ tmdbId, url }); })
+      .catch((error) => console.error('TMDB dizi arka planı alınamadı:', error));
+    return () => { aktif = false; };
+  }, [tmdbId]);
 
-  return { backdrop, poster, fragman };
+  useEffect(() => {
+    if (!tmdbId) return;
+    let aktif = true;
+    void getShowPoster(tmdbId, dil)
+      .then((url) => { if (aktif) setPoster({ kapsam, url }); })
+      .catch((error) => console.error('TMDB dizi afişi alınamadı:', error));
+    return () => { aktif = false; };
+  }, [kapsam]);
+
+  return {
+    backdrop: arkaPlan?.tmdbId === tmdbId ? arkaPlan.url : null,
+    poster: afis?.kapsam === kapsam ? afis.url : null,
+    fragman,
+  };
 }

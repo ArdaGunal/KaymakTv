@@ -7,13 +7,13 @@ import { benzerleriKisalt, useDetayParcalari } from './useDetayParcalari';
 import type { OkumaSecenegi } from '../utils/okumaSuresi';
 
 const tanim = {
-  anahtar: '@movie_detail_v4_cache_',
+  tur: 'movie' as const,
   ttl: 24 * 60 * 60 * 1000,
   ozet: getMovieSummary,
   gecersizKil: invalidateMovieDetailCache,
   parcalar: {
-    kadro: async (_id: number, _secenek: OkumaSecenegi, tmdbId: number) =>
-      tmdbId ? getTmdbCastStrict(tmdbId, 'movie') : [],
+    kadro: async (_id: number, _secenek: OkumaSecenegi, tmdbId: number, dil: string) =>
+      tmdbId ? getTmdbCastStrict(tmdbId, 'movie', dil) : [],
     benzerler: async (id: number, secenek: OkumaSecenegi) =>
       benzerleriKisalt(await getRelatedMovies(id, secenek) as any[]),
   },
@@ -22,16 +22,16 @@ const bosGorseller = { backdrop: null, poster: null };
 
 export function useMovieDetail(traktIdNum: number, tmdbIdStr: string | string[] | undefined) {
   const urlTmdbId = parseInt(String(tmdbIdStr), 10) || 0;
-  const { summary, parca, deneme, ...durum } = useDetayParcalari(traktIdNum, urlTmdbId, tanim);
+  const { summary, parca, deneme, dil, ...durum } = useDetayParcalari(traktIdNum, urlTmdbId, tanim);
   const tmdbId = urlTmdbId || summary?.ids?.tmdb;
   const fragman = useFragman('movie', tmdbId, deneme);
-  const kapsam = useMemo(() => ({}), [traktIdNum, tmdbId, deneme]);
+  const kapsam = useMemo(() => ({}), [traktIdNum, tmdbId, deneme, dil]);
   const [gorseller, setGorseller] = useState<{ kapsam: object; backdrop: string | null; poster: string | null }>();
 
   useEffect(() => {
     if (!traktIdNum || !tmdbId) return;
     let aktif = true;
-    void Promise.all([getMovieBackdrop(tmdbId), getMoviePoster(tmdbId)])
+    void Promise.all([getMovieBackdrop(tmdbId, dil), getMoviePoster(tmdbId, dil)])
       .then(([backdrop, poster]) => { if (aktif) setGorseller({ kapsam, backdrop, poster }); })
       .catch(() => {});
     return () => { aktif = false; };

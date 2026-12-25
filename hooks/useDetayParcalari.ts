@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import uygulamaDili from '../locales/index';
+import { dilKodu } from '../locales/diller';
+import { detayAnahtari, detayAnahtarlari } from '../utils/icerikOnbellekAnahtari';
 import { cacheManager } from '../utils/cacheManager';
 import { OKUMA_SURESI, sureyleSinirla, type OkumaSecenegi } from '../utils/okumaSuresi';
 
 export type ParcaDurum = 'yukleniyor' | 'tamam' | 'dustu';
 type ParcaAdi = 'sezonlar' | 'kadro' | 'benzerler';
 type Parcalar<K extends ParcaAdi> = Record<K, any[]>;
-type Yukleyici = (id: number, secenek: OkumaSecenegi, tmdbId: number) => Promise<any[]>;
+type Yukleyici = (id: number, secenek: OkumaSecenegi, tmdbId: number, dil: string) => Promise<any[]>;
 type Tanim<K extends ParcaAdi> = {
-  anahtar: string;
+  tur: 'show' | 'movie';
   ttl?: number;
   ozet: (id: number, secenek: OkumaSecenegi) => Promise<any>;
   parcalar: Record<K, Yukleyici>;
@@ -19,7 +23,6 @@ const sureler = { sezonlar: OKUMA_SURESI.sezonlar, kadro: OKUMA_SURESI.tmdb, ben
 const bos: any[] = [];
 const yazmalar = new Map<string, Promise<void>>();
 
-export const showDetayAnahtari = '@show_detail_v3_';
 export const benzerleriKisalt = (liste: any[]) => liste.map((r) => ({
   title: r.title, language: r.language, original_title: r.original_title,
   ids: { trakt: r.ids?.trakt, tmdb: r.ids?.tmdb, slug: r.ids?.slug },
@@ -30,15 +33,18 @@ export const benzerleriKisalt = (liste: any[]) => liste.map((r) => ({
  * ayrı gelir, ayrı düşer, ayrı yenilenir (`parcayiYenile`).
  *  - `hasError` yalnız özet gelmeyince (Y17: «bulunamadı» değil «yüklenemedi»).
  *  - Düşen parça kayda YAZILMAZ (alan yok = bilinmiyor), gerçek boş yanıt `[]` yazılır.
- *  - `kapsam` yapıma bağlıdır: eski yapımın geç yanıtı ekrana da diske de yazılmaz.
+ *  - `kapsam` yapım ve dile bağlıdır: eski kapsamın geç yanıtı ekrana da diske de yazılmaz.
  */
 export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number, tanim: Tanim<K>) {
+  const { i18n } = useTranslation();
+  const dil = dilKodu(i18n.language);
+  const anahtar = detayAnahtari(tanim.tur, id, dil);
   const [deneme, setDeneme] = useState(0);
   const kapsam = useMemo(() => ({
     yenile: undefined as ((ad: K) => Promise<void>) | undefined,
     durdur: undefined as (() => void) | undefined,
     kapandi: false,
-  }), [id, tmdbId, deneme, tanim]);
+  }), [id, tmdbId, deneme, tanim, dil]);
   const adlar = Object.keys(tanim.parcalar) as K[];
   const ilkDurum = () => ({
     kapsam, summary: null as any, degerler: {} as Partial<Parcalar<K>>,
@@ -49,8 +55,9 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
   const guncel = durum.kapsam === kapsam ? durum : ilkDurum();
 
   useEffect(() => {
-    const anahtar = tanim.anahtar + id;
     let aktif = true;
+    // Trakt dili çağrı anında okur, önbellek beklerken dil değişmiş olabilir.
+    const guncelDil = () => aktif && dilKodu(uygulamaDili.language) === dil;
     kapsam.kapandi = false;
     kapsam.durdur = () => { aktif = false; kapsam.yenile = undefined; };
     const kapat = () => { kapsam.kapandi = true; kapsam.durdur?.(); };
@@ -61,13 +68,13 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
     const kayit: Partial<Parcalar<K>> = {};
     const siralar: Partial<Record<K, object>> = {};
     const sakla = () => {
-      if (!aktif || !summary) return;
+      if (!guncelDil() || !summary) return;
       const veri: Record<string, any> = { summary };
       for (const ad of adlar) {
         if (kayit[ad] !== undefined) veri[alanlar[ad]] = kayit[ad];
       }
       const yazma = Promise.resolve(yazmalar.get(anahtar))
-        .then(() => { if (aktif) return cacheManager.set(anahtar, veri); })
+        .then(() => { if (guncelDil()) return cacheManager.set(anahtar, veri); })
         .catch(() => {});
       yazmalar.set(anahtar, yazma);
       void yazma.then(() => { if (yazmalar.get(anahtar) === yazma) yazmalar.delete(anahtar); });
@@ -77,21 +84,21 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
       setDurum((onceki) => ({ ...onceki, degerler, parcalar: { ...onceki.parcalar, [ad]: parca } }));
     };
     const yukle = async (ad: K) => {
-      if (!aktif) return;
+      if (!guncelDil()) return;
       const sira = {};
       siralar[ad] = sira;
       delete kayit[ad];
       yayinla(ad, 'yukleniyor');
       const sureMs = sureler[ad];
       try {
-        const deger = await sureyleSinirla(tanim.parcalar[ad](id, { sureMs }, tmdbId || summary?.ids?.tmdb), sureMs);
-        if (!aktif || siralar[ad] !== sira) return;
+        const deger = await sureyleSinirla(tanim.parcalar[ad](id, { sureMs }, tmdbId || summary?.ids?.tmdb, dil), sureMs);
+        if (!guncelDil() || siralar[ad] !== sira) return;
         if (!Array.isArray(deger)) throw new Error('Detay parçası okunamadı.');
         Object.assign(kayit, { [ad]: deger });
         yayinla(ad, 'tamam');
         sakla();
       } catch {
-        if (!aktif || siralar[ad] !== sira) return;
+        if (!guncelDil() || siralar[ad] !== sira) return;
         yayinla(ad, 'dustu');
         sakla();
       }
@@ -105,7 +112,7 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
           Promise.resolve(yazmalar.get(anahtar)).then(() => cacheManager.get<Record<string, any>>(anahtar, tanim.ttl)),
           sureMs,
         );
-        if (!aktif) return;
+        if (!guncelDil()) return;
         kapsam.yenile = yukle;
         if (onbellek?.summary) {
           summary = onbellek.summary;
@@ -123,7 +130,7 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
           const kalan = sonTarih - Date.now();
           if (kalan <= 0) throw new Error('Özet süresi doldu.');
           summary = await sureyleSinirla(tanim.ozet(id, { sureMs: kalan }), kalan);
-          if (!aktif) return;
+          if (!guncelDil()) return;
           if (!summary) throw new Error('Özet okunamadı.');
           sakla();
         }
@@ -133,7 +140,7 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
           void yukle(kadro);
         }
       } catch (error: any) {
-        if (!aktif) return;
+        if (!guncelDil()) return;
         setDurum((onceki) => ({
           ...onceki, isLoading: false, hasError: true, isCircuitBreakerError: !!error?.isCircuitBreakerRejection,
         }));
@@ -149,6 +156,7 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
     isCircuitBreakerError: guncel.isCircuitBreakerError,
     parcalar: guncel.parcalar,
     deneme,
+    dil,
     parca: (ad: K) => guncel.degerler[ad] ?? bos,
     parcayiYenile: (ad: K) => kapsam.yenile?.(ad),
     refreshData: async () => {
@@ -156,9 +164,9 @@ export function useDetayParcalari<K extends ParcaAdi>(id: number, tmdbId: number
       const durdur = kapsam.durdur;
       durdur();
       kapsam.durdur = undefined;
-      await yazmalar.get(tanim.anahtar + id);
+      await Promise.all(detayAnahtarlari(tanim.tur, id).map((key) => yazmalar.get(key)));
       await tanim.gecersizKil(id);
-      // Kapsam kapanmışsa yenileme yeni yapıma taşınmaz.
+      // Kapsam kapanmışsa yenileme yeni yapım veya dile taşınmaz.
       if (!kapsam.kapandi) setDeneme((n) => n + 1);
     },
   };

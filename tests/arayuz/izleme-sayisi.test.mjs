@@ -170,7 +170,7 @@ T.ok('aylik grafik sunucu ozetinden (useIzlemeDonemleri)', /useIzlemeDonemleri\(
   const prog = oku('services', 'library', 'mutations', 'progress.ts');
   T.ok('markSeasonAsWatched tekrar=false, rewatchSeason tekrar=true',
     /markSeasonAsWatched = async[^\n]*\n\s*sezonuYaz\(showId, season, false,/.test(prog) && /rewatchSeason = async[^\n]*\n\s*sezonuYaz\(showId, season, true,/.test(prog));
-  T.ok('bitmis sezonda yeni satir yazilmaz (erken donus)', /if \(!tekrar && episodes && episodes\.length === 0\) return mevcutIlerleme\(showId\);/.test(prog));
+  T.ok('isaretlenecek bolumu kalmayan sezonda yeni satir yazilmaz (erken donus)', /if \(episodes\?\.length === 0\) return mevcutIlerleme\(showId\);/.test(prog));
   const handlers = oku('hooks', 'useShowDetailHandlers.ts');
   T.ok('olu handleMarkSeason / seasonLoading kalmadi', !/handleMarkSeason|seasonLoading|markSeasonAsWatched/.test(handlers));
 }

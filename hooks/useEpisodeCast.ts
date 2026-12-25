@@ -1,25 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { dilKodu } from '../locales/diller';
 import { getEpisodeTmdbCast } from '../services/tmdbApi';
 
+const bosKadro: any[] = [];
+
 export function useEpisodeCast(tmdbId: number | null | undefined, season: number, episode: number) {
-  const [cast, setCast] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const { i18n } = useTranslation();
+  const dil = dilKodu(i18n.language);
+  const gecerli = !!tmdbId && !isNaN(season) && !isNaN(episode);
+  const kapsam = useMemo(() => ({}), [tmdbId, season, episode, dil]);
+  const [sonuc, setSonuc] = useState<{ kapsam: object; cast: any[] }>();
 
   useEffect(() => {
     let isMounted = true;
     
-    if (!tmdbId || isNaN(season) || isNaN(episode)) return;
+    if (!gecerli) return;
 
     const fetchCast = async () => {
-      setIsLoading(true);
       try {
-        const episodeCast = await getEpisodeTmdbCast(tmdbId, season, episode);
-        if (isMounted) setCast(episodeCast);
+        const cast = await getEpisodeTmdbCast(tmdbId, season, episode, dil);
+        if (isMounted) setSonuc({ kapsam, cast });
       } catch (error) {
         console.error('Bölüm oyuncuları yüklenirken hata:', error);
-        if (isMounted) setCast([]);
-      } finally {
-        if (isMounted) setIsLoading(false);
+        if (isMounted) setSonuc({ kapsam, cast: bosKadro });
       }
     };
 
@@ -28,10 +32,10 @@ export function useEpisodeCast(tmdbId: number | null | undefined, season: number
     return () => {
       isMounted = false;
     };
-  }, [tmdbId, season, episode]);
+  }, [kapsam]);
 
   return {
-    cast,
-    isLoading,
+    cast: sonuc?.kapsam === kapsam ? sonuc.cast : bosKadro,
+    isLoading: gecerli && sonuc?.kapsam !== kapsam,
   };
 }

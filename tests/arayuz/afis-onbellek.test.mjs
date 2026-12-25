@@ -33,6 +33,7 @@ const load = tsLoader(root, {
   '../utils/cacheTTL': { CACHE_TTL: { LONG: 7 * 864e5 } },
 });
 const A = load('services/tmdbApi.ts');
+const { afisAnahtari } = load('utils/icerikOnbellekAnahtari.ts');
 
 T.H('Gecici hata (503 / 5xx / zaman asimi / ag) afisi "yok" diye SAKLAMAZ');
 for (const [ad, e, id] of [
@@ -81,12 +82,12 @@ const TRAKT = 'https://media.trakt.tv/images/shows/000/002/177/posters/medium/9c
 yedekler.set('show:501', TRAKT);
 sonraki = [{ poster_path: null }];
 T.ok('TMDB de yol yok -> Trakt yedegi doner', (await A.getShowPoster(501)) === TRAKT);
-T.ok('Kesin cevapta yedek KALICI saklanir (disk)', disk.get('@tmdb_poster_cache_show_501') === TRAKT && A.peekPosterCache('show', 501).url === TRAKT);
+T.ok('Kesin cevapta yedek KALICI saklanir (disk)', disk.get(afisAnahtari('show', 501, 'tr')) === TRAKT && A.peekPosterCache('show', 501).url === TRAKT);
 
 yedekler.set('movie:502', TRAKT);
 sonraki = [hata(503)];
 T.ok('🔴 Pi kotasi 503 -> Trakt yedegi doner (eskiden yer tutucu)', (await A.getMoviePoster(502)) === TRAKT);
-T.ok('Gecici hatada yedek YALNIZ oturumluk (diske yazilmaz)', A.peekPosterCache('movie', 502).url === TRAKT && !disk.has('@tmdb_poster_cache_movie_502'));
+T.ok('Gecici hatada yedek YALNIZ oturumluk (diske yazilmaz)', A.peekPosterCache('movie', 502).url === TRAKT && !disk.has(afisAnahtari('movie', 502, 'tr')));
 
 sonraki = [hata(0)];
 T.ok('Ag hatasi + yedek yok -> null, onbellege yazilmaz', (await A.getShowPoster(503)) === null && A.peekPosterCache('show', 503).hit === false);

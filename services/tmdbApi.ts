@@ -5,6 +5,7 @@ import { DESTEKLENEN_DILLER, dilKodu, yerelEtiket } from '../locales/diller';
 import { fragmanSec, type DilVideolari, type Fragman, type FragmanTuru } from '../utils/fragmanSec';
 import { cacheManager } from '../utils/cacheManager';
 import { CACHE_TTL } from '../utils/cacheTTL';
+import { afisAnahtari, tmdbDilAnahtari } from '../utils/icerikOnbellekAnahtari';
 import { traktAfisYedegi } from './afisYedek';
 
 // TMDB anahtarı istemciye ASLA gömülmez (`EXPO_PUBLIC_TMDB_API_KEY` KALDIRILDI
@@ -83,8 +84,8 @@ const setCachedData = async (key: string, value: string | null) => {
 // bu her seferinde bir spinner "flaş"ına yol açıyordu. Bu fonksiyon, tüketicinin
 // (MediaPoster) isLoading'e hiç geçmeden senkron olarak önbellek isabetini
 // kullanabilmesini sağlar.
-export const peekPosterCache = (type: 'show' | 'movie', tmdbId: number): { hit: boolean; url: string | null } => {
-  const cacheKey = `@tmdb_poster_cache_${type}_${tmdbId}`;
+export const peekPosterCache = (type: 'show' | 'movie', tmdbId: number, dil = dilKodu(i18n.language)): { hit: boolean; url: string | null } => {
+  const cacheKey = afisAnahtari(type, tmdbId, dil);
   if (memoryCache.has(cacheKey)) {
     return { hit: true, url: memoryCache.get(cacheKey) || null };
   }
@@ -117,15 +118,15 @@ export const fetchFromTmdb = async (endpoint: string, params: any = {}, timeout 
   });
 };
 
-export const getShowPoster = async (tmdbId: number): Promise<string | null> => {
-  const cacheKey = `@tmdb_poster_cache_show_${tmdbId}`;
+export const getShowPoster = async (tmdbId: number, dil = dilKodu(i18n.language)): Promise<string | null> => {
+  const cacheKey = afisAnahtari('show', tmdbId, dil);
 
   const cached = await getCachedData(cacheKey);
   if (cached) return cached;
 
   try {
     const response = await fetchFromTmdb(`/tv/${tmdbId}`, {
-      language: yerelEtiket(i18n.language) 
+      language: yerelEtiket(dil)
     });
 
     const posterPath = response.data.poster_path;
@@ -143,15 +144,15 @@ export const getShowPoster = async (tmdbId: number): Promise<string | null> => {
   }
 };
 
-export const getMoviePoster = async (tmdbId: number): Promise<string | null> => {
-  const cacheKey = `@tmdb_poster_cache_movie_${tmdbId}`;
+export const getMoviePoster = async (tmdbId: number, dil = dilKodu(i18n.language)): Promise<string | null> => {
+  const cacheKey = afisAnahtari('movie', tmdbId, dil);
 
   const cached = await getCachedData(cacheKey);
   if (cached) return cached;
 
   try {
     const response = await fetchFromTmdb(`/movie/${tmdbId}`, {
-      language: yerelEtiket(i18n.language)
+      language: yerelEtiket(dil)
     });
 
     const posterPath = response.data.poster_path;
@@ -245,10 +246,10 @@ export const getPersonPhoto = (profilePath: string | null): string | null => {
   return `https://image.tmdb.org/t/p/w276_and_h350_face${profilePath}`;
 };
 
-export const getEpisodeStill = async (tmdbId: number, season: number, episode: number): Promise<string | null> => {
+export const getEpisodeStill = async (tmdbId: number, season: number, episode: number, dil = dilKodu(i18n.language)): Promise<string | null> => {
   if (!tmdbId || isNaN(tmdbId)) return null;
 
-  const cacheKey = `@tmdb_still_cache_${tmdbId}_${season}_${episode}`;
+  const cacheKey = tmdbDilAnahtari('still', dil, tmdbId, season, episode);
 
   if (memoryCache.has(cacheKey)) {
     return memoryCache.get(cacheKey) || null;
@@ -256,7 +257,7 @@ export const getEpisodeStill = async (tmdbId: number, season: number, episode: n
 
   try {
     const response = await fetchFromTmdb(`/tv/${tmdbId}/season/${season}/episode/${episode}`, {
-      language: yerelEtiket(i18n.language)
+      language: yerelEtiket(dil)
     });
 
     const stillPath = response.data.still_path;
@@ -275,8 +276,8 @@ export const getEpisodeStill = async (tmdbId: number, season: number, episode: n
   }
 };
 
-export const getMovieBackdrop = async (tmdbId: number): Promise<string | null> => {
-  const cacheKey = `@tmdb_backdrop_cache_movie_${tmdbId}`;
+export const getMovieBackdrop = async (tmdbId: number, dil = dilKodu(i18n.language)): Promise<string | null> => {
+  const cacheKey = tmdbDilAnahtari('backdrop', dil, 'movie', tmdbId);
 
   if (memoryCache.has(cacheKey)) {
     return memoryCache.get(cacheKey) || null;
@@ -284,7 +285,7 @@ export const getMovieBackdrop = async (tmdbId: number): Promise<string | null> =
 
   try {
     const response = await fetchFromTmdb(`/movie/${tmdbId}`, {
-      language: yerelEtiket(i18n.language)
+      language: yerelEtiket(dil)
     });
 
     const backdropPath = response.data.backdrop_path;
@@ -303,8 +304,8 @@ export const getMovieBackdrop = async (tmdbId: number): Promise<string | null> =
   }
 };
 
-export const getTmdbCastStrict = async (tmdbId: number, type: 'tv' | 'movie'): Promise<any[]> => {
-  const cacheKey = `@tmdb_cast_cache_${type}_${tmdbId}`;
+export const getTmdbCastStrict = async (tmdbId: number, type: 'tv' | 'movie', dil = dilKodu(i18n.language)): Promise<any[]> => {
+  const cacheKey = tmdbDilAnahtari('cast', dil, type, tmdbId);
   
   if (memoryCache.has(cacheKey)) {
     return memoryCache.get(cacheKey) || [];
@@ -312,7 +313,7 @@ export const getTmdbCastStrict = async (tmdbId: number, type: 'tv' | 'movie'): P
   
   try {
     const response = await fetchFromTmdb(`/${type}/${tmdbId}/credits`, {
-      language: yerelEtiket(i18n.language)
+      language: yerelEtiket(dil)
     });
     
     if (!Array.isArray(response.data?.cast)) throw new Error('TMDB kadrosu okunamadı.');
@@ -338,10 +339,10 @@ export const getTmdbCastStrict = async (tmdbId: number, type: 'tv' | 'movie'): P
 export const getTmdbCast = (tmdbId: number, type: 'tv' | 'movie'): Promise<any[]> =>
   getTmdbCastStrict(tmdbId, type).catch(() => []);
 
-export const getEpisodeTmdbCast = async (tmdbId: number, season: number, episode: number): Promise<any[]> => {
+export const getEpisodeTmdbCast = async (tmdbId: number, season: number, episode: number, dil = dilKodu(i18n.language)): Promise<any[]> => {
   if (!tmdbId || isNaN(tmdbId)) return [];
   
-  const cacheKey = `@tmdb_cast_cache_ep_${tmdbId}_${season}_${episode}`;
+  const cacheKey = tmdbDilAnahtari('cast', dil, 'ep', tmdbId, season, episode);
   
   if (memoryCache.has(cacheKey)) {
     return memoryCache.get(cacheKey) || [];
@@ -349,10 +350,10 @@ export const getEpisodeTmdbCast = async (tmdbId: number, season: number, episode
   
   try {
     const response = await fetchFromTmdb(`/tv/${tmdbId}/season/${season}/episode/${episode}/credits`, {
-      language: yerelEtiket(i18n.language)
+      language: yerelEtiket(dil)
     });
     
-    // Convert TMDB format to the expected Trakt-like format for MediaCast
+    // MediaCast için TMDB kadrosunu Trakt biçimine dönüştür.
     const cast = (response.data.cast || []).concat(response.data.guest_stars || []).map((c: any) => ({
       characters: [c.character],
       person: {
@@ -364,7 +365,7 @@ export const getEpisodeTmdbCast = async (tmdbId: number, season: number, episode
       }
     }));
     
-    // Remove duplicates if guest_stars and cast overlap
+    // Kadro ve konuk oyunculardaki ortak kişileri birleştir.
     const uniqueCast = Array.from(new Map(cast.map((item: any) => [item.person.ids.tmdb, item])).values());
     
     memoryCache.set(cacheKey, uniqueCast);

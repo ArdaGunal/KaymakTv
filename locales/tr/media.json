@@ -249,6 +249,8 @@
   "seasonMarkError": "Sezon işaretlenirken bir hata oluştu.",
   "seasonNotAiredMsg": "{{season}} bölümleri henüz yayınlanmadığı için işaretlenemez.",
   "seasonNotAiredTitle": "Henüz Yayınlanmadı",
+  "seasonAnnounced": "Duyuruldu",
+  "seasonDateTba": "Tarih henüz belli değil",
   "seasonNum": "Sezon {{number}}",
   "seasonOptionsMsg": "{{season}} tamamen izlendi. Ne yapmak istersiniz?",
   "seasonOptionsTitle": "Sezon Seçenekleri",

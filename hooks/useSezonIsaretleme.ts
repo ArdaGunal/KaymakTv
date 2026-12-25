@@ -1,6 +1,6 @@
 import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
 import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLibraryActions } from '../context/LibraryContext';
 import { useAuth } from '../context/AuthContext';
@@ -44,11 +44,18 @@ export function useSezonIsaretleme({
   const [menuGorunur, setMenuGorunur] = useState(false);
   // Menü açıldığı andaki önceki-sezon planı (ilerleme o an mağazadan okunur).
   const [menuOncekiler, setMenuOncekiler] = useState<IsaretlemePlani[]>([]);
+  // M420 — katalog, yayınlanmış bölüm numaralarını ilerleme kaydından önce bilir.
+  // İlk işaretlemede kayıt 2-3 sn sonra geldiğinden önceki bölüm sorusu kataloğu kullanır.
+  const bolumler: { number?: number; first_aired?: string | null }[] = season.episodes || [];
+  const yayinlanan = useMemo(() => bolumler
+    .filter((b) => bolumYayinlandiMi(b, season.aired_episodes || 0))
+    .map((b) => b.number)
+    .filter((n): n is number => typeof n === 'number'), [season.episodes, season.aired_episodes]);
 
   // 🔴 M421 (denetim F) — dönen simge yok, iyimser durum doğru; çift basış görünmez kilitle.
   const mesgul = useRef(false);
   const calistir = async (is: () => Promise<any>) => {
-    if (mesgul.current) return;
+    if (mesgul.current || !yayinlanan.length) return;
     mesgul.current = true;
     const guncel = oturumKorumasiniAl();
     try {
@@ -72,10 +79,11 @@ export function useSezonIsaretleme({
 
   const tekrarIzle = () => {
     menuyuKapat();
-    calistir(() => rewatchSeason(showTraktId, season.number));
+    calistir(() => rewatchSeason(showTraktId, season.number, showMedia, iskeletSezonlar));
   };
 
   const sezonuGeriAl = async () => {
+    if (!yayinlanan.length) return;
     const guncel = oturumKorumasiniAl();
     menuyuKapat();
     // Bölüm/film onayıyla aynı: kaç izleme kaydının silineceği yazılır (tekrarlar dahil).
@@ -95,7 +103,11 @@ export function useSezonIsaretleme({
   };
 
   const sezonDugmesi = async () => {
-    if (mesgul.current) return;
+    if (mesgul.current || !season.episodes?.length) return;
+    if (!yayinlanan.length) {
+      notify(t('seasonNotAiredTitle'), t('seasonNotAiredMsg', { season: seasonLabel }));
+      return;
+    }
     if (isGuest) {
       notify(t('common:error'), t('common:guestRestrictedMessage', 'Bu işlemi gerçekleştirmek için giriş yapmalısınız.'));
       return;
@@ -109,16 +121,7 @@ export function useSezonIsaretleme({
       return;
     }
 
-    const bolumler: any[] = season.episodes || [];
-    const yayinlanan = bolumler
-      .filter((b) => bolumYayinlandiMi(b, season.aired_episodes || 0))
-      .map((b) => b.number)
-      .filter((n): n is number => typeof n === 'number');
     const yayinlanmamis = bolumler.length - yayinlanan.length;
-    if (yayinlanan.length === 0) {
-      notify(t('seasonNotAiredTitle'), t('seasonNotAiredMsg', { season: seasonLabel }));
-      return;
-    }
     // 1.0.1 Dal 5: izlenmiş bölüm yeniden gönderilmez — sunucuda sahte tekrar (`2x`) olurdu.
     // Onay metinleri hep yeni yazılacak sayıyı (`izlenmemis`) söyler: hiç izlenmemiş sezonda
     // «N bölümün tamamı», yarım sezonda «kalan N bölüm».
@@ -162,7 +165,8 @@ export function useSezonIsaretleme({
 
   return {
     sezonDugmesi,
-    menuGorunur,
+    yayinlanan,
+    menuGorunur: yayinlanan.length > 0 && menuGorunur,
     menuyuKapat,
     tekrarIzle,
     sezonuGeriAl,

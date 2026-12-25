@@ -247,6 +247,8 @@
   "seasonMarkError": "An error occurred while marking the season.",
   "seasonNotAiredMsg": "{{season}} can't be marked because its episodes haven't aired yet.",
   "seasonNotAiredTitle": "Not Aired Yet",
+  "seasonAnnounced": "Announced",
+  "seasonDateTba": "Date TBA",
   "seasonNum": "Season {{number}}",
   "seasonOptionsMsg": "{{season}} is fully watched. What would you like to do?",
   "seasonOptionsTitle": "Season Options",

@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { detayAnahtarlari } from '../../../utils/icerikOnbellekAnahtari';
 
 /**
  * Dizi/film detay ekranlarının kendi diskteki (AsyncStorage) önbelleklerini
- * hedefe yönelik olarak temizler.
+ * tüm diller ve eski dilsiz kayıt için hedefe yönelik olarak temizler.
  *
  * Sorun: `useShowDetail`/`useMovieDetail`'in `refreshData()` fonksiyonu
  * eskiden yalnızca bir React state sayacını (`refreshTrigger`) artırıyordu —
@@ -20,18 +21,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * — en kötü ihtimalle bir sonraki doğal TTL dolumuna kadar eski davranış sürer,
  * bu da zaten önceki durumdu (regresyon yok).
  */
-export const invalidateShowDetailCache = async (showId: number): Promise<void> => {
+const detayOnbelleginiSil = async (tur: 'show' | 'movie', id: number): Promise<void> => {
   try {
-    await AsyncStorage.removeItem(`@show_detail_v3_${showId}`);
+    await AsyncStorage.multiRemove(detayAnahtarlari(tur, id));
   } catch {
     // yoksay — bir sonraki TTL dolumunda kendiliğinden tazelenir.
   }
 };
 
-export const invalidateMovieDetailCache = async (movieId: number): Promise<void> => {
-  try {
-    await AsyncStorage.removeItem(`@movie_detail_v4_cache_${movieId}`);
-  } catch {
-    // yoksay
-  }
-};
+export const invalidateShowDetailCache = (showId: number) => detayOnbelleginiSil('show', showId);
+export const invalidateMovieDetailCache = (movieId: number) => detayOnbelleginiSil('movie', movieId);

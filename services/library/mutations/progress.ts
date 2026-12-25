@@ -36,6 +36,12 @@ function compactSkeleton(seasons?: any[] | null) {
     })),
   }));
 }
+const bolumsuz = (sezon: any) => Array.isArray(sezon?.episodes) && sezon.episodes.length === 0;
+const sezonBul = (sezonlar: any[] | null | undefined, numara: number) => sezonlar?.find((s) => s?.number === numara);
+/** Bölümü olmadığı BİLİNEN (yalnız duyurulmuş) sezon. Katalog sezonu tanıyorsa söz onundur: ilerleme kaydı eski olabilir. */
+const bolumsuzSezon = (iskelet: any[] | null | undefined, ilerleme: any, numara: number) =>
+  bolumsuz(sezonBul(iskelet, numara) ?? sezonBul(ilerleme?.seasons, numara));
+
 const saveIntent = async (draft: WatchedDraft, metric: string) => {
   const guncel = oturumKorumasiniAl();
   try { return await queueWatched(draft); }
@@ -80,14 +86,16 @@ export const rewatchEpisode = async (showId: number, season: number, episode: nu
 const sezonuYaz = async (showId: number, season: number, tekrar: boolean, mediaData?: any, iskeletSezonlar?: any[] | null) => {
   const guncel = oturumKorumasiniAl();
   const watchedAt = new Date().toISOString();
-  const base = useLibraryStore.getState().showProgressMap[showId] || iskeletKur(iskeletSezonlar);
-  const episodes = sezonunIsaretlenecekleri(base, season, watchedAt, tekrar);
-  // Sezon biliniyor ve izlenmemiş yayınlanmış bölüm yok: yazılacak bir şey yok.
-  if (!tekrar && episodes && episodes.length === 0) return mevcutIlerleme(showId);
+  const ilerleme = useLibraryStore.getState().showProgressMap[showId];
+  if (bolumsuzSezon(iskeletSezonlar, ilerleme, season)) return mevcutIlerleme(showId);
+  const kayitVar = ilerleme && !bolumsuz(sezonBul(ilerleme.seasons, season));
+  const episodes = sezonunIsaretlenecekleri(kayitVar ? ilerleme : iskeletKur(iskeletSezonlar), season, watchedAt, tekrar);
+  // Sezon biliniyor ve yazılacak yayınlanmış bölüm yok.
+  if (episodes?.length === 0) return mevcutIlerleme(showId);
   await saveIntent({
     mediaType: 'show', mediaId: showId, watchedAt,
     // Sezon yerelde bilinmiyorsa sezon düzeyi istek (sunucu yayınlanmışları çözer).
-    parts: [{ season, episodes: episodes?.length ? episodes : '*', niyet: 'toplu_temsilci' }],
+    parts: [{ season, episodes: episodes ?? '*', niyet: 'toplu_temsilci' }],
     media: mediaFor(showId, 'show', mediaData), skeleton: compactSkeleton(iskeletSezonlar),
   }, 'markSeasonAsWatched');
   guncel.dogrula();
@@ -96,7 +104,7 @@ const sezonuYaz = async (showId: number, season: number, tekrar: boolean, mediaD
   setShowProgressMap((prev: any) => {
     const onceki = prev[showId] || iskeletKur(iskeletSezonlar);
     // Kuyruk projeksiyonuyla aynı yama: açık liste → `bolumleriIsaretle`, `'*'` → `sezonuIsaretle`.
-    const yamali = episodes?.length
+    const yamali = episodes
       ? bolumleriIsaretle(onceki, season, episodes, watchedAt)
       : sezonuIsaretle(onceki, season, watchedAt);
     return yamali ? { ...prev, [showId]: yamali } : prev;
@@ -107,14 +115,16 @@ const sezonuYaz = async (showId: number, season: number, tekrar: boolean, mediaD
 export const markSeasonAsWatched = async (showId: number, season: number, mediaData?: any, iskeletSezonlar?: any[] | null) =>
   sezonuYaz(showId, season, false, mediaData, iskeletSezonlar);
 
-export const rewatchSeason = async (showId: number, season: number, mediaData?: any) =>
-  sezonuYaz(showId, season, true, mediaData);
+export const rewatchSeason = async (showId: number, season: number, mediaData?: any, iskeletSezonlar?: any[] | null) =>
+  sezonuYaz(showId, season, true, mediaData, iskeletSezonlar);
 
 export const planiIsaretle = async (
   showId: number, plan: IsaretlemePlani[], mediaData?: any, iskeletSezonlar?: any[] | null,
 ) => {
+  const ilerleme = useLibraryStore.getState().showProgressMap[showId];
   const temiz = (plan || [])
     .filter((p) => p && Number.isInteger(p.sezon) && Array.isArray(p.bolumler) && p.bolumler.length > 0)
+    .filter((p) => !bolumsuzSezon(iskeletSezonlar, ilerleme, p.sezon))
     .map((p) => ({ sezon: p.sezon, bolumler: [...new Set(p.bolumler)].sort((a, b) => a - b) }))
     .sort((a, b) => a.sezon - b.sezon);
   if (temiz.length === 0) return mevcutIlerleme(showId);

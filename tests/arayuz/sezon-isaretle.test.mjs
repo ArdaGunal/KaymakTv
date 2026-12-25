@@ -54,7 +54,7 @@ function kur({ secim = null, onay = true, ilerlemeMap = { 7: ilerleme }, guest =
   const diyalog = [];
   const eylem = (ad) => async (...a) => { cagri.push([ad, ...a.slice(0, 2)]); };
   const mocks = {
-    react: { useRef: (v) => ({ current: v }), useState: (v) => [v, (x) => { durum.menu = x; }] },
+    react: { useRef: (v) => ({ current: v }), useMemo: (f) => f(), useState: (v) => [v, (x) => { durum.menu = x; }] },
     'react-i18next': { useTranslation: () => ({ t: (k, o) => (o && typeof o === 'object' ? `${k}|${JSON.stringify(o)}` : k) }) },
     '../context/LibraryContext': { useLibraryActions: () => ({
       markSeasonAsWatched: eylem('markSeasonAsWatched'), planiIsaretle: eylem('planiIsaretle'),

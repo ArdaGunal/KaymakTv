@@ -1,8 +1,9 @@
-import React, { useEffect, useState, memo } from 'react';
+import React, { useEffect, useMemo, useState, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Text, StyleSheet, ActivityIndicator, ViewStyle, StyleProp } from 'react-native';
 import { Image, ImageStyle } from 'expo-image';
 import { getShowPoster, getMoviePoster, peekPosterCache } from '../services/tmdbApi';
+import { dilKodu } from '../locales/diller';
 
 interface MediaPosterProps {
   tmdbId?: number;
@@ -18,48 +19,45 @@ interface MediaPosterProps {
 // önce isLoading'i true yapmak, her yeniden mount'ta bir "spinner flaşı"na
 // sebep oluyordu — özellikle listenin sonunda hızlı geri-sekmede (overscroll)
 // onlarca hücre birden yeniden mount olunca "habire yükleniyor" hissi veriyordu.
-const initialStateFor = (tmdbId: number | undefined, type: 'show' | 'movie') => {
+const initialStateFor = (tmdbId: number | undefined, type: 'show' | 'movie', dil: string) => {
   if (!tmdbId) return { imageUrl: null, isLoading: false };
-  const cached = peekPosterCache(type, tmdbId);
+  const cached = peekPosterCache(type, tmdbId, dil);
   if (cached.hit) return { imageUrl: cached.url, isLoading: false };
   return { imageUrl: null, isLoading: true };
 };
 
 const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, placeholderTextLines = 2 }: MediaPosterProps) => {
-  const { t } = useTranslation('common');
-  const [{ imageUrl: varsayilanAfis, isLoading: varsayilanYukleniyor }, setState] = useState(() => initialStateFor(tmdbId, type));
+  const { t, i18n } = useTranslation('common');
+  const dil = dilKodu(i18n.language);
+  const kapsam = useMemo(() => ({}), [tmdbId, type, catalogPoster, dil]);
+  const [state, setState] = useState<{ kapsam: object; imageUrl: string | null; isLoading: boolean }>();
+  const { imageUrl: varsayilanAfis, isLoading: varsayilanYukleniyor } =
+    state?.kapsam === kapsam ? state : initialStateFor(tmdbId, type, dil);
 
   const imageUrl = catalogPoster === undefined ? varsayilanAfis : catalogPoster;
   const isLoading = catalogPoster === undefined && varsayilanYukleniyor;
 
   useEffect(() => {
-    if (catalogPoster !== undefined) return;
+    if (catalogPoster !== undefined || !tmdbId) return;
     let isMounted = true;
 
     // Önbellekte zaten varsa (senkron isabet), ağa hiç gitmeden anında göster.
-    const cached = peekPosterCache(type, tmdbId as number);
-    if (tmdbId && cached.hit) {
-      setState({ imageUrl: cached.url, isLoading: false });
+    const ilk = initialStateFor(tmdbId, type, dil);
+    if (!ilk.isLoading) {
+      setState({ kapsam, ...ilk });
       return;
     }
 
     const fetchImage = async () => {
-      if (!tmdbId) {
-        setState({ imageUrl: null, isLoading: false });
-        return;
-      }
-
-      setState({ imageUrl: null, isLoading: true });
-
       try {
-        const url = type === 'show' ? await getShowPoster(tmdbId) : await getMoviePoster(tmdbId);
+        const url = type === 'show' ? await getShowPoster(tmdbId, dil) : await getMoviePoster(tmdbId, dil);
 
         if (isMounted) {
-          setState({ imageUrl: url, isLoading: false });
+          setState({ kapsam, imageUrl: url, isLoading: false });
         }
       } catch (err) {
         // Hata sessizce yutulabilir, yedek UI (placeholder) gösterilecek
-        if (isMounted) setState({ imageUrl: null, isLoading: false });
+        if (isMounted) setState({ kapsam, imageUrl: null, isLoading: false });
       }
     };
 
@@ -68,7 +66,7 @@ const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, 
     return () => {
       isMounted = false;
     };
-  }, [tmdbId, type, catalogPoster]);
+  }, [kapsam]);
 
   // Yükleniyorsa ve henüz URL yoksa (İskelet/Yükleniyor görünümü)
   if (isLoading && !imageUrl) {
@@ -83,6 +81,7 @@ const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, 
   if (imageUrl) {
     return (
       <Image
+        key={catalogPoster === undefined ? dil : undefined}
         source={imageUrl}
         style={style as any}
         contentFit="cover"

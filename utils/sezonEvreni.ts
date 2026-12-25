@@ -28,7 +28,7 @@ export type SezonEvreni = {
 
 /** SAF — ekranın sezon verisinden iki türev. Girdi yoksa boş listeler. */
 export function sezonEvreniKur(computedSeasons: any[] | null | undefined): SezonEvreni {
-  const sezonlar = Array.isArray(computedSeasons) ? computedSeasons : [];
+  const sezonlar = Array.isArray(computedSeasons) ? computedSeasons.filter((s) => s?.episodes?.length > 0) : [];
 
   return {
     tumSezonlar: sezonlar.map((s: any) => ({

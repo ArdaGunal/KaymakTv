@@ -17,6 +17,8 @@ const istek = (ad) => (...args) => {
 };
 const yukle = tsLoader(T.PROJE_KOKU, {
   react: R,
+  'react-i18next': { useTranslation: () => ({ i18n: { language: 'tr' } }) },
+  '../locales/index': { default: { language: 'tr' } },
   '../utils/cacheManager': {
     cacheManager: {
       get: async (key) => disk.get(key),
@@ -31,9 +33,8 @@ const yukle = tsLoader(T.PROJE_KOKU, {
     getTmdbCastStrict: istek('kadro'), getEpisodeStill: istek('gorsel'),
     getMovieBackdrop: async () => null, getMoviePoster: async () => null,
   },
-  '../services/library/mutations/invalidation': {
-    invalidateShowDetailCache: async (id) => disk.delete('@show_detail_v3_' + id),
-    invalidateMovieDetailCache: async (id) => disk.delete('@movie_detail_v4_cache_' + id),
+  '@react-native-async-storage/async-storage': {
+    default: { multiRemove: async (keys) => keys.forEach((key) => disk.delete(key)) },
   },
   './useFragman': { useFragman: () => null },
 }, globals);
@@ -42,6 +43,8 @@ const say = (ad) => istekler.filter((i) => i.ad === ad).length;
 const { useShowDetail } = yukle('hooks/useShowDetail.ts');
 const { useMovieDetail } = yukle('hooks/useMovieDetail.ts');
 const { useEpisodeDetail } = yukle('hooks/useEpisodeDetail.ts');
+const { detayAnahtari } = yukle('utils/icerikOnbellekAnahtari.ts');
+const dizi10 = detayAnahtari('show', 10, 'tr');
 
 T.H('Dizi: ozet, eksik onbellek, tekrar deneme ve rota');
 let id = 10;
@@ -55,7 +58,7 @@ son('benzer').coz([]);
 son('kadro').coz([{ person: { name: 'A' } }]);
 son('sezon').reddet(new Error('gecici'));
 await bosalt();
-const ilkKayit = disk.get('@show_detail_v3_10');
+const ilkKayit = disk.get(dizi10);
 T.ok('Dusen sezon alani yok, gecerli bos benzer kayitli', !('seasons' in ilkKayit) &&
   ilkKayit.related.length === 0 && ilkKayit.cast.length === 1 && ekran().parcalar.sezonlar === 'dustu');
 R.ayir();
@@ -65,11 +68,19 @@ T.ok('Onbellekten acilista yalniz eksik sezon istenir', !ekran().isLoading &&
   say('ozet') === 1 && say('kadro') === 1 && say('benzer') === 1 && say('sezon') === 2);
 son('sezon').coz([]);
 await bosalt();
-T.ok('Gercekten bos sezon diske yazilir', disk.get('@show_detail_v3_10').seasons.length === 0 &&
+T.ok('Gercekten bos sezon diske yazilir', disk.get(dizi10).seasons.length === 0 &&
   ekran().parcalar.sezonlar === 'tamam');
+for (const [ad, istekAdi] of [['sezonlar', 'sezon'], ['kadro', 'kadro'], ['benzerler', 'benzer']]) {
+  const tekrar = ekran().parcayiYenile(ad);
+  son(istekAdi).reddet(new Error('gecici'));
+  await tekrar;
+  T.ok(ad + ' dusunce sayfa hataya dusmez, ozet ekranda kalir', ekran().parcalar[ad] === 'dustu' && !ekran().hasError
+    && !ekran().isCircuitBreakerError && !ekran().isLoading && ekran().mediaData.summary?.title === 'Ilk');
+}
+const sezonSayisi = say('sezon');
 const yenile = ekran().parcayiYenile('sezonlar');
 const eski = son('sezon');
-T.ok('Parca yenilemesi yalniz sezonu ceker', say('sezon') === 3 && say('ozet') === 1 && say('benzer') === 1);
+T.ok('Parca yenilemesi yalniz sezonu ceker', say('sezon') === sezonSayisi + 1 && say('ozet') === 1 && say('benzer') === 2);
 id = 11;
 R.ciz();
 T.ok('Yeni dizi eski ozeti ve kadroyu gostermez', ekran().isLoading &&
@@ -80,7 +91,7 @@ await yenile;
 son('ozet').coz({ title: 'Ikinci' });
 await bosalt();
 T.ok('Eski yenileme sonucu yeni ekrana veya diske yazilmaz', ekran().mediaData.summary.title === 'Ikinci' &&
-  ekran().computedSeasons.length === 0 && disk.get('@show_detail_v3_10').seasons.length === 0);
+  ekran().computedSeasons.length === 0 && !disk.get(dizi10).seasons);
 R.ayir();
 saat.ilerle();
 await bosalt();
@@ -98,11 +109,11 @@ await bosalt();
 saat.ilerle();
 await bosalt();
 T.ok('Askida kalan ozet hata ekranina duser, kayit yazilmaz', ekran().hasError && !ekran().isLoading &&
-  !disk.has('@movie_detail_v4_cache_21'));
+  !disk.has(detayAnahtari('movie', 21, 'tr')));
 R.ayir();
 
 T.H('Bolum: detay, gorsel ve rota');
-disk.set('@show_detail_v3_10', { summary: { ids: { tmdb: 100 }, images: { backdrop: 'yedek' } } });
+disk.set(dizi10, { summary: { ids: { tmdb: 100 }, images: { backdrop: 'yedek' } } });
 let bolum = '1';
 ekran = R.baglan(() => useEpisodeDetail('10', undefined, '1', bolum));
 await bosalt();

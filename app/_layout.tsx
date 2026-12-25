@@ -13,6 +13,7 @@ import OfflineBanner from '../components/OfflineBanner';
 import ErrorFallback from '../components/ErrorFallback';
 import { recordPerfMark } from '../utils/perfLog';
 import { logError } from '../utils/errorLog';
+import { cacheManager } from '../utils/cacheManager';
 import { useWatchedOutbox } from '../hooks/useWatchedOutbox';
 import { usePushRegistration } from '../features/notifications/hooks/usePushRegistration';
 import { useHiddenOutbox } from '../hooks/useHiddenOutbox';
@@ -59,6 +60,7 @@ function RootLayoutNav() {
     if (isLoading || hasRecordedStartup.current) return;
     hasRecordedStartup.current = true;
     recordPerfMark('Toplam Uygulama Açılışı', 'startup', Date.now() - appLoadStartedAt);
+    void cacheManager.eskiKayitlariSil(); // açılışı bekletmez; ölçümden sonra
   }, [isLoading]);
 
   if (isLoading) {

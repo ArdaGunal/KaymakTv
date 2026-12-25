@@ -102,6 +102,8 @@ const TAKIMLAR = [
   { ad: 'isaret', grup: 'arayuz', dosya: 'arayuz/isaretlemeBekleme.test.mjs', aciklama: 'M439: disk ACK oncesi yesil yok, cift dokunus kilidi' },
   { ad: 'arama', grup: 'arayuz', dosya: 'arayuz/arama.test.mjs', aciklama: 'M415: Kesfet aramasi 1 harften baslar' },
   { ad: 'ekran-kilit-detay', grup: 'arayuz', dosya: 'arayuz/ekran-kilit-detay.test.mjs', aciklama: 'Detay parcalari, onbellek ve okuma suresi' },
+  { ad: 'duyurulan-sezon', grup: 'arayuz', dosya: 'arayuz/duyurulan-sezon.test.mjs', aciklama: 'U3: duyurulan sezon, isaretleme ve ilerleme' },
+  { ad: 'icerik-dili', grup: 'arayuz', dosya: 'arayuz/icerik-dili.test.mjs', aciklama: 'U4: dil degisimi, detay ve afis onbellegi' },
   { ad: 'ekran-kilit-kesfet', grup: 'arayuz', dosya: 'arayuz/ekran-kilit-kesfet.test.mjs', aciklama: 'Kesfet sekmelerinin bagimsiz yuklenmesi' },
   { ad: 'ekran-kilit-gizlilik', grup: 'arayuz', dosya: 'arayuz/ekran-kilit-gizlilik.test.mjs', aciklama: 'Gizlilik yazma sonucu ve kimlik belgesi govde suresi' },
   { ad: 'film', grup: 'arayuz', dosya: 'arayuz/film-izleme.test.mjs', aciklama: 'M417: listede olmayan film isaretlenince ekranda gorunur' },
