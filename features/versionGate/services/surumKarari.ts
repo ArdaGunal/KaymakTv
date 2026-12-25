@@ -37,7 +37,7 @@ export function surumKarari(kuruluYapi: number | null, kayit: SurumOnbellegi | n
 /**
  * 2.6.5 madde 8 · Oturum içindeki sunucu sonucu kapıyı yalnız GEVŞETEBİLİR.
  * Uygulamayı kullanan kişinin ağacı oturum ortasında engel ekranına
- * çevrilmez (kasma); yeni engel önbelleğe yazılır, bir sonraki soğuk açılışta
+ * çevrilmez (kasma); yeni engel önbelleğe yazılır, sonraki dönüşte veya açılışta
  * uygulanır — o ana kadar üstte güncelleme bandı görünür (`useSoftUpdate`).
  */
 export function oturumIciKarar(mevcut: SurumKarari, sunucu: SurumKarari): SurumKarari {

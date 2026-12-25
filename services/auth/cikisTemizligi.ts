@@ -5,6 +5,7 @@ import { OUTBOX_PREFIX } from '../library/outbox/types';
 import { HIDDEN_OUTBOX_PREFIX } from '../library/hiddenOutbox/types';
 import { LISTE_AKTARIM_ONEKI } from '../lists/listeAktarimAnahtari';
 import { KURAL_ONAYI_ANAHTARI } from '../../utils/kuralOnayi';
+import { SURUM_ONBELLEK_ANAHTARI } from '../../features/versionGate/services/surumKarari';
 
 /**
  * ÇIKIŞ DENETİMİ — Kimlik planı Faz 4d (M517) · D8.
@@ -16,8 +17,9 @@ import { KURAL_ONAYI_ANAHTARI } from '../../utils/kuralOnayi';
  * → M439'daki «bekleyen izleme kuyruğu çıkışta korunur» kuralı KALKTI; yerine çıkıştan
  * önce uyarı (`bekleyenIsSayisi`).
  *
- * Çıkışta cihazda KALAN AsyncStorage anahtarları = bu izin listesi. Yalnız 3 telemetri
- * anahtarı (kimliksiz, M529); dil seçimi dahil kalan her şey gider. Buraya anahtar eklemek = D8'e istisna → kullanıcıya sor,
+ * Çıkışta cihazda KALAN AsyncStorage anahtarları = bu izin listesi. Üç kimliksiz telemetri
+ * anahtarı (M529) ve sürüm kapısı kaydı (K-71/1) kalır, dil seçimi dahil diğerleri gider.
+ * Buraya anahtar eklemek = D8'e istisna → kullanıcıya sor,
  * gerekçeyi yanına yaz (`tests/arayuz/cikis-denetimi.test.mjs` bu listeyi denetler).
  *
  * SecureStore (web'de localStorage) anahtarları `AuthContext.removeKeys`'te tek tek
@@ -34,6 +36,8 @@ export const CIKISTA_KALAN_ANAHTARLAR: readonly string[] = [
   '@kaymak_install_id_v1',
   '@kaymak_telemetry_quota_v1',
   '@kaymak_telemetry_seen_v1',
+  // D8'e ikinci istisna (K-71/1): açılışta çevrimdışı engel için kalır, kişisel veri içermez.
+  SURUM_ONBELLEK_ANAHTARI,
 ];
 
 /** Sunucuya henüz gitmemiş işaretleme + gizleme işi sayısı (diskteki kuyruklardan). */

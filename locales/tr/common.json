@@ -143,6 +143,8 @@
   "updateNow": "Şimdi Güncelle",
   "remindLater": "Daha Sonra Hatırlat",
   "softUpdateMessage": "Yeni sürüm mevcut, lütfen uygulamayı güncelleyin.",
+  "mandatoryUpdateMessage": "Bu sürüm artık desteklenmiyor. Devam etmek için uygulamayı güncelleyin.",
+  "mandatoryUpdateButton": "Güncelle",
   "viewShowcase": "Vitrini Görüntüle",
   "viewingDiary": "Nerede kalmıştın?",
   "viewingDiaryDesc": "İzlediğin bölümleri işaretle. Yeni bölümleri takviminde gör.",

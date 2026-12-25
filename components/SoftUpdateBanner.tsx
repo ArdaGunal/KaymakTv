@@ -1,7 +1,7 @@
 import { nativeColor } from '../constants/mobilePalette';
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring, withTiming, runOnJS } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useSoftUpdate } from '../hooks/useSoftUpdate';
@@ -9,7 +9,7 @@ import { useSoftUpdate } from '../hooks/useSoftUpdate';
 export default function SoftUpdateBanner() {
   if (Platform.OS === 'web') return null;
 
-  const { showBanner, onSnooze, onUpdate } = useSoftUpdate();
+  const { showBanner, mandatory, onSnooze, onUpdate } = useSoftUpdate();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation('common');
   
@@ -23,13 +23,6 @@ export default function SoftUpdateBanner() {
     }
   }, [showBanner, insets.top]);
 
-  const handleSnooze = () => {
-    // Animasyonla yukarı kaydır, bitince onSnooze çağır
-    translateY.value = withTiming(-150, { duration: 300 }, () => {
-      runOnJS(onSnooze)();
-    });
-  };
-
   const animatedStyle = useAnimatedStyle(() => {
     return {
       transform: [{ translateY: translateY.value }],
@@ -40,18 +33,26 @@ export default function SoftUpdateBanner() {
   if (!showBanner && translateY.value === -150) return null;
 
   return (
-    <Animated.View style={[styles.container, animatedStyle]}>
-      <Text style={styles.message}>
-        {t('softUpdateMessage', 'Yeni sürüm mevcut, lütfen uygulamayı güncelleyin.')}
-      </Text>
-      <View style={styles.actions}>
-        <TouchableOpacity style={styles.snoozeButton} onPress={handleSnooze}>
-          <Text style={styles.snoozeText}>{t('remindLater', 'Daha Sonra Hatırlat')}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.updateButton} onPress={onUpdate}>
-          <Text style={styles.updateText}>{t('updateNow', 'Şimdi Güncelle')}</Text>
-        </TouchableOpacity>
-      </View>
+    <Animated.View pointerEvents={showBanner ? 'auto' : 'none'} style={[styles.container, animatedStyle]}>
+      {showBanner && (
+        <>
+          <Text style={styles.message}>
+            {mandatory
+              ? t('mandatoryUpdateMessage')
+              : t('softUpdateMessage', 'Yeni sürüm mevcut, lütfen uygulamayı güncelleyin.')}
+          </Text>
+          <View style={styles.actions}>
+            {!mandatory && (
+              <TouchableOpacity style={styles.snoozeButton} onPress={onSnooze}>
+                <Text style={styles.snoozeText}>{t('remindLater', 'Daha Sonra Hatırlat')}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.updateButton} onPress={onUpdate}>
+              <Text style={styles.updateText}>{mandatory ? t('mandatoryUpdateButton') : t('updateNow', 'Şimdi Güncelle')}</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
     </Animated.View>
   );
 }

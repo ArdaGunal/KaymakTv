@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tsLoader } from '../ts-test-loader.mjs';
+import { beklet, ekranOrtami } from './ekran-ortami.mjs';
 import yardimci from '../yardimci.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -72,24 +73,83 @@ T.ok('min altinda → zorunlu', bantGosterilsinMi(12, { minRequiredBuild: 13, la
 T.ok('yalniz latest altinda → istege_bagli', bantGosterilsinMi(13, { minRequiredBuild: 13, latestBuild: 14 }) === 'istege_bagli');
 T.ok('Guncel → yok', bantGosterilsinMi(14, { minRequiredBuild: 13, latestBuild: 14 }) === 'yok');
 
-T.H('Kaynak denetimi');
+T.H('Kanca: ag beklenmez, cift kok tek sorgu ve olcum yapar');
+const disk = beklet();
+const sunucu = beklet();
+const okunan = [], silinen = [], yazilan = [], olcumler = [];
+let istekler = 0, dinleyiciler = 0;
+let durumDegisti;
+const native = { Platform: { OS: 'web' }, AppState: {
+  currentState: 'active', addEventListener: (_, dinleyici) => {
+    dinleyiciler++;
+    durumDegisti = dinleyici;
+    return { remove() {} };
+  },
+} };
+const temizlik = [];
+const ortam = ekranOrtami({ after: (f) => temizlik.push(f) }, { sahte: {
+  'react-native': native,
+  'expo-application': { nativeBuildVersion: '12', nativeApplicationVersion: '999' },
+  '@react-native-async-storage/async-storage': { default: {
+    getItem: (key) => { okunan.push(key); return disk.soz; },
+    removeItem: async (key) => { silinen.push(key); },
+    setItem: async (key, deger) => { yazilan.push([key, JSON.parse(deger)]); },
+  } },
+  '../../../store/appSettingsStore': { useAppSettingsStore: { getState: () => ({
+    fetchSettings: () => { istekler++; return sunucu.soz; },
+    refreshSettings: async () => { istekler++; return { minRequiredBuild: 13 }; },
+  }) } },
+  '../../../utils/perfLog': { recordPerfMark: (...args) => olcumler.push(args) },
+} });
+const gercekSimdi = Date.now;
+let saat = 0;
+Date.now = () => saat;
+const { useVersionGate } = ortam.load('features/versionGate/hooks/useVersionGate.ts');
+let kararlar;
+function Kokler() {
+  kararlar = [useVersionGate(), useVersionGate()];
+  return null;
+}
+await ortam.goster(Kokler);
+T.ok('Web: iki kok de ok, yerel kayit, ag ve dinleyici yok', kararlar.every((v) => v.status === 'ok')
+  && okunan.length === 0 && silinen.length === 0 && istekler === 0 && dinleyiciler === 0);
+native.Platform.OS = 'android';
+await ortam.goster(() => null);
+await ortam.goster(Kokler);
+T.ok('Iki kok v2 kaydini bir kere okur ve v1 kaydi okumadan siler', okunan.join() === SURUM_ONBELLEK_ANAHTARI
+  && silinen.join() === ESKI_SURUM_ONBELLEK_ANAHTARI && dinleyiciler === 1);
+T.ok('Once cihaz kaydi beklenir', kararlar.every((v) => v.status === 'checking') && istekler === 0);
+await ortam.is(() => disk.coz(JSON.stringify(kayit(13))));
+T.ok('Sunucu beklerken iki kok de cihaz kaydiyla engelli', kararlar.every((v) => v.status === 'blocked'
+  && v.updateUrl === 'https://ornek/apk') && istekler === 1);
+await ortam.is(() => sunucu.coz({ minRequiredBuild: null, updateUrl: null, storeUpdateUrl: null }));
+T.ok('Acilis sorgusu engeli kaldirir ve sonucu bir kere saklar', kararlar.every((v) => v.status === 'ok')
+  && yazilan.length === 1 && yazilan[0][0] === SURUM_ONBELLEK_ANAHTARI && yazilan[0][1].minRequiredBuild === null);
+T.ok('M542: acilis olcumu bir kez arka plan olarak yazilir', olcumler.length === 1
+  && olcumler[0][0] === 'Sürüm Kontrolü (arka plan)' && olcumler[0][1] === 'startup');
+await ortam.is(() => {
+  saat = 900000;
+  durumDegisti('inactive');
+  saat += 15000;
+  durumDegisti('active');
+});
+T.ok('AppState inactive donus sorgusu baslatmaz', istekler === 1);
+await ortam.is(() => {
+  durumDegisti('background');
+  saat += 15000;
+  durumDegisti('active');
+});
+T.ok('AppState background donusu tazeler ve acilis olcumu eklemez', istekler === 2
+  && kararlar.every((v) => v.status === 'blocked') && olcumler.length === 1);
+Date.now = gercekSimdi;
+for (const temizle of temizlik) await temizle();
+
+T.H('Yayin ve yerlesim baglantilari');
 const hook = source('features/versionGate/hooks/useVersionGate.ts');
-T.ok('Kanca agi beklemiyor (zaman asimi yarisi yok)', !hook.includes('Promise.race') && !hook.includes('VERSION_GATE_TIMEOUT_MS'));
-// M542: sunucu kontrolü modül düzeyinde TEK KEZ (`sunucuKontrolu`) — sıra kancanın gövdesinde aranır.
-const kancaGovdesi = hook.slice(hook.indexOf('export function useVersionGate'));
-T.ok('Once onbellek karari, sonra arka plan kontrolu', kancaGovdesi.indexOf('SURUM_ONBELLEK_ANAHTARI)') > -1
-  && kancaGovdesi.indexOf('SURUM_ONBELLEK_ANAHTARI)') < kancaGovdesi.indexOf('sunucuKontrolu()'));
-T.ok('M542: sunucu kontrolu oturum basina tek (modul duzeyi soz)', /let sunucuKontrolSozu/.test(hook) && /if \(sunucuKontrolSozu\) return sunucuKontrolSozu/.test(hook));
 const api = source('features/versionGate/services/appSettingsApi.ts');
 T.ok('M542: surum okumasi supabase-js degil, sinirli duz REST (belge zincirini beklemez)', !api.includes('supabaseClient') && /AbortController/.test(api) && /SURUM_ISTEGI_SINIRI_MS = 5000/.test(api));
 T.ok('select=* (kolon adi sayilmaz; eksik kolon 400 vermez)', api.includes('select=*') && !/select=min_required/.test(api));
-T.ok('Sunucu sonucu saklaniyor', hook.includes('AsyncStorage.setItem(SURUM_ONBELLEK_ANAHTARI'));
-T.ok('Eski v1 kaydi siliniyor', hook.includes('AsyncStorage.removeItem(ESKI_SURUM_ONBELLEK_ANAHTARI)'));
-T.ok('Sunucu sonucu oturum ici kuraldan geciyor', hook.includes('uygula(oturumIciKarar(mevcut, surumKarari(kurulu, yeni)))'));
-T.ok('Kanca yapi numarasini okur, surum adini okumaz', hook.includes('Application.nativeBuildVersion') && !hook.includes('nativeApplicationVersion'));
 const bant = source('hooks/useSoftUpdate.ts');
-T.ok('Bant yapi numarasini okur, surum adini okumaz', bant.includes('Application.nativeBuildVersion') && !bant.includes('nativeApplicationVersion'));
-T.ok('Zorunlu guncelleme bekliyorsa bant ertelemeden once acilir', bant.indexOf("karar === 'zorunlu'") > -1 && bant.indexOf("karar === 'zorunlu'") < bant.indexOf('SNOOZE_KEY)'));
 T.ok('Kodda surum ADI karsilastirmasi kalmadi (semver yok)', !fs.existsSync(path.join(root, 'utils/semver.ts')) && !bant.includes('isVersionBelow') && !hook.includes('isVersionBelow'));
 const betik = source('scripts/apk-derle.sh');
 T.ok('Derleme betigi kanali acikca ayarliyor (apk)', /unset[^\n]*EXPO_PUBLIC_DAGITIM/.test(betik) && betik.includes('export EXPO_PUBLIC_DAGITIM=apk'));

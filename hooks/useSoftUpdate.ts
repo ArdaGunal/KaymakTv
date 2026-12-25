@@ -11,51 +11,43 @@ const SNOOZE_KEY = 'soft_update_snoozed_until';
 const SNOOZE_DURATION_MS = 5 * 60 * 60 * 1000; // 5 saat
 
 /**
- * «Yeni sürüm var» bandı. Veriyi `VersionGate`'in çektiği `appSettingsStore`'dan alır (çift istek yok).
- * YAYIN_ONCESI_PLAN Adım 1: yapı numarası (versionCode) ile `min_required_build` / `latest_build`
- * karşılaştırılır; sürüm adına bakılmaz. Karar saf `bantGosterilsinMi`'de.
+ * Güncelleme bandı; veri `VersionGate`'in doldurduğu `appSettingsStore`'dan (ek istek yok), karar saf
+ * `bantGosterilsinMi`'de. Zorunlu bant (K-71/3) ertelenemez; isteğe bağlı bant 5 saat ertelenir.
  */
 export function useSoftUpdate() {
-  const [showBanner, setShowBanner] = useState(false);
-  const { settings, isFetched } = useAppSettingsStore();
+  const { settings } = useAppSettingsStore();
+  const [gosterilenAyar, setGosterilenAyar] = useState<typeof settings>(null);
+  const kurulu = kuruluYapiNumarasi(Application.nativeBuildVersion);
+  const karar = Platform.OS === 'web' ? 'yok' : bantGosterilsinMi(kurulu, settings);
+  const mandatory = karar === 'zorunlu';
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      setShowBanner(false);
-      return;
+    setGosterilenAyar(null);
+    if (karar !== 'istege_bagli') return;
+    let gecerli = true;
+
+    async function ertelemeyiOku() {
+      try {
+        const bitis = await AsyncStorage.getItem(SNOOZE_KEY);
+        if (bitis && Date.now() < parseInt(bitis, 10)) return;
+      } catch (error) {
+        console.warn('[useSoftUpdate] Erteleme okunamadı:', error);
+      }
+      if (gecerli) setGosterilenAyar(settings);
     }
 
-    const checkSoftUpdate = async () => {
-      if (!isFetched || !settings) return;
-
-      const karar = bantGosterilsinMi(kuruluYapiNumarasi(Application.nativeBuildVersion), settings);
-      if (karar === 'yok') return;
-      // Zorunlu güncelleme bekliyorsa bant ertelemeye bakmadan açılır (oturum içinde engel yerine).
-      if (karar === 'zorunlu') {
-        setShowBanner(true);
-        return;
-      }
-
-      try {
-        const snoozedUntilStr = await AsyncStorage.getItem(SNOOZE_KEY);
-        if (snoozedUntilStr && Date.now() < parseInt(snoozedUntilStr, 10)) return;
-        setShowBanner(true);
-      } catch (error) {
-        console.warn('[useSoftUpdate] Snooze kontrolü başarısız:', error);
-        setShowBanner(true);
-      }
-    };
-
-    checkSoftUpdate();
-  }, [settings, isFetched]);
+    void ertelemeyiOku();
+    return () => { gecerli = false; };
+  }, [karar, settings]);
 
   const onSnooze = async () => {
-    setShowBanner(false);
-    const snoozedUntil = Date.now() + SNOOZE_DURATION_MS;
+    const guncel = useAppSettingsStore.getState().settings;
+    if (karar !== 'istege_bagli' || bantGosterilsinMi(kurulu, guncel) !== 'istege_bagli') return;
+    setGosterilenAyar(null);
     try {
-      await AsyncStorage.setItem(SNOOZE_KEY, snoozedUntil.toString());
-    } catch (e) {
-      console.warn('[useSoftUpdate] Snooze edilemedi:', e);
+      await AsyncStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_DURATION_MS));
+    } catch (error) {
+      console.warn('[useSoftUpdate] Ertelenemedi:', error);
     }
   };
 
@@ -63,5 +55,10 @@ export function useSoftUpdate() {
     Linking.openURL(guncellemeAdresi(settings)).catch((err) => console.error('URL açılamadı:', err));
   };
 
-  return { showBanner, onSnooze, onUpdate };
+  return {
+    showBanner: mandatory || (karar === 'istege_bagli' && gosterilenAyar === settings),
+    mandatory,
+    onSnooze,
+    onUpdate,
+  };
 }

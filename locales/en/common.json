@@ -143,6 +143,8 @@
   "updateNow": "Update Now",
   "remindLater": "Remind Me Later",
   "softUpdateMessage": "A new version is available, please update the app.",
+  "mandatoryUpdateMessage": "This version is no longer supported. Please update to continue.",
+  "mandatoryUpdateButton": "Update",
   "viewShowcase": "View Showcase",
   "viewingDiary": "Where were you?",
   "viewingDiaryDesc": "Mark episodes as watched. See upcoming episodes in your calendar.",
