@@ -309,8 +309,11 @@ export const syncLibrary = async (yayinDurumu = false): Promise<KutuphaneYaniti>
   ));
   const d = res.data || {};
   const dizi = (x: any) => (Array.isArray(x) ? x : []);
+  // Boş yanıt artık önbelleği boşaltıyor (`kaymakSync.ts`): alanı eksik yanıt «boş» değil, başarısız sayılır.
+  const tam = ['diziler', 'filmler', 'puanDiziler', 'puanFilmler', 'puanBolumler', 'izlemeListesiDiziler',
+    'izlemeListesiFilmler', 'favoriDiziler', 'favoriFilmler', 'gizliDiziler', 'gizliFilmler'].every((a) => Array.isArray(d[a]));
   return {
-    success: d.success === true,
+    success: d.success === true && tam,
     diziler: dizi(d.diziler),
     filmler: dizi(d.filmler),
     kirpildi: d.kirpildi === true,

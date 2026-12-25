@@ -1,7 +1,8 @@
 import type { TFunction } from 'i18next';
 import { KaymakListeHatasi } from '../services/api/kaymakListeler';
 
-export function listeHataMetni(t: TFunction, hata: unknown) {
+/** `kalan`: istek sınırının bitmesine kalan süre metni (`useKalanSure`); boşsa süresiz metin. */
+export function listeHataMetni(t: TFunction, hata: unknown, kalan = '') {
   const kod = hata instanceof KaymakListeHatasi ? hata.code : 'bilinmeyen';
   switch (kod) {
     case 'liste_limit': return t('media:listeKotaHatasi');
@@ -20,7 +21,7 @@ export function listeHataMetni(t: TFunction, hata: unknown) {
     case 'iceal_degisti': return t('media:listeAktarDegisti');
     case 'iceal_eski': return t('media:listeAktarBaskaCihaz');
     case 'trakt_yetki': case 'trakt_gerekli': case 'trakt_hesap_uyusmuyor': return t('media:listeAktarYetki');
-    case 'cok_istek': case 'trakt_limit': return t('media:listeCokIstek');
+    case 'cok_istek': case 'trakt_limit': return kalan ? t('common:sinirDene', { sure: kalan }) : t('media:listeCokIstek');
     case '55000': case 'katalog_gecici': return t('media:listeBakim');
     case 'katalogda_yok': return t('media:listeYapimYok');
     default: return t('common:actionFailedMessage');

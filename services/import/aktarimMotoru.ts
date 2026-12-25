@@ -34,15 +34,6 @@ import type {
 // Tipler ayrı dosyada (M428); eski içe aktarma yolları kırılmasın diye yeniden ihraç.
 export type { AdimYaniti, AktarimMotoru, MotorBagimliliklari, MotorDurumu, MotorFazi } from './aktarimTurleri';
 
-const BOS: MotorDurumu = { faz: 'bos', islenen: 0, toplam: 0, bekleyen: 0, bitenAile: 0, toplamAile: 0, yuzde: null };
-
-/** `ImportHatasi` değilse beklenmeyen bir istisnadır (programlama hatası) → `genel`. */
-function hataBilgisi(e: unknown): ImportHataBilgisi {
-  const b = (e as { bilgi?: ImportHataBilgisi } | null)?.bilgi;
-  if (b && typeof b.tur === 'string') return b;
-  return { tur: 'genel', mesaj: (e as Error)?.message || 'Beklenmeyen hata' };
-}
-
 export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): AktarimMotoru {
   let nesil = 0;
   // 🔴 M430 — damga ve uçuş notlarının BELLEK kopyası (motor örneği yaşadıkça).
@@ -52,10 +43,10 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
   const bellekDamga: Record<string, string> = {};
   const bellekUcus: Record<string, number> = {};
   let calisan: Promise<MotorFazi> | null = null;
-  let durum: MotorDurumu = BOS;
+  let durum: MotorDurumu = c.BOS_DURUM;
   let iptalCoz: () => void = () => {};
 
-  const kur = (): AktarimMotoru => ({ baslat, durdur, durum: () => durum });
+  const kur = (): AktarimMotoru => ({ baslat, durdur, beklemeyiIptal, durum: () => durum });
 
   function durdur(): void {
     nesil += 1;
@@ -64,7 +55,15 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
     // gelirse `baslat` eski (iptal edilmiş, hâlâ sönümlenen) sözü döndürüp
     // yeni hesabın aktarımını HİÇ başlatmazdı.
     calisan = null;
-    durum = BOS;
+    durum = c.BOS_DURUM;
+    bag.yayinla(durum);
+  }
+
+  function beklemeyiIptal(): void {
+    if (durum.bekleme === null) return;
+    const kalan: MotorDurumu = { ...durum, faz: 'ertelendi' };
+    durdur();
+    durum = kalan;
     bag.yayinla(durum);
   }
 
@@ -89,12 +88,24 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
 
     const sayaclar: Record<string, AileSayaci> = {};
     let faz: MotorFazi = 'kontrol';
+    const beklemeler = new Set<{ bitis: number }>();
+    let neden: MotorDurumu['neden'] = null;
     const yayin = (f: MotorFazi = faz) => {
       if (iptal()) return;
       faz = f;
       const o = c.ilerlemeOzeti(sayaclar);
-      durum = { faz, ...o, toplamAile: Object.keys(sayaclar).length };
+      durum = { faz, ...o, toplamAile: Object.keys(sayaclar).length, neden,
+        bekleme: beklemeler.size ? Math.max(...[...beklemeler].map((b) => b.bitis)) : null };
       bag.yayinla(durum);
+    };
+    const hatadaBekle = async (bilgi: ImportHataBilgisi, ms: number) => {
+      if (!c.sinirBeklemesiMi(bilgi)) return uyu(ms);
+      const b = { bitis: bag.simdi() + ms };
+      beklemeler.add(b);
+      yayin();
+      await uyu(ms);
+      beklemeler.delete(b);
+      yayin();
     };
     const tohumla = (oz: AktarimOzeti) => {
       for (const [aile, a] of Object.entries(oz.aileler)) sayaclar[aile] = c.ozettenSayac(a);
@@ -132,7 +143,7 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
         try {
           return await bag.ozetOku();
         } catch (e) {
-          const bilgi = hataBilgisi(e);
+          const bilgi = c.hataBilgisi(e);
           ardisik += 1;
           const k = c.hataKarari(bilgi, {
             cevrimici: bag.cevrimiciMi(), onPlanda: bag.onPlandaMi(), ardisik, yenilemeDenendi: yenilendi,
@@ -145,12 +156,14 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
           if (k.eylem === 'token_yenile') {
             yenilendi = true;
             if (await bag.tokenYenile()) continue;
+            neden = 'yetki';
             return null;
           }
           if (k.eylem === 'bekle_tekrar' && ardisik < 3) {
-            await uyu(k.beklemeMs);
+            await hatadaBekle(bilgi, k.beklemeMs);
             continue;
           }
+          if (k.eylem === 'hepsini_durdur') neden = c.durmaNedeni(bilgi);
           bag.log(k.log === 'hata' ? 'hata' : 'uyari', 'aktarim.ozet', e);
           return null;
         }
@@ -234,7 +247,7 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
             await uyu(c.ADIM_ARASI_MS);
           } catch (e) {
             if (bitmeli()) return;
-            const bilgi = hataBilgisi(e);
+            const bilgi = c.hataBilgisi(e);
             ardisik += 1;
             const k = c.hataKarari(bilgi, {
               cevrimici: bag.cevrimiciMi(), onPlanda: bag.onPlandaMi(), ardisik, yenilemeDenendi,
@@ -246,7 +259,7 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
                 await bekleVeYenidenBak();
                 break;
               case 'bekle_tekrar':
-                await uyu(k.beklemeMs);
+                await hatadaBekle(bilgi, k.beklemeMs);
                 break;
               case 'token_yenile': {
                 // 🔑 PAYLAŞILAN SÖZ: iki şerit aynı anda 401 alırsa ikisi de
@@ -256,6 +269,7 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
                 const ok = await yenileme;
                 yenilemeDenendi = true;
                 if (!ok) {
+                  neden = 'yetki';
                   durdu = true;
                   return;
                 }
@@ -265,6 +279,7 @@ export function aktarimMotoruKur(bag: MotorBagimliliklari, c: Cekirdek): Aktarim
                 ertelenen.push(aile);
                 return;
               case 'hepsini_durdur':
+                neden = c.durmaNedeni(bilgi);
                 durdu = true;
                 return;
             }

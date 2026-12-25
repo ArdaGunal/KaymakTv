@@ -24,6 +24,8 @@ export const useAktarimStore = create<AktarimStore>((set) => ({
   bitenAile: 0,
   toplamAile: 0,
   yuzde: null,
+  bekleme: null,
+  neden: null,
   kapatildi: false,
   kapat: () => set({ kapatildi: true }),
 }));

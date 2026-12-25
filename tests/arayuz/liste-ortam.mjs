@@ -29,13 +29,14 @@ export const beklet = () => {
 export const hataCevabi = (code, alanlar = {}) => ({ success: false, code, ...alanlar });
 export const kaynak = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-export async function ortam(t, yanit, { web = false, mutasyon = {}, misafir = false, masaustu = false, benimId = id(9) } = {}) {
+export async function ortam(t, yanit, { web = false, mutasyon = {}, misafir = false, masaustu = false, benimId = id(9), ek = {}, kuresel = {} } = {}) {
   const dom = web ? domKur(t, { tarayici: true }) : null;
   const React = require('react');
   const i18n = require('i18next').createInstance();
   const ceviri = require('react-i18next');
-  await i18n.init({ lng: 'en', ns: ['media', 'common'], resources: { en: {
+  await i18n.init({ lng: 'en', ns: ['media', 'common', 'settings'], resources: { en: {
     media: JSON.parse(kaynak('locales/en/media.json')), common: JSON.parse(kaynak('locales/en/common.json')),
+    settings: JSON.parse(kaynak('locales/en/settings.json')),
   } }, interpolation: { escapeValue: false } });
   const disk = new Map();
   const localStorage = {
@@ -97,7 +98,8 @@ export async function ortam(t, yanit, { web = false, mutasyon = {}, misafir = fa
     './icons': new Proxy({}, { get: () => () => null }),
     '../components/icons': new Proxy({}, { get: () => () => null }),
     '../utils/confirmDialog': { confirmAsync: async () => true, notify() {} },
-  }, { localStorage }, Object.fromEntries(Object.entries(mutasyon).map(([f, fn]) => [path.join(root, f), fn(kaynak(f))])));
+    ...ek,
+  }, { localStorage, ...kuresel }, Object.fromEntries(Object.entries(mutasyon).map(([f, fn]) => [path.join(root, f), fn(kaynak(f))])));
   const epoch = load('services/auth/sessionEpoch.ts');
   function gir(kim) {
     epoch.oturumKusaginiIlerlet();

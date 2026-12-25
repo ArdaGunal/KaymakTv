@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useKalanSure } from '../../hooks/useKalanSure';
 import { useAktarimStore } from '../../store/aktarimStore';
 
 /** Bu oturumda biten ve bekleyeni olmayan aktarımın "hazır" satırı bu kadar kalır. */
@@ -26,7 +27,8 @@ const HAZIR_SURESI_MS = 4000;
  */
 export default function AktarimBandi() {
   const { t } = useTranslation('common');
-  const { faz, yuzde, bekleyen, kapatildi, kapat } = useAktarimStore();
+  const { faz, yuzde, bekleyen, kapatildi, kapat, bekleme } = useAktarimStore();
+  const kalan = useKalanSure(bekleme);
 
   const hazirBekleyensiz = faz === 'bitti' && bekleyen === 0 && !kapatildi;
   useEffect(() => {
@@ -38,6 +40,15 @@ export default function AktarimBandi() {
   // 📝 YÜZDE (kullanıcı kararı): "3474/9473" yerine "%37". `null` iken
   // (geçmişin toplamı henüz bilinmiyor) sayı yok, çubuk ince başlar.
   const yuzdeMetni = yuzde !== null ? t('importBannerPercent', { yuzde, defaultValue: '%{{yuzde}}' }) : '';
+
+  // 429: «senkronize ediliyor» demek yerine ne zaman süreceği. Vazgeçme düğmesi Ayarlar'da.
+  if (kalan && (faz === 'kontrol' || faz === 'suruyor')) {
+    return (
+      <View style={[styles.bant, styles.bantUyari]}>
+        <Text style={styles.baslik}>{t('sinirBekleme', { sure: kalan })}</Text>
+      </View>
+    );
+  }
 
   if (faz === 'suruyor' || faz === 'baska_cihaz') {
     return (

@@ -7,6 +7,8 @@ import { KaymakListeHatasi, listeAktariminiBaslat, traktListesiniAktar,
 export type AktarimSatiri = {
   liste: TraktListeOzeti; durum: 'bitti' | 'kararsiz' | 'hata';
   sonuc?: TraktListeSonucu; kod?: ListeHataKodu; sinir?: number;
+  /** 429: yeniden denenebileceği an. Diskte kalır; ekran kapanıp açılınca da doğru süre yazılır. */
+  bekleme?: number;
 };
 export type AktarimKaydi = { durum: 'sonra' | 'suruyor' | 'bitti'; satirlar: AktarimSatiri[] };
 const anahtar = (sahip: string) => LISTE_AKTARIM_ONEKI + sahip;
@@ -44,7 +46,7 @@ async function adim(liste: TraktListeOzeti, sahip: string, dogrula: () => void):
       if (!(hata instanceof KaymakListeHatasi)) throw hata;
       if (hata.code === 'iceal_degisti' && deneme < 3) continue;
       return { liste, durum: hata.code === 'iceal_kararsiz' ? 'kararsiz' : 'hata',
-        kod: hata.code, sinir: hata.ayrinti.sinir };
+        kod: hata.code, sinir: hata.ayrinti.sinir, ...(hata.bitis && { bekleme: hata.bitis }) };
     }
   }
 }

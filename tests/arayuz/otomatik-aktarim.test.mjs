@@ -326,9 +326,9 @@ T.ok('elle yol bitince kutuphane tazelenir', hook.includes('kutuphaneyiTazele()'
 const bolum = oku('components', 'settings', 'TraktImportSection.tsx');
 T.ok('Evet/Hayir sorusu kalkti', !bolum.includes('ONAY_ANAHTARI') && !bolum.includes("importAskTitle"));
 T.ok('🔴 sunucunun reddettigi fark turu Ayarlar dan cagrilmaz (K-58)', !bolum.includes('farkTuru'));
-T.ok('tam karsilastirma kapanis turunu cagirir', bolum.includes('kapanisTuru()'));
+T.ok('sormadan silen karsilastirma Ayarlar dan ve kancadan kalkti (P5)', !/kapanis\w*\(|importCompare/.test(bolum) && !/kapanis|yenile\b/i.test(hook));
 T.ok('Trakt oturumu yoksa bolum hic cizilmez', bolum.includes('if (!uygun) return null;'));
-T.ok('motor surerken elle dugme gizli', bolum.includes(': motorSuruyor ? null'));
+T.ok('motor surerken elle dugme gizli', bolum.includes(': motorSuruyor ? kalan ? {') && bolum.includes('beklemeyiIptal() } : null'));
 
 const kaplama = oku('components', 'SyncStatusBanner.tsx');
 T.ok('senkron kaplamasi aktarim surerken susar (yanip sonme yok)', kaplama.includes('!aktarimSuruyor'));

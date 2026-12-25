@@ -52,7 +52,11 @@ export class KaymakListeHatasi extends Error {
   } = {}) {
     super(code);
     this.name = 'KaymakListeHatasi';
+    if (ayrinti.retryAfter) this.bitis = Date.now() + ayrinti.retryAfter * 1000;
   }
+
+  /** İstek sınırının bittiği an (epoch ms); sunucu süre söylemediyse yok. */
+  readonly bitis?: number;
 }
 
 export function listeHatasiniEsle(govde: unknown, status?: number) {

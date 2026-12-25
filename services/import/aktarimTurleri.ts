@@ -14,6 +14,9 @@ import type { AktarimOzeti } from './aktarimCekirdek';
 export type MotorFazi =
   | 'bos' | 'kontrol' | 'suruyor' | 'ag_bekleniyor' | 'baska_cihaz' | 'bitti' | 'tamam' | 'ertelendi';
 
+/** Motorun kendiliğinden sürdüremeyeceği duruş; ekran boş kütüphane yerine bunu söyler. */
+export type DurmaNedeni = 'yetki' | 'kilit';
+
 export interface MotorDurumu {
   faz: MotorFazi;
   islenen: number;
@@ -23,6 +26,9 @@ export interface MotorDurumu {
   toplamAile: number;
   /** Bantta gösterilen yüzde; `null` = henüz anlamlı değil (bkz. `ilerlemeOzeti`). */
   yuzde: number | null;
+  /** İstek sınırı (429) beklemesinin bittiği an (epoch ms); beklemiyorsa `null`. */
+  bekleme: number | null;
+  neden: DurmaNedeni | null;
 }
 
 export type AdimYaniti = ImportAdimSonucu & { guncellendiAt?: string };
@@ -55,5 +61,7 @@ export interface MotorBagimliliklari {
 export interface AktarimMotoru {
   baslat(): Promise<MotorFazi>;
   durdur(): void;
+  /** 429 beklemesinden vazgeçer: kilit bırakılır, faz `ertelendi` olur. Bekleme yoksa bir şey yapmaz. */
+  beklemeyiIptal(): void;
   durum(): MotorDurumu;
 }

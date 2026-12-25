@@ -230,7 +230,7 @@ export default function DizilerScreenWeb() {
           groupedUpcomingShows.length > 0 ? (
             groupedUpcomingShows.map((group) => <React.Fragment key={group.title}>{renderCarousel(group.title, group.data)}</React.Fragment>)
           ) : (
-            <Text style={styles.emptyText}>{aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noUpcomingShows')}</Text>
+            <Text style={styles.emptyText}>{aktarim.bosNedeni || (aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noUpcomingShows'))}</Text>
           )
         ) : !accessToken ? (
           <>
@@ -247,7 +247,7 @@ export default function DizilerScreenWeb() {
             {renderTrackCarousel(t('paused'), categories.paused, 'paused')}
             {renderTrackCarousel(t('notStarted'), categories.notStarted, 'notStarted')}
 
-            {isEmpty && <Text style={styles.emptyText}>{aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noShowsInCategory')}</Text>}
+            {isEmpty && <Text style={styles.emptyText}>{aktarim.bosNedeni || (aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noShowsInCategory'))}</Text>}
           </>
         )}
       </ScrollView>

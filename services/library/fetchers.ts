@@ -193,4 +193,13 @@ export const fetchFreshData = async (accessToken: string | null, force = false) 
   if (guncel()) await traktEmniyetTuru(force, lastFetchTimeRef);
 };
 
+/**
+ * Sunucuya az önce yazılanı ekrana getirir. Süregelen tur yazmadan ÖNCE başlamış olabilir; `fetchFreshData(…, true)`
+ * onu bekleyip yeni tur açmadan döner. Bu yüzden önce o bitirilir, sonra yeni tur koşulur.
+ */
+export const kutuphaneyiYenidenOku = async (accessToken: string) => {
+  await suregelenTur?.catch(() => {});
+  await fetchFreshData(accessToken, true);
+};
+
 onOturumKusagiDegisti(resetFetchState);

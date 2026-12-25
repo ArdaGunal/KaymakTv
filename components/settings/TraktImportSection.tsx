@@ -9,6 +9,10 @@ import { SettingsSection, SettingsSectionDivider } from './SettingsSection';
 import { useTraktImport } from '../../hooks/useTraktImport';
 import { aktarimMotoru } from '../../services/import/aktarimBaglanti';
 import { useAktarimStore } from '../../store/aktarimStore';
+import { useWatchedOutboxStore } from '../../store/watchedOutboxStore';
+import { useAktarimGorunumu } from '../../hooks/useAktarimGorunumu';
+import { useKalanSure } from '../../hooks/useKalanSure';
+import { useYarimListeAktarimi } from '../../hooks/useListeAktarimi';
 import { List, RefreshCw } from '../icons';
 
 /** Motorun "şu an aktarıyor" fazları — bu sırada elle düğme GÖSTERİLMEZ. */
@@ -18,9 +22,11 @@ const ACIKLAMA_SATIRI = 17;
 /**
  * Hesap Ayarları → "Trakt Verilerim": iki satır (v1.0.4, kullanıcı kararı 2026-12-22).
  *
- * • İzleme geçmişi: son 30 günü `/feed/sync` açılışta kendiliğinden getirir. "Karşılaştır" bütün geçmişi okuyan
- *   kapanış turudur: eksikleri ekler, Trakt'ta silinen `source='trakt'` satırları kaldırır (K-34).
- * • Trakt listelerim: özel listelerin bir kezlik kopyası (`/liste-aktar`).
+ * • İzleme geçmişi: ilk aktarımın durumu. Son 30 günü `/feed/sync` açılışta kendiliğinden getirir. 429'da kalan süre
+ *   yazılır, «Duraklat» beklemeyi keser. "Karşılaştır" v1.0.4'te kalktı: sormadan siliyordu (K-34 eki); onaylı,
+ *   iki aşamalı hâli v1.0.5'te.
+ * • Trakt listelerim: özel listelerin bir kezlik kopyası (`/liste-aktar`). Yarım kaldıysa burada yazar; satır davetten
+ *   bağımsızdır, her zaman açılır (K-83/3).
  *
  * "Yeniden Senkronize Et" kalktı: istediği aileler K-58'den beri tek seferlik, sunucu isteği 400 ile reddediyordu.
  * Yalnız Trakt oturumunda çizilir; başka oturumda iki satır da iş görmez.
@@ -29,8 +35,12 @@ export default function TraktImportSection() {
   const { t } = useTranslation(['settings', 'common', 'media']);
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
-  const { uygun, durum, hata, yuzde, son, aile, aileler, atlanan, silinen, supurmeSorunu, baslat, kapanisTuru, durdur } = useTraktImport();
+  const { uygun, durum, hata, yuzde, son, aile, aileler, atlanan, bekleme, baslat, durdur } = useTraktImport();
   const motor = useAktarimStore();
+  const { nedenMetni } = useAktarimGorunumu();
+  const { traktKilitli, traktBekleyen } = useWatchedOutboxStore();
+  const kalan = useKalanSure(durum === 'bos' ? motor.bekleme : bekleme);
+  const listeYarim = useYarimListeAktarimi();
 
   if (!uygun) return null;
 
@@ -39,9 +49,8 @@ export default function TraktImportSection() {
   const tamamlanmis = durum === 'bos' && (motor.faz === 'tamam' || motor.faz === 'bitti');
   const motorSuruyor = durum === 'bos' && MOTOR_SURUYOR.has(motor.faz);
   const motorErtelendi = durum === 'bos' && motor.faz === 'ertelendi';
-  const hatali = durum === 'hata' || (bitti && !!supurmeSorunu);
-  // Tek aileli tur yalnız kapanış turudur (`KAPANIS_AILELERI`).
-  const karsilastiriyor = suruyor && aileler.toplam === 1;
+  const motorNedeni = durum === 'bos' ? nedenMetni : '';
+  const hatali = durum === 'hata' || !!motorNedeni;
 
   const aileEtiketi = (a: typeof aile) => {
     switch (a) {
@@ -57,21 +66,21 @@ export default function TraktImportSection() {
 
   const durumMetni = () => {
     if (bitti) {
-      // "0 silindi" ile "silinenler kontrol edilemedi" ayrı şeyler; ikincisi başarı gibi gösterilmez.
-      const sonuc = silinen === null ? t('settings:importDone')
-        : supurmeSorunu ? t('settings:importSweepFailed')
-          : silinen > 0 ? t('settings:importSwept', { sayi: silinen }) : t('settings:importSweptNone');
+      const sonuc = t('settings:importDone');
       return son && son.bekleyen > 0 ? `${sonuc} ${t('settings:importPending', { sayi: son.bekleyen })}` : sonuc;
     }
+    if (durum === 'bos' && traktKilitli && traktBekleyen > 0) return t('settings:traktKilitliBekleyen', { n: traktBekleyen });
+    if (motorNedeni) return motorNedeni;
+    if (kalan) return t(suruyor || motorSuruyor ? 'common:sinirBekleme' : 'common:sinirDene', { sure: kalan });
     if (durum === 'hata') {
       if (atlanan.length) return t('settings:importPartial', { bolumler: [...new Set(atlanan.map(aileEtiketi))].join(', ') });
       // M490: servis metni (`hata.mesaj`) gösterilmez — tür eşlenir.
       if (hata?.tur === 'yetki') return t('settings:importErrAuth');
+      if (hata?.tur === 'kilitli') return t('common:aktarimNedenKilit');
       if (hata?.tur === 'trakt_gerekli') return t('settings:importErrTraktRequired');
       return t('settings:importError');
     }
     if (durum === 'duraklatildi') return t('settings:importPaused');
-    if (karsilastiriyor) return t('settings:importComparing');
     if (suruyor) {
       return t('settings:importRunningFamily', { bolum: aileEtiketi(aile), sira: aileler.biten + 1, toplam: aileler.toplam });
     }
@@ -85,9 +94,9 @@ export default function TraktImportSection() {
   };
 
   const eylem = suruyor ? { ad: t('settings:importStop'), yap: durdur }
-    : motorSuruyor ? null
+    : motorSuruyor ? kalan ? { ad: t('settings:importStop'), yap: () => aktarimMotoru().beklemeyiIptal() } : null
       : motorErtelendi ? { ad: t('common:retry'), yap: () => void aktarimMotoru().baslat() }
-        : tamamlanmis || bitti ? { ad: t('settings:importCompare'), yap: () => void kapanisTuru() }
+        : tamamlanmis || bitti ? null
           : { ad: t('settings:importResume'), yap: () => void baslat() };
 
   const cubuk = suruyor ? yuzde ?? 0 : motorSuruyor ? motor.yuzde ?? 0 : null;
@@ -106,7 +115,7 @@ export default function TraktImportSection() {
           </View>
           {/* Telefonda iki satırlık yer baştan ayrılır: durum değişince altındaki satır oynamasın. */}
           <View style={width < 768 && { minHeight: 2 * ACIKLAMA_SATIRI * fontScale }}>
-            <Text style={[styles.aciklama, hatali && styles.hata]} accessibilityLiveRegion="polite">{durumMetni()}</Text>
+            <Text style={[styles.aciklama, hatali && styles.hata]} accessibilityLiveRegion={kalan ? 'none' : 'polite'}>{durumMetni()}</Text>
           </View>
         </View>
         {eylem && (
@@ -125,7 +134,7 @@ export default function TraktImportSection() {
       <SettingsRow
         icon={<List size={20} color={nativeColor('steel', '#60a5fa')} />}
         label={t('media:listeAktarEkran')}
-        description={t('media:listeAktarSatir')}
+        description={t(listeYarim ? 'media:listeAktarYarim' : 'media:listeAktarSatir')}
         showChevron
         onPress={() => router.push('/liste-aktar')}
       />

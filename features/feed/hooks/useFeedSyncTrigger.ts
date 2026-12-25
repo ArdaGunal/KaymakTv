@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
-import { syncFeedActivity } from '../services/feedSync';
+import { kutuphaneyiYenidenOku } from '../../../services/library/fetchers';
+import { feedSyncTuru } from '../services/feedSync';
 import { feedSyncAtlanirMi, feedSyncSonTurOku, feedSyncSonTurYaz } from '../services/feedSyncAraligi';
 
 // App açılışında (bkz. docs/design/feed.md "Option B") Feed aktivitelerini Trakt'tan
@@ -17,13 +18,12 @@ export function useFeedSyncTrigger(accessToken: string | null, isGuest: boolean,
     syncedEpoch.current = epoch;
     void (async () => {
       if (feedSyncAtlanirMi(await feedSyncSonTurOku(), Date.now()) || epoch !== oturumKusagi()) return;
-      try {
-        await syncFeedActivity(accessToken);
-        if (epoch === oturumKusagi()) feedSyncSonTurYaz();
-      } catch (error: any) {
-        if (epoch === oturumKusagi() && error?.response?.status === 429) feedSyncSonTurYaz();
-        console.warn('[Feed] Senkronizasyon başarısız:', error?.message);
-      }
+      const { yazilan, hata } = await feedSyncTuru(accessToken, () => epoch === oturumKusagi());
+      if (hata) console.warn('[Feed] Senkronizasyon başarısız:', (hata as Error)?.message);
+      if (epoch !== oturumKusagi()) return;
+      if (!hata || (hata as any)?.response?.status === 429) feedSyncSonTurYaz();
+      // Trakt'tan gelen yeni izleme 10 dakikalık aralığı beklemeden ekrana gelsin: tur başına bir kez.
+      if (yazilan > 0) await kutuphaneyiYenidenOku(accessToken).catch(() => {});
     })();
   }, [accessToken, isGuest, traktBagli, epoch]);
 }

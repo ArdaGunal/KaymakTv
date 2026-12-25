@@ -14,6 +14,24 @@
 // yerleşik TS soymasıyla bu dosyayı doğrudan yüklüyor.
 
 import type { ImportAilesi, ImportHataBilgisi } from '../api/traktImportCekirdek';
+import type { DurmaNedeni, MotorDurumu } from './aktarimTurleri';
+
+export const BOS_DURUM: MotorDurumu = {
+  faz: 'bos', islenen: 0, toplam: 0, bekleyen: 0, bitenAile: 0, toplamAile: 0, yuzde: null, bekleme: null, neden: null,
+};
+
+/** `ImportHatasi` değilse beklenmeyen bir istisnadır (programlama hatası) → `genel`. */
+export function hataBilgisi(e: unknown): ImportHataBilgisi {
+  const b = (e as { bilgi?: ImportHataBilgisi } | null)?.bilgi;
+  if (b && typeof b.tur === 'string') return b;
+  return { tur: 'genel', mesaj: (e as Error)?.message || 'Beklenmeyen hata' };
+}
+
+/** İstek sınırı beklemesi mi? Yalnız bunların süresi ekranda gösterilir. */
+export const sinirBeklemesiMi = (b: ImportHataBilgisi): boolean => b.tur === 'trakt_limit' || b.kod === 'cok_istek';
+
+export const durmaNedeni = (b: ImportHataBilgisi): DurmaNedeni | null =>
+  b.tur === 'kilitli' ? 'kilit' : b.tur === 'yetki' ? 'yetki' : null;
 
 /** Paralel küçük-aile şeridi sayısı (kullanıcı onayı: 2). `gecmis` ayrıca koşar. */
 export const KUCUK_SERIT_SAYISI = 2;
@@ -162,6 +180,8 @@ export function hataKarari(bilgi: ImportHataBilgisi, b: HataBaglami): HataKarari
         ? { eylem: 'hepsini_durdur', beklemeMs: 0, log: 'uyari' }
         : { eylem: 'token_yenile', beklemeMs: 0, log: 'yok' };
 
+    case 'kilitli':
+      // Trakt hesabı kilitli (423): yeniden denemek kilidi açmaz.
     case 'trakt_gerekli':
       // Google-only oturum: motor zaten başlamamalıydı. Kusur değil, dur.
       return { eylem: 'hepsini_durdur', beklemeMs: 0, log: 'uyari' };

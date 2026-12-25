@@ -1,4 +1,5 @@
 import { syncLibrary, type KutuphaneYaniti } from '../api/library';
+import { useLibraryStore } from '../../store/useLibraryStore';
 import { logError } from '../../utils/errorLog';
 import {
   CACHE_KEYS,
@@ -80,47 +81,8 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
       return false;
     }
 
-    const { watchedShows, showProgressMap, watchedMovies } = yanitiSekillendir(yanit);
-    // Başarılı ve boş bir görüntü de üç liste ailesinin güncel durumudur.
     koleksiyonlariYaz(yanit);
-
-    // Tümü boşsa izleme ve puan önbelleklerinin mevcut davranışı korunur.
-    const bosYanit =
-      watchedShows.length === 0 &&
-      watchedMovies.length === 0 &&
-      yanit.puanDiziler.length === 0 &&
-      yanit.puanFilmler.length === 0 &&
-      yanit.puanBolumler.length === 0 &&
-      yanit.izlemeListesiDiziler.length === 0 &&
-      yanit.izlemeListesiFilmler.length === 0 &&
-      yanit.favoriDiziler.length === 0 &&
-      yanit.favoriFilmler.length === 0 &&
-      yanit.gizliDiziler.length === 0 &&
-      yanit.gizliFilmler.length === 0;
-    if (bosYanit) {
-      setHasSyncError(false);
-      return true;
-    }
-
-    // ⚠️ İzleme dilimleri yalnızca DOLU geldiğinde yazılıyor: koleksiyonu
-    // dolu ama izlemesi boş bir kullanıcıda buraya ulaşılıyor ve boş dizi
-    // yazmak, önbellekteki geçmişi silmek olurdu.
-    if (watchedShows.length > 0) {
-      setWatchedShows(watchedShows);
-      safeStorageSet(CACHE_KEYS.watchedShows, JSON.stringify(watchedShows));
-    }
-    if (watchedMovies.length > 0) {
-      setWatchedMovies(watchedMovies);
-      safeStorageSet(CACHE_KEYS.watchedMovies, JSON.stringify(watchedMovies));
-    }
-
-    // 🔴 İLERLEME HARİTASI BİRLEŞTİRİLMEZ, DEĞİŞTİRİLİR. Sunucu tek gerçek
-    // kaynak; eski bir girdiyi korumak, kullanıcı başka cihazda bir diziyi
-    // geçmişinden sildiğinde onu bu cihazda hayatta bırakırdı.
-    if (Object.keys(showProgressMap).length > 0) {
-      setShowProgressMap(showProgressMap);
-      persistShowProgressMap(showProgressMap);
-    }
+    izlemeleriYaz(yanit);
 
     // İstek yoldayken verilen ya da kaldırılan puan bu yanıtta yoktur; düz atama onu geri alırdı.
     const puanDiziler = puanlariKoru('show', yanit.puanDiziler, baslangic);
@@ -150,6 +112,29 @@ export const kaymakKutuphaneSenkronu = async (): Promise<boolean> => {
       setIsMoviesLoading(false);
     }
   }
+};
+
+/**
+ * İzleme geçmişi ve ilerleme. Sunucu TEK gerçek kaynak: boş yanıt da yazılır, yoksa başka cihazda silinen geçmiş
+ * bu cihazda yaşardı. Mağaza yazarları kuyrukta bekleyen işaretleri sunucu verisinin ÜSTÜNE koyar
+ * (`outbox/projection.ts`); diske de o birleşik hâl gider.
+ *
+ * ⚠️ `kirpildi` (sunucu tavanı aşıldı) yanıt YARIMDIR: gelenler yazılır, gelmeyenler önbellekten silinmez.
+ */
+const izlemeleriYaz = (yanit: KutuphaneYaniti) => {
+  const gelen = yanitiSekillendir(yanit);
+  const magaza = useLibraryStore.getState;
+  const birlestir = (yeni: any[], eski: any[], tur: 'show' | 'movie') => {
+    if (!yanit.kirpildi) return yeni;
+    const idler = new Set(yeni.map((o) => o?.[tur]?.ids?.trakt));
+    return [...yeni, ...eski.filter((o) => !idler.has(o?.[tur]?.ids?.trakt))];
+  };
+  setShowProgressMap(yanit.kirpildi ? { ...magaza().showProgressMap, ...gelen.showProgressMap } : gelen.showProgressMap);
+  setWatchedShows(birlestir(gelen.watchedShows, magaza().watchedShows, 'show'));
+  setWatchedMovies(birlestir(gelen.watchedMovies, magaza().watchedMovies, 'movie'));
+  persistShowProgressMap(magaza().showProgressMap);
+  safeStorageSet(CACHE_KEYS.watchedShows, JSON.stringify(magaza().watchedShows));
+  safeStorageSet(CACHE_KEYS.watchedMovies, JSON.stringify(magaza().watchedMovies));
 };
 
 /**

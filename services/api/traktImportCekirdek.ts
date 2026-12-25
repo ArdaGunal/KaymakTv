@@ -55,23 +55,14 @@ export interface ImportAdimSonucu {
   /** Aynı sayfayı başka bir istek işlemiş; veri kaybı yok (Worker'ın notu). */
   yaris?: boolean;
   buAdim?: { aktarilan: number; bekleyen: number; reddedilen: number };
-
-  // ── 🧹 K3 kapanış turu alanları (yalnızca `kapanis: true` isteklerinde) ──
-  // 🔴 BUNLAR TİPTE YOKTU ve çağıran taraf `(sonuc as any).supurulen` diyordu.
-  // `atlandi`nın sekiz gün boyunca okunmaması tam o `as any`in altında oldu:
-  // tip bilmediği için derleyici de "bu alanı kullanmıyorsun" diyemedi (§D15).
-  /** Silinen satır sayısı, ya da "kontrol edemedim" durumunda sebep nesnesi. */
-  supurulen?: number | { atlandi?: string; hata?: string } | null;
-  /** Atlama SEBEBİ (sınıf değil) — zararsız da olabilir, gerçek sorun da. */
-  atlandi?: string | null;
 }
 
 /**
  * Hata sınıfları — çağıranın DAVRANIŞI buna bağlı:
  *   `gecici` · `trakt_limit` → bekle, yeniden dene
- *   `yetki` · `trakt_gerekli` · `genel` → DUR, kullanıcıya söyle
+ *   `yetki` · `trakt_gerekli` · `kilitli` (Trakt hesabı kilitli, 423) · `genel` → DUR, kullanıcıya söyle
  */
-export type ImportHataTuru = 'yetki' | 'trakt_limit' | 'gecici' | 'trakt_gerekli' | 'genel';
+export type ImportHataTuru = 'yetki' | 'trakt_limit' | 'gecici' | 'trakt_gerekli' | 'kilitli' | 'genel';
 
 export interface ImportHataBilgisi {
   tur: ImportHataTuru;
@@ -96,6 +87,8 @@ export function hataTuruCoz(status: number | undefined, data: any): ImportHataBi
   const kod = typeof data?.code === 'string' ? data.code : '';
   const mesaj = typeof data?.message === 'string' && data.message ? data.message : 'Aktarım sırasında bir sorun oldu.';
 
+  // Eski kodun yanında gelen ek alan (P4); kod «geçici» dese de kilit beklemekle açılmaz.
+  if (data?.neden === 'trakt_kilitli') return { tur: 'kilitli', mesaj };
   if (kod === 'trakt_yetki' || status === 401) return { tur: 'yetki', mesaj };
   if (kod === 'trakt_gerekli') return { tur: 'trakt_gerekli', mesaj };
   if (kod === 'trakt_limit') {
@@ -161,7 +154,7 @@ export const ARDISIK_HATA_TAVANI = 3;
  * gereği — bir ucun arızası yüzünden on aileyi feda etmeyiz.
  */
 export const tumunuDurdurur = (tur: ImportHataTuru): boolean =>
-  tur === 'yetki' || tur === 'trakt_gerekli';
+  tur === 'yetki' || tur === 'trakt_gerekli' || tur === 'kilitli';
 
 /**
  * SAF — genel ilerleme: kaçıncı aile / kaç aile.
@@ -173,68 +166,4 @@ export function aileIlerlemesi(
   toplam: number = AKTARIM_SIRASI.length,
 ): { biten: number; toplam: number } {
   return { biten: Math.max(0, Math.min(bitenAileSayisi, toplam)), toplam };
-}
-
-// K-58: Ayarlar'dan elle yeniden içe alma, süpürme yapmadan liste üyeliklerini alır.
-export const FARK_AILELERI: readonly ImportAilesi[] = AKTARIM_SIRASI.filter(
-  (aile) => aile !== 'gecmis' && !aile.startsWith('puan_'),
-);
-
-// Kapanış turu yalnız izleme geçmişini uzlaştırır. KaymakTV listelerini süpürmez.
-export const KAPANIS_AILELERI: readonly ImportAilesi[] = ['gecmis'];
-
-/** Süpürme turunun tek aile için okunur özeti. */
-export interface SupurmeOzeti {
-  /** Bu ailede kaç satır silindi. */
-  silinen: number;
-  /** 🔴 GERÇEK sorun — "kontrol edemedim". `null` ise tur sağlıklı. */
-  sorun: string | null;
-  /** 🟢 TASARIM GEREĞİ atlama sebebi (ör. `bos_liste`). Arıza DEĞİL. */
-  zararsiz: string | null;
-}
-
-/**
- * SAF — sunucunun süpürme sonucunu (a) sayıya, (b) GERÇEK soruna,
- * (c) ZARARSIZ atlama sebebine ayırır.
- *
- * 🔴 SESSİZ SİLME YOK: kaç satır silindiği kullanıcıya söylenebilmeli.
- * Atlanan süpürme de gizlenmez — "0 silindi" ile "süpürülemedi" AYRI şeyler.
- *
- * ==========================================================================
- * 🔑 SINIFLANDIRMA BURADA TEKRARLANMIYOR — BİÇİMDEN OKUNUYOR
- * ==========================================================================
- * Worker'ın `supurmeRaporu`'su (M370) hangi atlamanın zararsız olduğunu
- * ZATEN biliyor (`ZARARSIZ_ATLAMALAR`: `bos_liste` · `kapsam_paylasimli` ·
- * `dilim_yok`) ve kararını `supurulen`in BİÇİMİNE gömüyor:
- *
- *   sayı   → süpürme koştu YA DA zararsızca atlandı (o hâlde 0 gönderiliyor)
- *   nesne  → gerçekten "kontrol edemedim" (`cok_sayfa`, `hata:*`)
- *
- * Bu yüzden istemci o listeyi KOPYALAMIYOR. Kopyalasaydı iki taraf zamanla
- * ıraksardı: Worker'a yeni bir zararsız sebep eklenince istemci onu arıza
- * saymaya devam ederdi — yani M370'te düzeltilen hatanın aynısı, bu kez
- * kalıcı biçimde.
- *
- * 🔴 `atlandi` ALANI ARTIK OKUNUYOR (§D15). Worker M370'te sebebi ayrı bir
- * üst düzey alana koydu ve kendi yorumunda uyardı: *"üretilip KULLANILMAYAN
- * alan sessiz başarısızlıktır"*. İstemci o alanı sekiz gün boyunca hiç
- * okumadı; "5 listen zaten boştu" bilgisi yanıtta VARDI ve atılıyordu.
- *
- * @param supurulen Worker'ın `supurulen` alanı
- * @param atlandi   Worker'ın ÜST DÜZEY `atlandi` alanı (sebep; sınıf değil)
- */
-export function supurmeOzeti(supurulen: unknown, atlandi: unknown = null): SupurmeOzeti {
-  const sebep = typeof atlandi === 'string' && atlandi ? atlandi : null;
-
-  if (typeof supurulen === 'number' && Number.isFinite(supurulen)) {
-    // Sayı geldi → tur sağlıklı. Sebep varsa ZARARSIZ bir atlamadır.
-    return { silinen: Math.max(0, supurulen), sorun: null, zararsiz: sebep };
-  }
-  if (supurulen && typeof supurulen === 'object') {
-    const o = supurulen as Record<string, unknown>;
-    if (typeof o.hata === 'string') return { silinen: 0, sorun: `hata:${o.hata}`, zararsiz: null };
-    if (typeof o.atlandi === 'string') return { silinen: 0, sorun: o.atlandi, zararsiz: null };
-  }
-  // Bozuk/eksik değer: sessizce "başarılı" sayma, ama sebep de uydurma.
-  return { silinen: 0, sorun: null, zararsiz: sebep };
 }

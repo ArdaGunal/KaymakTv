@@ -57,7 +57,9 @@ export function useOtomatikAktarim(hazir: boolean) {
   useEffect(() => {
     if (!uygun) return;
     const abonelik = AppState.addEventListener('change', (s) => {
-      if (s === 'active' && useAktarimStore.getState().faz === 'ertelendi') {
+      const { faz, bekleme } = useAktarimStore.getState();
+      // Vazgeçilen 429 beklemesinin süresi dolmadan kendiliğinden yeniden denenmez.
+      if (s === 'active' && faz === 'ertelendi' && (bekleme ?? 0) <= Date.now()) {
         void aktarimMotoru().baslat();
       }
     });

@@ -181,7 +181,7 @@ export default function MoviesScreenWeb() {
               </React.Fragment>
             ))
           ) : (
-            <Text style={styles.emptyText}>{aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noUpcomingMovies')}</Text>
+            <Text style={styles.emptyText}>{aktarim.bosNedeni || (aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noUpcomingMovies'))}</Text>
           )
         ) : (
           <>
@@ -192,7 +192,7 @@ export default function MoviesScreenWeb() {
             {renderCarousel(t('filterWatchlist'), watchlistMoviesList, 'watchlist')}
 
             {watchlistMoviesList.length === 0 && (
-              <Text style={styles.emptyText}>{aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noWatchlistMovies')}</Text>
+              <Text style={styles.emptyText}>{aktarim.bosNedeni || (aktarim.aktarimSuruyor ? aktarim.bosMetni : t('noWatchlistMovies'))}</Text>
             )}
           </>
         )}

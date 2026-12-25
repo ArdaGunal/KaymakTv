@@ -195,8 +195,8 @@ test('hesap değişimi: önceki hesabın puanı ve yoldaki yazımı yeni hesabı
   await e.gor(h, 3, 'eski hesabın geç yanıtları');
 });
 
-test('tam boş yanıtın bugünkü davranışı değişmez: puanlar korunur (Paket 2)', async () => {
+test('tam boş yanıt da esas alınır: başka cihazda silinen puan burada kalmaz (P3)', async () => {
   const e = ortam(); const h = HEDEF.movie; await e.basla(h, 6);
   e.sunucu.movie.clear(); e.post.ek = { izlemeListesiDiziler: [] };
-  assert.equal(await e.esitle(), true); await e.gor(h, 6);
+  assert.equal(await e.esitle(), true); await e.gor(h, null);
 });

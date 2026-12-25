@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { useLibraryActions } from '../context/LibraryContext';
 import { useMyUserId } from '../features/feed/hooks/useMyUserId';
@@ -11,6 +12,21 @@ function useAktarimSahibi() {
   const { accessToken, authProvider, isGuest, isLoading } = useAuth();
   const id = useMyUserId();
   return !isLoading && !isGuest && accessToken && authProvider === 'trakt' ? id : null;
+}
+
+/** Yarım kalmış liste aktarımı var mı? Ayarlar satırı söyler; ekrana dönünce yeniden okunur. */
+export function useYarimListeAktarimi(): boolean {
+  const sahip = useAktarimSahibi();
+  const [yarimSahibi, setYarimSahibi] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (!sahip) return;
+    let etkin = true;
+    void listeAktarimKaydiniOku(sahip).then((kayit) => {
+      if (etkin) setYarimSahibi(kayit?.durum === 'suruyor' ? sahip : null);
+    }, () => {});
+    return () => { etkin = false; };
+  }, [sahip]));
+  return !!sahip && yarimSahibi === sahip;
 }
 
 let ucus: { kusak: number; sonuc: Promise<void> } | undefined;

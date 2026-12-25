@@ -197,7 +197,7 @@ test('bagli hesapta koleksiyon ekle/sil ve gizle/geri al yalniz Worker agina gid
   ].map(([url, op]) => ['https://worker.invalid', url, op, 'A']));
 });
 
-test('bos Worker koleksiyonlari bellegi ve diski temizler, gecmis ve puan semantigi korunur', async (t) => {
+test('bos Worker yaniti bellegi ve diski temizler: koleksiyon, gecmis ve puan (P3)', async (t) => {
   const { load, disk, gir } = ortam(t, async ({ url }) => {
     assert.equal(url.pathname, '/library/sync');
     return { data: bosKutuphane };
@@ -217,6 +217,6 @@ test('bos Worker koleksiyonlari bellegi ve diski temizler, gecmis ve puan semant
     assert.equal(useLibraryStore.getState()[alan].length, 0, alan);
     assert.equal(disk.get(CACHE_KEYS[alan]), '[]', alan);
   }
-  assert.equal(useLibraryStore.getState().watchedShows.length, 1);
-  assert.equal(useLibraryStore.getState().userRatingsShows.length, 1);
+  assert.equal(useLibraryStore.getState().watchedShows.length, 0);
+  assert.equal(useLibraryStore.getState().userRatingsShows.length, 0);
 });

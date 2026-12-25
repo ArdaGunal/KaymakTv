@@ -11,9 +11,6 @@ import fs from 'node:fs';
 import yardimci from '../yardimci.js';
 import {
   AKTARIM_SIRASI,
-  FARK_AILELERI,
-  KAPANIS_AILELERI,
-  supurmeOzeti,
   ARDISIK_HATA_TAVANI,
   aileIlerlemesi,
   hataTuruCoz,
@@ -122,76 +119,20 @@ T.ok('negatif 0a kenetlenir', aileIlerlemesi(-5).biten === 0);
 T.ok('toplam AKTARIM_SIRASI ile ayni', aileIlerlemesi(0).toplam === AKTARIM_SIRASI.length);
 
 // ─────────────────────────────────────────────────────────────────────────
-T.H('Ayarlar elle yeniden iceri alir, otomatik fark turu yok');
-
-T.ok('yedi aile fark turuna acik', FARK_AILELERI.length === 7, String(FARK_AILELERI.length));
-T.ok('🔴 puan fark turunda YOK (M575: silinen puan Trakt tan geri gelmez)', !FARK_AILELERI.some((a) => a.startsWith('puan_')));
-T.ok('🔴 gecmis fark turunda YOK (7.349 satir, K3 e birakildi)', !FARK_AILELERI.includes('gecmis'));
-T.ok(
-  'gecmis ve puan disindaki TUM aileler dahil (yeni aile eklenince unutulmasin)',
-  FARK_AILELERI.length === AKTARIM_SIRASI.filter((a) => a !== 'gecmis' && !a.startsWith('puan_')).length
-    && FARK_AILELERI.every((a) => AKTARIM_SIRASI.includes(a)),
-);
+T.H('Fark ve kapanis turu uygulamadan kalkti (P3, P5)');
 
 const kanca = fs.readFileSync(new URL('../../hooks/useOtomatikAktarim.ts', import.meta.url), 'utf8');
 T.ok('Otomatik kanca yalniz ilk aktarim motorunu baslatir', kanca.includes('m.baslat()') && !/farkTuru|yenile\s*:/.test(kanca));
+const cekirdekKaynagi = fs.readFileSync(new URL('../../services/api/traktImportCekirdek.ts', import.meta.url), 'utf8');
+const agKaynagi = fs.readFileSync(new URL('../../services/api/traktImport.ts', import.meta.url), 'utf8');
+T.ok('Istemci yenile/kapanis gondermez, aile listeleri yok', !/FARK_AILELERI|KAPANIS_AILELERI|supurmeOzeti/.test(cekirdekKaynagi) && !/yenile: true|kapanis: true/.test(agKaynagi));
 
-// ─────────────────────────────────────────────────────────────────────────
-T.H('K3 kapanis turu — fark + Traktan silinenlerin supurulmesi');
-
-T.ok('Kapanis yalniz gecmisi supurur (K-58)', KAPANIS_AILELERI.join(',') === 'gecmis');
-T.ok('aile ilerlemesi turun kendi toplamini gosterir', aileIlerlemesi(2, 8).toplam === 8 && aileIlerlemesi(9, 8).biten === 8);
-T.ok(
-  '🔴 gecmis DAHIL — fark turunda disaridaydi, kapanista start_at ile dar pencere',
-  KAPANIS_AILELERI.includes('gecmis'),
-);
-T.ok('fark turu gecmisi hala DISARIDA birakiyor (ikisi ayri kavram)',
-  !FARK_AILELERI.includes('gecmis'));
-
-T.ok('sayi dogrudan okunur', supurmeOzeti(7).silinen === 7 && supurmeOzeti(7).sorun === null);
-T.ok('sifir silme gecerli sonuc', supurmeOzeti(0).silinen === 0 && supurmeOzeti(0).sorun === null);
-T.ok('🔴 GERCEK sorun KAYBOLMAZ ("0 silindi" ile ayni sey degil)',
-  supurmeOzeti({ atlandi: 'cok_sayfa' }).sorun === 'cok_sayfa');
-T.ok('hata etiketlenir', supurmeOzeti({ hata: 'ag' }).sorun === 'hata:ag');
-T.ok('bozuk/eksik deger cokme yapmaz',
-  supurmeOzeti(undefined).silinen === 0 && supurmeOzeti(null).silinen === 0
-  && supurmeOzeti('x').silinen === 0 && supurmeOzeti(NaN).silinen === 0);
-T.ok('negatif sayi 0a kenetlenir', supurmeOzeti(-5).silinen === 0);
-
-// ─────────────────────────────────────────────────────────────────────────
-T.H('🟢 ZARARSIZ ATLAMA != ARIZA — ve sebep artik OKUNUYOR (D15)');
-// Worker M370'te sinifi `supurulen`in BICIMINE gomdu: sayi = tur saglikli
-// kostu (zararsiz atlamada 0 gonderiyor), nesne = gercekten kontrol
-// edilemedi. Sebebi ayrica ust duzey `atlandi` alaninda yolluyor — istemci
-// o alani sekiz gun boyunca HIC okumadi ve "5 listen bostu" bilgisi
-// yanitta VARKEN atiliyordu.
-
-const bos = supurmeOzeti(0, 'bos_liste');
-T.ok('🔴 bos_liste ARIZA SAYILMIYOR', bos.sorun === null, String(bos.sorun));
-T.ok('...ama SEBEP kaybolmuyor', bos.zararsiz === 'bos_liste', String(bos.zararsiz));
-T.ok('silinen 0 kaliyor', bos.silinen === 0);
-
-const paylasimli = supurmeOzeti(0, 'kapsam_paylasimli');
-T.ok('kapsam_paylasimli da zararsiz',
-  paylasimli.sorun === null && paylasimli.zararsiz === 'kapsam_paylasimli');
-
-// 🔑 ISTEMCI ZARARSIZLAR LISTESINI KOPYALAMIYOR. Worker'a yarin yeni bir
-// zararsiz sebep eklenirse (sayi + sebep olarak gelir) istemci onu da dogru
-// siniflandirmali. Liste cogaltilsaydi istemci onu ARIZA sayardi — yani
-// M370'te duzeltilen hatanin aynisi, bu kez kalici bicimde.
-const yeniSebep = supurmeOzeti(0, 'henuz_dogmamis_sebep');
-T.ok('🔴 BILINMEYEN zararsiz sebep de ariza sayilmiyor (liste cogaltilmadi)',
-  yeniSebep.sorun === null && yeniSebep.zararsiz === 'henuz_dogmamis_sebep');
-
-// Gercek sorunda ust duzey `atlandi` da gelir; `zararsiz` alani KIRLENMEMELI
-// (yoksa UI ayni turu hem "sorun" hem "zaten bostu" diye gosterirdi).
-const gercek = supurmeOzeti({ atlandi: 'cok_sayfa' }, 'cok_sayfa');
-T.ok('🔴 cok_sayfa hala GERCEK sorun', gercek.sorun === 'cok_sayfa');
-T.ok('...ve zararsiz alanina SIZMIYOR', gercek.zararsiz === null, String(gercek.zararsiz));
-
-T.ok('silme YAPILMIS turda sebep olmaz',
-  supurmeOzeti(3, null).silinen === 3 && supurmeOzeti(3, null).zararsiz === null);
-T.ok('bos string sebep sayilmaz', supurmeOzeti(0, '').zararsiz === null);
+T.H('Kilitli Trakt hesabi (423)');
+for (const [durum, kod] of [[502, 'trakt_hata'], [503, 'trakt_unavailable']]) {
+  T.ok(`${kod} + neden -> kilitli (DUR, yeniden deneme yok)`, hataTuruCoz(durum, { code: kod, neden: 'trakt_kilitli' }).tur === 'kilitli');
+}
+T.ok('neden yoksa eskisi gibi gecici', hataTuruCoz(502, { code: 'trakt_hata' }).tur === 'gecici');
+T.ok('kilitli tum aileleri durdurur', tumunuDurdurur('kilitli') && !yenidenDenenebilir('kilitli'));
 
 // ─────────────────────────────────────────────────────────────────────────
 T.H('cok_istek — DAKIKALIK pencere, saniyelik geri cekilme YETMEZ');

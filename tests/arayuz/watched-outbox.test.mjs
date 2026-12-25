@@ -197,8 +197,8 @@ T.ok('30 sn once kostuysa atlanir', aralik.feedSyncAtlanirMi(1_000_000, 1_000_00
 T.ok('2 dk dolunca yeniden kosulur', aralik.feedSyncAtlanirMi(1_000_000, 1_000_000 + 2 * dk) === false);
 T.ok('Saat geri gittiyse (gelecek damga) kosulur', aralik.feedSyncAtlanirMi(1_000_000 + dk, 1_000_000) === false);
 const tetik = fs.readFileSync(path.join(root, 'features/feed/hooks/useFeedSyncTrigger.ts'), 'utf8');
-T.ok('Tetikleyici once araligi okuyor, basari ve 429 sonrasi yaziyor', tetik.indexOf('feedSyncAtlanirMi') < tetik.indexOf('syncFeedActivity(accessToken)')
-  && (tetik.match(/feedSyncSonTurYaz\(\)/g) || []).length === 2 && tetik.includes('status === 429'));
+T.ok('Tetikleyici once araligi okuyor, basari ve 429 sonrasi yaziyor', tetik.indexOf('feedSyncAtlanirMi') < tetik.indexOf('feedSyncTuru(accessToken')
+  && /if \(!hata \|\| .*status === 429\) feedSyncSonTurYaz\(\);/.test(tetik));
 
 T.H('Gercek mutasyon: disk ACK olmadan ilerleme/film degismez');
 const localGate = deferred();

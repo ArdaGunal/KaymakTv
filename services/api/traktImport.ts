@@ -44,11 +44,6 @@ export class ImportHatasi extends Error {
  */
 export async function traktImportAdimi(
   aile: ImportAilesi = 'gecmis',
-  /** 🔄 Fark turu: bitmiş aileyi sunucuda sıfırlayıp TAM LİSTEYİ yeniden işler (§D15). */
-  yenile = false,
-  /** 🧹 K3 kapanış turu: fark penceresi + Trakt'tan SİLİNENLERİN süpürülmesi.
-   *  ⚠️ `yenile` ile birlikte gönderilemez — sunucu 400 `celisen_istek` döner. */
-  kapanis = false,
 ): Promise<ImportAdimSonucu> {
   if (!KAYMAK_WORKER_URL) {
     throw new ImportHatasi({ tur: 'genel', mesaj: 'Sunucu adresi tanımlı değil.' });
@@ -68,7 +63,7 @@ export async function traktImportAdimi(
   try {
     response = await axios.post(
       `${KAYMAK_WORKER_URL}/import/trakt`,
-      { traktAccessToken: token, aile, ...(yenile ? { yenile: true } : {}), ...(kapanis ? { kapanis: true } : {}) },
+      { traktAccessToken: token, aile },
       { headers: { 'Content-Type': 'application/json' }, timeout: 30000 }
     );
   } catch (error: any) {

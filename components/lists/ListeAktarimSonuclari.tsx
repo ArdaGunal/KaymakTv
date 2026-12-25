@@ -13,12 +13,12 @@ const ATLANANLAR = [
   ['kisi', 'media:listeAktarKisi'], ['diger', 'media:listeAktarDiger'],
 ] as const;
 
-export default function ListeAktarimSonuclari({ kayit }: { kayit: AktarimKaydi }) {
+export default function ListeAktarimSonuclari({ kayit, kalan = '' }: { kayit: AktarimKaydi; kalan?: string }) {
   const { t } = useTranslation(['media', 'common']);
   if (!kayit.satirlar.length) return kayit.durum === 'bitti' ? <Text style={styles.durum}>{t('media:listeAktarBos')}</Text> : null;
 
   const durumMetni = ({ durum, sonuc, kod, sinir }: AktarimSatiri) => {
-    if (durum !== 'bitti') return listeHataMetni(t, new KaymakListeHatasi(kod ?? 'bilinmeyen', { sinir }));
+    if (durum !== 'bitti') return listeHataMetni(t, new KaymakListeHatasi(kod ?? 'bilinmeyen', { sinir }), kalan);
     if (!sonuc || sonuc.zaten) return t('media:listeAktarOnceki');
     return sonuc.tur === 'liste' ? t('media:listeAktarAlindi', { sayi: sonuc.ogeSayisi })
       : t('media:listeAktarFavori', { sayi: sonuc.favoriEklenen });

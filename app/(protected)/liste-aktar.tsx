@@ -6,6 +6,8 @@ import { useAppBack } from '../../hooks/useAppBack';
 import { useListeAktarimi } from '../../hooks/useListeAktarimi';
 import { SettingsHeader } from '../../components/settings/SettingsHeader';
 import ListeAktarimSonuclari from '../../components/lists/ListeAktarimSonuclari';
+import { useKalanSure } from '../../hooks/useKalanSure';
+import { KaymakListeHatasi } from '../../services/api/kaymakListeler';
 import { listeHataMetni } from '../../utils/listeHataMetni';
 import { nativeColor } from '../../constants/mobilePalette';
 
@@ -14,14 +16,17 @@ export default function ListeAktarimScreen() {
   const geri = useAppBack();
   const { uygun, durum, baslat } = useListeAktarimi();
   const devamEdildi = useRef(false);
+  const satirlar = durum?.kayit?.satirlar ?? [];
+  const bekleme = Math.max(durum?.hata instanceof KaymakListeHatasi ? durum.hata.bitis ?? 0 : 0, ...satirlar.map((s) => s.bekleme ?? 0));
+  const kalan = useKalanSure(bekleme);
   useEffect(() => {
     if (uygun && !devamEdildi.current && durum?.kayit?.durum === 'suruyor' && !durum.calisiyor) {
       devamEdildi.current = true;
-      void baslat();
+      // İstek sınırı sürerken kendiliğinden vurulmaz; süre yazılır, düğme kişinindir.
+      if (bekleme <= Date.now()) void baslat();
     }
-  }, [uygun, durum, baslat]);
+  }, [uygun, durum, baslat, bekleme]);
   const calisiyor = !!durum?.calisiyor;
-  const satirlar = durum?.kayit?.satirlar ?? [];
   const dugmeAdi = calisiyor ? 'media:listeAktarSuruyor'
     : satirlar.some((s) => s.durum !== 'bitti') ? 'media:listeAktarYeniden'
       : satirlar.length ? 'media:listeAktarYeniBak' : 'media:listeAktarBaslat';
@@ -37,8 +42,8 @@ export default function ListeAktarimScreen() {
             {calisiyor && <ActivityIndicator size="small" color={nativeColor('text', '#fff')} />}
             <Text style={styles.dugmeMetin}>{t(dugmeAdi)}</Text>
           </Pressable>
-          {!!durum?.hata && <Text accessibilityRole="alert" style={styles.hata}>{listeHataMetni(t, durum.hata)}</Text>}
-          {durum?.kayit && <ListeAktarimSonuclari kayit={durum.kayit} />}
+          {!!durum?.hata && <Text accessibilityRole="alert" style={styles.hata}>{listeHataMetni(t, durum.hata, kalan)}</Text>}
+          {durum?.kayit && <ListeAktarimSonuclari kayit={durum.kayit} kalan={kalan} />}
         </>}
       </ScrollView>
     </SafeAreaView>
