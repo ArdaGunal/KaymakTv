@@ -1,44 +1,16 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useRouter } from 'expo-router';
-import { useTranslation } from 'react-i18next';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLibraryActions } from '../context/LibraryContext';
 import { useMyUserId } from '../features/feed/hooks/useMyUserId';
 import { onOturumKusagiDegisti, oturumKorumasiniAl, oturumKusagi } from '../services/auth/sessionEpoch';
-import { listeAktarimKaydiniOku, listeAktarimKaydiniYaz, listeAktariminiYurut, type AktarimKaydi } from '../services/lists/listeAktarimi';
+import { listeAktarimKaydiniOku, listeAktariminiYurut, type AktarimKaydi } from '../services/lists/listeAktarimi';
+import { listeDavetiniYaz } from '../services/lists/listeDaveti';
 import { listeKapsaminiGecersizKil } from '../store/kaymakListeStore';
-import { confirmAsync } from '../utils/confirmDialog';
 
 function useAktarimSahibi() {
   const { accessToken, authProvider, isGuest, isLoading } = useAuth();
   const id = useMyUserId();
   return !isLoading && !isGuest && accessToken && authProvider === 'trakt' ? id : null;
-}
-
-export function useListeAktarimDaveti(hazir: boolean) {
-  const sahip = useAktarimSahibi();
-  const router = useRouter();
-  const { t } = useTranslation('media');
-  const sonSahip = useRef<string | null>(null);
-  useEffect(() => {
-    if (!sahip) { sonSahip.current = null; return; }
-    if (!hazir || sonSahip.current === sahip) return;
-    sonSahip.current = sahip;
-    const guncel = oturumKorumasiniAl();
-    void (async () => {
-      const kayit = await listeAktarimKaydiniOku(sahip);
-      if (!guncel()) return;
-      if (kayit?.durum === 'suruyor') router.navigate('/liste-aktar');
-      if (kayit) return;
-      await listeAktarimKaydiniYaz(sahip, { durum: 'sonra', satirlar: [] });
-      if (!guncel()) return;
-      const onay = await confirmAsync(t('listeAktarBaslik'), t('listeAktarDavet'), t('listeAktarBaslat'), t('listeAktarSonra'));
-      if (onay && guncel()) {
-        await listeAktarimKaydiniYaz(sahip, { durum: 'suruyor', satirlar: [] });
-        if (guncel()) router.navigate('/liste-aktar');
-      }
-    })().catch(() => { if (guncel()) sonSahip.current = null; });
-  }, [hazir, sahip, router, t]);
 }
 
 let ucus: { kusak: number; sonuc: Promise<void> } | undefined;
@@ -66,6 +38,8 @@ export function useListeAktarimi() {
     const listeIds = new Set<string>();
     const traktListeIds = new Set<number>();
     const sonuc = listeAktariminiYurut(sahip, kayit => {
+      // Elle içe alan da davetli sayılır: başka cihazda sorulmaz.
+      if (kayit.durum === 'bitti') void listeDavetiniYaz(sahip, 'tamamlandi');
       for (const { sonuc } of kayit.satirlar) {
         if (!sonuc) continue;
         if (sonuc.tur === 'liste') traktListeIds.add(sonuc.traktListId);

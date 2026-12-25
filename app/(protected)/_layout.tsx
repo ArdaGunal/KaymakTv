@@ -7,8 +7,9 @@ import { NotificationPermissionCard } from '../../features/notifications/compone
 import { useInboxSync } from '../../features/notifications/hooks/useInboxSync';
 import { useNotificationTap } from '../../features/notifications/hooks/useNotificationTap';
 import { useOtomatikAktarim } from '../../hooks/useOtomatikAktarim';
-import { useListeAktarimDaveti } from '../../hooks/useListeAktarimi';
+import { useListeDaveti } from '../../hooks/useListeDaveti';
 import { useKutuphaneHazir } from '../../hooks/useKutuphaneHazir';
+import { useKuralOnayiStore } from '../../store/kuralOnayiStore';
 import SyncStatusBanner from '../../components/SyncStatusBanner';
 // M492 · ad onaylanmadıysa (yeni hesap / kural dışı eski ad) isim ekranına yönlendirir.
 import { useAdOnayKapisi } from '../../hooks/useAdOnayKapisi';
@@ -22,8 +23,10 @@ export default function ProtectedLayout() {
   useInboxSync(token);
   useNotificationTap(token);
   useOtomatikAktarim(kutuphaneHazir);
-  useListeAktarimDaveti(kutuphaneHazir);
-  const notificationUserId = useAdOnayKapisi();
+  // P1 · Açılışta aynı anda tek soru: ad onayı → kural onayı (açıksa) → liste daveti → bildirim izni.
+  const profil = useAdOnayKapisi();
+  const kuralSoruluyor = useKuralOnayiStore((s) => s.acik);
+  const davetBitti = useListeDaveti(profil, kutuphaneHazir && !kuralSoruluyor);
 
   if (!accessToken && !isGuest) {
     return <Redirect href="/" />;
@@ -41,7 +44,7 @@ export default function ProtectedLayout() {
       {/* Tek mount noktası — tüm korumalı ekranların (sekmeler + ayarlar +
           hata günlüğü) üzerinde, dokunuşları engellemeden görünür. */}
       <SyncStatusBanner />
-      <NotificationPermissionCard token={token} userId={notificationUserId} />
+      <NotificationPermissionCard token={token} userId={davetBitti && !kuralSoruluyor ? profil?.userId ?? null : null} />
     </View>
   );
 }

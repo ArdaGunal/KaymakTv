@@ -1,6 +1,7 @@
 import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import axios from 'axios';
 import { kuralOnayiZorunlu } from '../../../services/kuralOnayiKapisi';
+import { listeDavetiniCoz, type ListeDaveti } from '../../../utils/listeDaveti';
 import { profilYamasiOnayIsterMi } from '../../../utils/kuralOnayi';
 import { askiYanitiCoz, type AskiBilgisi } from '../../../utils/hesapAskisi';
 import { tekUcus } from '../../../utils/tekUcus';
@@ -44,6 +45,8 @@ export interface MyProfile {
   /** Faz 5 (M520) · «Giriş yöntemleri» — yalnız var/yok. Eski Worker'da `false`. */
   googleBagli: boolean;
   traktBagli: boolean;
+  /** v1.0.4 · `108` — liste aktarma daveti. `undefined`: eski Worker ya da 108 yok. */
+  listeDaveti?: ListeDaveti;
 }
 
 const USERNAME_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
@@ -139,6 +142,7 @@ async function getMyProfileTekil(traktAccessToken: string): Promise<MyProfile> {
     kaymakNo: typeof response.data.kaymakNo === 'number' ? response.data.kaymakNo : null,
     googleBagli: response.data.googleBagli === true,
     traktBagli: response.data.traktBagli === true,
+    listeDaveti: listeDavetiniCoz(response.data),
   };
 }
 

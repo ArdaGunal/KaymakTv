@@ -109,6 +109,7 @@ const TAKIMLAR = [
   { ad: 'takip-profil', grup: 'arayuz', dosya: 'arayuz/takip-profil.test.mjs', aciklama: 'M438: taze profil/graf yarisi + geri cekme diyalogu' },
   { ad: 'watched-outbox', grup: 'arayuz', dosya: 'arayuz/watched-outbox.test.mjs', aciklama: 'M439: kalici ACK, kill/replay, hesap izolasyonu, Trakt dedup' },
   { ad: 'watched-visibility', grup: 'arayuz', dosya: 'arayuz/watched-visibility.test.mjs', aciklama: 'M441: gecici kart kaybi, kanonik next, 429 boyunca gorunurluk' },
+  { ad: 'acilis-sorulari', grup: 'arayuz', dosya: 'arayuz/acilis-sorulari.test.mjs', aciklama: 'v1.0.4 P1: acilista tek soru (ad, kural, liste daveti, izin), davet hesapta, 5/15/45 sn yeniden deneme' },
   { ad: 'kuyruk-seritleri', grup: 'arayuz', dosya: 'arayuz/kuyruk-seritleri.test.mjs', aciklama: 'v1.0.4 P2: once KaymakTV sonra Trakt, Kaymak belgesi, 423 1/6/24 saat, sayili 401, artan aralik, geri alma, gizleme' },
   { ad: 'hidden-outbox', grup: 'arayuz', dosya: 'arayuz/hidden-outbox.test.mjs', aciklama: 'M447: Birak/Geri Al disk ACK, kill/replay, ters niyet, hesap izolasyonu' },
   { ad: 'yazim-kapisi', grup: 'arayuz', dosya: 'arayuz/yazim-kapisi.test.mjs', aciklama: 'M575: Trakt yazimi yalniz cift yazim kapisindan, puan yalniz bizde' },
