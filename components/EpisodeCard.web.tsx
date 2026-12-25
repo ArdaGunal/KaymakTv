@@ -11,6 +11,8 @@ import { useResponsive } from '../hooks/useResponsive';
 import EpisodeCardMobile from './EpisodeCardMobile';
 import EpisodeCheckButton from './EpisodeCheckButton';
 import TrackingCardMenu from './tracking/TrackingCardMenu';
+import BolumSeridi from './tracking/BolumSeridi';
+import { seritUygunMu, useBolumSeridi } from '../hooks/useBolumSeridi';
 import { generateMediaSlug, generateEpisodeSlug } from '../utils/slugHelper';
 import { getProgressBarColor, ilerlemeYuzdesi, type ShowProgressStatus } from '../utils/progressBarColor';
 import { getMediaTagLabel } from '../utils/mediaTagLabel';
@@ -35,6 +37,7 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
   const [isHovered, setIsHovered] = useState(false);
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const overlayAnim = useRef(new Animated.Value(0)).current;
+  const { serit, ilerleyis } = useBolumSeridi(data?.rawTraktId || data?.id, isDesktop && !data?.bitti && seritUygunMu(data?.rawDate));
 
   useEffect(() => {
     Animated.parallel([
@@ -147,6 +150,9 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
             />
           )}
 
+          {/* «İzlendi» şeridi: fare üzerindeyken düğme yerinden oynamasın diye başlığın üstünde */}
+          {serit && !isHovered && <BolumSeridi serit={serit} ilerleyis={ilerleyis} yerlesim="afis" />}
+
           {/* ── Hover overlay ───────────────────────────── */}
           <Animated.View
             style={[styles.hoverOverlay, { opacity: overlayAnim }]}
@@ -180,6 +186,8 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
               <PlayCircle color="#ffffff" size={44} strokeWidth={1.5} />
             </View>
 
+            {serit && isHovered && <BolumSeridi serit={serit} ilerleyis={ilerleyis} yerlesim="afisIci" />}
+
             {/* Bottom: show name + episode code + title + check button */}
             <View style={styles.overlayBottom}>
               <View style={styles.overlayCopy}>
@@ -198,9 +206,11 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
                 data.episode !== undefined && (
                   <View style={styles.checkBtnWrapper}>
                     <EpisodeCheckButton
+                      key={data.rawTraktId || data.id}
                       traktId={data.rawTraktId || data.id}
                       season={data.season}
                       episode={data.episode}
+                      serit
                     />
                   </View>
                 )}

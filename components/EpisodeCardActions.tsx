@@ -7,13 +7,12 @@ import { useTranslation } from 'react-i18next';
 
 interface EpisodeCardActionsProps {
   data: any;
-  onSuccessStateChange: (val: boolean, info?: { season: number; episode: number }) => void;
 }
 
 // Kartın sağ paneli: geri sayım / spinner / işaretleme butonu.
 // useAirCountdown timer'ı BURADA yaşar — her tick'te yalnızca bu küçük panel
 // yeniden render olur; poster, başlık ve etiketleri taşıyan kart gövdesi etkilenmez.
-const EpisodeCardActions = memo(({ data, onSuccessStateChange }: EpisodeCardActionsProps) => {
+const EpisodeCardActions = memo(({ data }: EpisodeCardActionsProps) => {
   const { t } = useTranslation('media');
   const airStatus = useAirCountdown(data?.rawDate);
 
@@ -41,10 +40,11 @@ const EpisodeCardActions = memo(({ data, onSuccessStateChange }: EpisodeCardActi
         // işaretlemek için tasarlanmış bir liste — puanlama dizi/bölüm detay
         // sayfasında zaten bir dokunuşla erişilebilir.
         <EpisodeCheckButton
+          key={data.rawTraktId || data.id}
           traktId={data.rawTraktId || data.id}
           season={data.season}
           episode={data.episode}
-          onSuccessStateChange={onSuccessStateChange}
+          serit
         />
       )}
     </View>

@@ -11,6 +11,9 @@ import { useTranslation } from 'react-i18next';
 import { atlananPlan, planToplami, planTekBolumMu, SezonListesi, IsaretlemePlani } from '../utils/atlananBolumler';
 import { duyurulanBolumAni } from '../utils/duyurulanBolum';
 import { useBitisAniStore } from '../store/bitisAniStore';
+import { ISARET_KILIDI_MS, useBolumSeridiStore } from '../store/bolumSeridiStore';
+import { bolumIzlendiMi, kalanBolum, seritMetni } from '../utils/bolumSeridi';
+import { duyuruyuIptal, duyuruyuPlanla } from '../utils/ekranOkuyucu';
 
 interface EpisodeCheckButtonProps {
   traktId: number;
@@ -27,14 +30,14 @@ interface EpisodeCheckButtonProps {
   /** 🆕 M422 — ham sezon verisi: ilerleme kaydı yokken iyimser iskelet
    *  (aksi hâlde çok bölümlü planda ekran sunucu turunu bekliyordu). */
   iskeletSezonlar?: any[];
-  // info: basılma ANINDAKİ bölüm bilgisi. Store güncellenince data sıradaki
-  // bölüme kaydığı için, "hangi bölüm izlendi" mesajı bu snapshot'tan yazılır.
-  onSuccessStateChange?: (isSuccess: boolean, info?: { season: number; episode: number }) => void;
+  /** Takip kartları: kart hemen sıradaki bölüme geçer, «izlendi» bilgisini alt şerit
+   *  verir (`store/bolumSeridiStore.ts`). Sezon listesi vermez, eskisi gibi kalır. */
+  serit?: boolean;
 }
 
 // Checkmark'ın ekranda kalma süresi: göze çarpacak kadar, beklemeyi
 // hissettirmeyecek kadar kısa. Ağ isteği bunu artık BLOKLAMAZ — arka planda
-// paralel yürür, kart bir sonraki bölüme bu süre dolar dolmaz geçer.
+// paralel yürür. Alt şeritli kartlarda süre daha kısadır: `ISARET_KILIDI_MS`.
 const SUCCESS_HOLD_MS = 550;
 
 export default function EpisodeCheckButton({
@@ -45,7 +48,7 @@ export default function EpisodeCheckButton({
   tumSezonlar,
   iskeletSezonlar,
   showMedia,
-  onSuccessStateChange,
+  serit = false,
 }: EpisodeCheckButtonProps) {
   const [isSuccess, setIsSuccess] = useState(false);
   const [isFinishedLocal, setIsFinishedLocal] = useState(false);
@@ -69,12 +72,10 @@ export default function EpisodeCheckButton({
     busyRef.current = true;
     const guncel = oturumKorumasiniAl();
     const myRequestId = ++requestIdRef.current;
-    const watchedInfo = { season, episode };
     // M439: başlangıç kilidi disk ACK'ine kadar; yeşil sonra gösterilir.
     const serbestBirak = () => {
       if (requestIdRef.current !== myRequestId) return;
       setIsSuccess(false);
-      onSuccessStateChange?.(false);
       busyRef.current = false;
     };
 
@@ -89,9 +90,8 @@ export default function EpisodeCheckButton({
         // Günlük setItem tamamlanmadan yeşil başarı gösterme.
         if (requestIdRef.current !== myRequestId) return;
         setIsSuccess(true);
-        onSuccessStateChange?.(true, watchedInfo);
         // Bu noktada ilerleme mağazaya yazılmış ve kalıcı tik çizilmiş olur.
-        setTimeout(serbestBirak, SUCCESS_HOLD_MS);
+        setTimeout(serbestBirak, serit ? ISARET_KILIDI_MS : SUCCESS_HOLD_MS);
         // 🔴 M418: `newProgress` NULL olabilir — `kaymakIlerlemeTazele`
         // sunucu düşerse/boş dönerse mağazadaki değeri döndürüyor ve dizinin
         // İLK işaretlemesinde o değer yok. Null'ı "sıradaki bölüm yok" diye
@@ -112,6 +112,16 @@ export default function EpisodeCheckButton({
           } else {
             useBitisAniStore.getState().bitir('show', traktId, { sonraki });
           }
+          // Bitiş anı kendi görünümünü çizer; önceki işaretlemenin şeridi üstüne binmesin.
+          if (serit) {
+            useBolumSeridiStore.getState().birak(traktId);
+            duyuruyuIptal(`serit:${traktId}`);
+          }
+        } else if (serit) {
+          const kayit = useBolumSeridiStore.getState().goster(traktId, {
+            season, episode, adet: plan ? planToplami(plan) : 1, kalan: kalanBolum(newProgress),
+          });
+          duyuruyuPlanla(`serit:${traktId}`, seritMetni(t, kayit));
         }
       })
       .catch((error) => {
@@ -139,6 +149,14 @@ export default function EpisodeCheckButton({
     // geçen kullanıcı 1. sezonu bitirmiştir). Evren önce ekranın listesi,
     // yoksa ilerleme kaydı; hiçbiri yoksa yalnız bu bölüm.
     const progress = useLibraryStore.getState().showProgressMap[traktId];
+    if (serit) {
+      // Takip kartı hep SIRADAKİ bölümü gösterir. Kart henüz sıradakine geçmeden (ya da
+      // başka bölüme taşınıp yeniden kurulurken) gelen dokunuş eski bölüme ikinci kez yazmasın.
+      const son = useBolumSeridiStore.getState().kayitlar[traktId];
+      const izlendi = bolumIzlendiMi(progress, season, episode);
+      if (son && Date.now() - son.an < ISARET_KILIDI_MS) return;
+      if (izlendi || (izlendi === null && son?.season === season && son.episode === episode)) return;
+    }
     const evren: SezonListesi[] | null = tumSezonlar
       || (sezonBolumleri ? [{ sezon: season, bolumler: sezonBolumleri }] : null);
     const plan = atlananPlan(progress, season, episode, evren);
@@ -173,7 +191,9 @@ export default function EpisodeCheckButton({
     <TouchableOpacity
       style={[styles.checkButton, isSuccess && styles.checkButtonSuccess]}
       onPress={handleCheckIn}
-      disabled={isSuccess || isFinishedLocal}
+      // Şeritli kartta düğme «disabled» olmaz: olsaydı kilit süresindeki dokunuş alttaki
+      // karta düşer ve sayfa açardı. Kilit `handleCheckIn` içinde.
+      disabled={!serit && (isSuccess || isFinishedLocal)}
       hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
     >
       <Check size={20} color="#ffffff" strokeWidth={3} />
