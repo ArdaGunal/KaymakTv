@@ -4,6 +4,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,14 +13,14 @@ import { useTranslation } from 'react-i18next';
 
 import { useAppBack } from '../../hooks/useAppBack';
 import { SettingsHeader } from '../../components/settings/SettingsHeader';
-import { SettingsSection, SettingsSectionDivider } from '../../components/settings/SettingsSection';
+import { SettingsSection } from '../../components/settings/SettingsSection';
 import SettingsRow from '../../components/settings/SettingsRow';
 import SettingsSwitchRow from '../../components/settings/SettingsSwitchRow';
 import OkunamadiNotu from '../../components/settings/OkunamadiNotu';
 import DeleteAccountModal from '../../components/settings/DeleteAccountModal';
 import { GirisYontemleriSection } from '../../components/settings/GirisYontemleriSection';
 import TraktImportSection from '../../components/settings/TraktImportSection';
-import { Lock, LogOut, MonitorSmartphone, Trash2 } from '../../components/icons';
+import { Lock, LogOut, MonitorSmartphone } from '../../components/icons';
 import { confirmAsync, notify } from '../../utils/confirmDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../hooks/useSettings';
@@ -54,7 +55,9 @@ export default function AccountSettingsScreen() {
           'Hesabın herkese açık olacak ve bekleyen tüm takip istekleri otomatik olarak onaylanacak.'
         ),
         t('settings:makePublicConfirm', 'Herkese Aç'),
-        t('common:cancel', 'İptal')
+        t('common:cancel', 'İptal'),
+        // Silme değil, ayar değişikliği: düğme kırmızı olmaz (kullanıcı, 2026-12-25).
+        { destructive: false }
       );
       if (!onay) return;
     }
@@ -140,42 +143,47 @@ export default function AccountSettingsScreen() {
 
         {/* Bölüm 2: Oturum */}
         <SettingsSection title={t('settings:accountOptions', 'Oturum')}>
-          <SettingsRow
-            icon={<LogOut size={20} color={nativeColor('steel', "#60a5fa")} />}
-            label={
-              isGuest
-                ? t('settings:exitGuestMode', 'Misafir Modundan Çık')
-                : t('logoutReset', 'Çıkış Yap')
-            }
-            onPress={handleLogout}
-            disabled={isLoggingOut}
-          />
-
-          {!isGuest && (
-            <>
-              <SettingsSectionDivider />
-
-              <SettingsRow
-                icon={<MonitorSmartphone size={20} color={nativeColor('steel', "#60a5fa")} />}
-                label={t('settings:digerCihazlarBaslik')}
-                onPress={digerCihazlar.calistir}
-                disabled={digerCihazlar.calisiyor}
-              />
-            </>
+          {isGuest ? (
+            <SettingsRow
+              icon={<LogOut size={20} color={nativeColor('steel', "#60a5fa")} />}
+              label={t('settings:exitGuestMode', 'Misafir Modundan Çık')}
+              onPress={handleLogout}
+              disabled={isLoggingOut}
+            />
+          ) : (
+            <SettingsRow
+              icon={<MonitorSmartphone size={20} color={nativeColor('steel', "#60a5fa")} />}
+              label={t('settings:digerCihazlarBaslik')}
+              onPress={digerCihazlar.calistir}
+              disabled={digerCihazlar.calisiyor}
+            />
           )}
         </SettingsSection>
 
-        {/* Kırmızı yalnız burada: geri dönüşü olmayan tek eylem. */}
+        {/* Kullanıcı kararı (2026-12-25): çıkış ayrı kartta ve yalnız yazısı kırmızı; «Hesabı Sil»
+            çıkış sanılıp basılmasın diye kartsız, simgesiz, sönük bir yazı. Adı açık ve yeri
+            sabit kalır (Play: hesap silme uygulama içinde kolay bulunmalı). */}
         {!isGuest && (
-          <SettingsSection>
-            <SettingsRow
-              icon={<Trash2 size={20} color="#f87171" />}
-              label={t('settings:deleteAccount', 'Hesabı Sil')}
-              isDestructive
+          <>
+            <SettingsSection>
+              <SettingsRow
+                icon={<LogOut size={20} color={nativeColor('steel', "#60a5fa")} />}
+                label={t('logoutReset', 'Çıkış Yap')}
+                isDestructive
+                onPress={handleLogout}
+                disabled={isLoggingOut}
+              />
+            </SettingsSection>
+
+            <TouchableOpacity
+              style={[styles.hesapSil, isDeletingAccount && styles.hesapSilPasif]}
               onPress={() => setDeleteModalVisible(true)}
               disabled={isDeletingAccount}
-            />
-          </SettingsSection>
+              accessibilityRole="button"
+            >
+              <Text style={styles.hesapSilYazi}>{t('settings:deleteAccount', 'Hesabı Sil')}</Text>
+            </TouchableOpacity>
+          </>
         )}
       </ScrollView>
 
@@ -207,6 +215,22 @@ const styles = StyleSheet.create({
     maxWidth: 600,
     alignSelf: 'center',
     paddingHorizontal: 0,
+  },
+  hesapSil: {
+    alignSelf: 'center',
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    marginTop: 8,
+  },
+  hesapSilPasif: {
+    opacity: 0.4,
+  },
+  hesapSilYazi: {
+    color: nativeColor('muted', '#94a3b8'),
+    fontSize: 14,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
   },
   // SettingsSection `footerText` ile aynı görünüm.
   traktUyarisi: {
