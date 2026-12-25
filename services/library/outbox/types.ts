@@ -9,8 +9,8 @@ export type WatchedDraft = {
 export type WatchedJob = WatchedDraft & { id: string; owner: string; trakt: boolean; feedDone?: boolean; okundu?: boolean; basarisiz?: number };
 /** `kimlik`: KaymakTV isteklerinin kimliği (`kuyrukKimligi.ts`); yoksa `token`. Trakt'a hep `token` gider. */
 export type OutboxSession = { owner: string; token: string; trakt: boolean; kimlik?: string };
-/** Kaldırılan izleme. `enYeni`: yalnız son izleme; `watchedAt`: yalnız o andaki izleme kaldırıldı. */
-export type TraktHedefi = { mediaType: 'show' | 'movie'; mediaId: number; season?: number; episode?: number; enYeni?: boolean; watchedAt?: string };
+/** Kaldırılan izleme. `watchedAt`: yalnız o andaki izleme kaldırıldı. */
+export type TraktHedefi = { mediaType: 'show' | 'movie'; mediaId: number; season?: number; episode?: number; watchedAt?: string };
 export const OUTBOX_PREFIX = 'kaymak-watched-outbox-v1:';
 
 export function validateJob(job: WatchedJob, owner: string): boolean {
@@ -58,7 +58,6 @@ export function traktEklemesiniDusur(jobs: WatchedJob[], h: TraktHedefi): Watche
     && (h.episode === undefined || (Array.isArray(p.episodes) && p.episodes.includes(h.episode)));
   let adaylar = jobs.filter((j) => j.okundu && j.trakt && j.mediaType === h.mediaType && j.mediaId === h.mediaId && j.parts.some(uyar));
   if (h.watchedAt) adaylar = adaylar.filter((j) => Math.abs(Date.parse(j.watchedAt) - Date.parse(h.watchedAt!)) < 1000);
-  if (h.enYeni) adaylar = adaylar.sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt)).slice(0, 1);
   if (!adaylar.length) return jobs;
   const secilen = new Set(adaylar.map((j) => j.id));
   return jobs.map((j) => !secilen.has(j.id) ? j : { ...j, parts: j.parts.map((p) => {

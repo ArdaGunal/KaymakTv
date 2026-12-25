@@ -1,4 +1,4 @@
-import { onOturumKusagiDegisti, oturumDiskIsi, oturumKusagi } from '../../auth/sessionEpoch';
+import { onOturumKusagiDegisti, oturumDiskIsi, oturumKorumasiniAl, oturumKusagi } from '../../auth/sessionEpoch';
 import { sahipUyusmadi } from '../../auth/oturumOlaylari';
 import { kaymakBelgeYuku } from '../../auth/oturumBelgesi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -244,6 +244,17 @@ export async function bekleyenTraktiDusur(hedef: TraktHedefi) {
     if (expected === version) logError('watchedOutbox.traktiDusur', error);
   }
   if (expected === version) resumeWatchedOutbox();
+}
+
+/**
+ * Trakt'tan silmenin TEK yolu. Bekleyen eklemenin düşmesi yoldaki POST'u bekler (15 sn'ye kadar); Trakt istemcisi
+ * oturumu ÇAĞRILDIĞI anda okur. Beklerken hesap değiştiyse silme yeni hesabın geçmişine giderdi: hiç gönderilmez.
+ */
+export async function traktanSil(hedef: TraktHedefi, sil: () => Promise<unknown>) {
+  const guncel = oturumKorumasiniAl();
+  await bekleyenTraktiDusur(hedef);
+  guncel.dogrula();
+  await sil();
 }
 
 onOturumKusagiDegisti(stopWatchedOutbox);

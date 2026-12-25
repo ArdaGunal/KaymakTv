@@ -19,10 +19,16 @@ import { unwatchEpisode } from './progressUndo';
 import { deleteMediaFromHistory } from './collections';
 import { CACHE_KEYS, safeStorageSet, setShowProgressMap, setWatchedMovies } from '../utils';
 import { bekleyenTraktiDusur, flushWatchedOutbox } from '../outbox/runtime';
+import type { TraktHedefi } from '../outbox/types';
 import { recordMutationResult } from '../../../utils/metrics';
 import { logError } from '../../../utils/errorLog';
 import { filmIzlemeSayisi, ilerlemedenBolumSayisi } from '../../../utils/izlemeSayisi';
 import { nesliArtir, mevcutIlerleme, tazelemeyiPlanla, geriAlVeyaTazele } from './progressState';
+
+/** Yalnız sunucunun sildiği izlemenin bekleyen Trakt eklemesi düşer; damga yoksa hangisi olduğu bilinmez, dokunulmaz. */
+const silineniDusur = (yanit: { watchedAt?: string | null } | undefined, hedef: TraktHedefi) => {
+  if (yanit?.watchedAt) void bekleyenTraktiDusur({ ...hedef, watchedAt: yanit.watchedAt });
+};
 
 export const unwatchLastEpisodePlay = async (showId: number, season: number, episode: number) => {
   const guncel = oturumKorumasiniAl();
@@ -38,10 +44,10 @@ export const unwatchLastEpisodePlay = async (showId: number, season: number, epi
     return yamali ? { ...prev, [showId]: yamali } : prev;
   });
   try {
-    await libraryApi.unwatchLastEpisodePlay(showId, season, episode);
+    const yanit = await libraryApi.unwatchLastEpisodePlay(showId, season, episode);
     guncel.dogrula();
     recordMutationResult('unwatchLastEpisodePlay', true);
-    void bekleyenTraktiDusur({ mediaType: 'show', mediaId: showId, season, episode, enYeni: true });
+    silineniDusur(yanit, { mediaType: 'show', mediaId: showId, season, episode });
     // Önceki izlemenin damgası ve süreler sunucudan gelir (nesil korumalı, gecikmeli).
     tazelemeyiPlanla(showId);
     return mevcutIlerleme(showId);
@@ -67,10 +73,10 @@ export const unwatchLastMoviePlay = async (movieId: number) => {
   };
   yaz(filmIzlemesiniGeriAl(onceki, movieId));
   try {
-    await libraryApi.unwatchLastMoviePlay(movieId);
+    const yanit = await libraryApi.unwatchLastMoviePlay(movieId);
     guncel.dogrula();
     recordMutationResult('unwatchLastMoviePlay', true);
-    void bekleyenTraktiDusur({ mediaType: 'movie', mediaId: movieId, enYeni: true });
+    silineniDusur(yanit, { mediaType: 'movie', mediaId: movieId });
   } catch (error) {
     guncel.dogrula();
     logError('mutations.sonIzleme.unwatchLastMoviePlay', error);

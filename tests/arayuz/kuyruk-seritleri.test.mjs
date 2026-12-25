@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { tsLoader } from '../ts-test-loader.mjs';
 import yardimci from '../yardimci.js';
+import { tamYanit } from './kutuphane-yaniti.mjs';
 import { AT, BASKASI, SAHIP, agYok, belge, bolumler, dunya, dur, film, trakt } from './kuyruk-dunyasi.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -175,8 +176,8 @@ T.H('d · Yalniz Trakt adimi bekleyen is geri almayi engellemez; kaldirilan izle
   const load = tsLoader(root)('services/library/outbox/types.ts');
   const is = (id, watchedAt, ek = {}) => ({ ...film(1, watchedAt), id, owner: SAHIP, trakt: true, okundu: true, parts: [{ kaymakDone: true }], ...ek });
   const liste = [is('eski', '2026-12-01T00:00:00Z'), is('yeni', '2026-12-02T00:00:00Z'), is('sonradan', '2026-12-03T00:00:00Z', { okundu: undefined })];
-  T.ok('Son izleme: yalniz en yeni bekleyen duser, kaldirmadan sonra isaretlenene dokunulmaz',
-    load.traktEklemesiniDusur(liste, { mediaType: 'movie', mediaId: 1, enYeni: true }).map((j) => j.id).join() === 'eski,sonradan');
+  T.ok('Damgali: yalniz o izleme duser, kaldirmadan sonra isaretlenene dokunulmaz',
+    load.traktEklemesiniDusur(liste, { mediaType: 'movie', mediaId: 1, watchedAt: '2026-12-02T00:00:00+00:00' }).map((j) => j.id).join() === 'eski,sonradan');
   T.ok('Tumu: teyitli iki is duser', load.traktEklemesiniDusur(liste, { mediaType: 'movie', mediaId: 1 }).map((j) => j.id).join() === 'sonradan');
 }
 
@@ -190,9 +191,9 @@ T.H('e · Trakt beklerken kutuphane tazelenir; f · Trakt reddi ayri soylenir');
   T.ok('Trakt 403: «KaymakTV\'de kayitli» diye isaretlenir', r.s.durum.failedIds.length === 4 && r.s.durum.failedTrakt && r.d.kaymakta.size === 4);
 }
 {
-  const { d, s } = await kur((x) => { x.okuma = () => ({ success: true, kirpildi: true }); });
+  const { d, s } = await kur((x) => { x.okuma = () => tamYanit({ kirpildi: true }); });
   T.ok('Sunucu okumasi dusse de Trakt yazimi bekletilmez; is teyide kadar ekranda', d.traktta.size === 4 && s.durum.pendingCount === 4);
-  d.okuma = () => ({ success: true }); await s.gecir(60000);
+  d.okuma = () => tamYanit(); await s.gecir(60000);
   T.ok('Okuma gelince is duser, Trakt\'a ikinci kez yazilmaz', d.isler().length === 0 && d.traktIstekleri().length === 4);
 }
 
@@ -221,12 +222,9 @@ T.H('Bekleme saati (saf) ve baglanti');
   T.ok('Ag donusu yalniz kopmadan sonra', !don(true) && !don(true) && !don(false) && don(true) && !don(true));
   for (const ad of ['useWatchedOutbox', 'useHiddenOutbox']) T.ok(`${ad} ag donusunu bildirir`, /const agGeldi = dondu\(bagli\);\s*if \(bagli\) retry\(agGeldi\);/.test(fs.readFileSync(path.join(root, `hooks/${ad}.ts`), 'utf8')));
   const oku = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  T.ok('Silme yollari bekleyen Trakt eklemesini Trakt silmesinden ONCE dusurur',
-    /await bekleyenTraktiDusur\([^)]*season, episode \}\);\s*await removeEpisodeFromHistoryTrakt/.test(oku('services/library/mutations/progressUndo.ts'))
-    && /await bekleyenTraktiDusur\([^)]*season \}\);\s*await removeSeasonFromHistoryTrakt/.test(oku('services/library/mutations/progressUndo.ts'))
-    && /await bekleyenTraktiDusur\([^)]*\}\);\s*await removeFromHistoryTrakt/.test(oku('services/library/mutations/collections.ts'))
-    && (oku('services/library/mutations/sonIzleme.ts').match(/bekleyenTraktiDusur\(\{[^}]*enYeni: true/g) ?? []).length === 2
-    && /await unwatchByEvent\(olayId\);[\s\S]{0,120}bekleyenTraktiDusur\(/.test(oku('features/feed/hooks/useActivityActions.tsx')));
+  // Kutuphane silmeleri davranisla sinaniyor: trakt-silme.test.mjs.
+  T.ok('Akis kartindan silme bekleyen Trakt eklemesini de dusurur',
+    /await unwatchByEvent\(olayId\);[\s\S]{0,120}bekleyenTraktiDusur\(/.test(oku('features/feed/hooks/useActivityActions.tsx')));
 }
 {
   const O = tsLoader(root, { '../utils/confirmDialog': {}, '../services/auth/cikisTemizligi': {}, 'react-i18next': {}, react: {} })('hooks/useBekleyenIsOnayi.ts');

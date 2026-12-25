@@ -1,6 +1,7 @@
 // P2 kuyruk testlerinin dunyasi: GERCEK motor, tasima, runtime, serit ve kimlik secimi; ag, disk ve saat taklit.
 // Worker taklidi: Kaymak belgesi Trakt'a sorulmadan gecer; Trakt erisimi Trakt'in o anki durumuna baglidir.
 import { tsLoader } from '../ts-test-loader.mjs';
+import { tamYanit } from './kutuphane-yaniti.mjs';
 
 export const SAHIP = '11111111-1111-4111-8111-111111111111';
 export const BASKASI = '22222222-2222-4222-8222-222222222222';
@@ -17,7 +18,7 @@ export function dunya(root, kaynaklar = {}) {
   const d = {
     simdi: Date.parse('2026-12-25T10:00:00Z'), disk: new Map(), kaymakOturum: belge(SAHIP), gecerliSv: 1,
     trakt: null, traktKimlik: null, worker: null, istekler: [], kaymakta: new Set(), traktta: new Set(),
-    traktKapisi: null, okuma: () => ({ success: true }), yenileme: async () => {}, yenilenen: 0,
+    traktKapisi: null, okuma: () => tamYanit(), yenileme: async () => {}, yenilenen: 0,
   };
   const anahtar = (govde) => JSON.stringify(govde.trakt);
   const cagri = async (yontem, url, govde) => {
@@ -42,7 +43,8 @@ export function dunya(root, kaynaklar = {}) {
     const say = (l, k) => (l ?? []).reduce((n, x) => n + (k ? x.seasons[0].episodes.length : 1), 0);
     return { data: { added: { movies: say(govde.movies), episodes: say(govde.shows, true) } }, headers: {} };
   };
-  d.surec = (token = 'trakt-erisimi') => {
+  /** `ek`: mutasyon testlerinin ek taklitleri. */
+  d.surec = (token = 'trakt-erisimi', ek = {}) => {
     const durum = { ready: false, pendingCount: 0, pendingShowIds: [], hasError: false, failedIds: [], saveError: false, traktBekleyen: 0 };
     const gizliDurum = { ready: false, pendingCount: 0, hasError: false, saveError: false };
     const depo = (o) => ({ getState: () => o, setState: (y) => { Object.assign(o, y); } });
@@ -64,10 +66,12 @@ export function dunya(root, kaynaklar = {}) {
       '../../../store/watchedOutboxStore': { useWatchedOutboxStore: depo(durum) },
       '../../../store/hiddenOutboxStore': { useHiddenOutboxStore: depo(gizliDurum) },
       '../../../utils/errorLog': { logWarning: (ad) => { s.uyari.push(ad); }, logError: (ad) => { s.uyari.push(ad); } },
+      ...ek,
     }, { atob: globalThis.atob, TextDecoder, Uint8Array, Date: class extends Date {
       constructor(...a) { super(...(a.length ? a : [d.simdi])); }
       static now() { return d.simdi; }
     } }, kaynaklar);
+    Object.assign(s, { load, kutuphane });
     s.kuyruk = load('services/library/outbox/runtime.ts');
     s.gizli = load('services/library/hiddenOutbox/runtime.ts');
     s.kusak = load('services/auth/sessionEpoch.ts');
