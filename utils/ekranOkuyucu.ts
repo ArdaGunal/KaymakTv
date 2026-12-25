@@ -2,7 +2,7 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import { onOturumKusagiDegisti } from '../services/auth/sessionEpoch';
 
 /** Peş peşe işlemler tek duyuruda birleşsin: son işlemden bu kadar sonra okunur. */
-export const DUYURU_BEKLEME_MS = 800;
+export const DUYURU_BEKLEME_MS = 1000;
 
 const bekleyenler = new Map<string, ReturnType<typeof setTimeout>>();
 let webBolgesi: any = null;

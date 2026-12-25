@@ -125,6 +125,9 @@ const dizi = (ek = {}) => ({
     { number: 2, episodes: [...Array.from({ length: 10 }, (_, i) => bolum(i + 1, false)), bolum(11, false, sonra(7)), bolum(12, false, sonra(14))] },
   ],
 });
+// Renkle: TouchableOpacity stildeki `opacity`yi basista ezer (web onizlemesinde goruldu 2026-12-25).
+const sonuk = (x) => x.props.style.some((z) => /0\.04\)$/.test(z?.backgroundColor)) && /0\.4\)$/.test(x.props.cocuk[0].props.color)
+  && !x.props.style.some((z) => z?.opacity !== undefined);
 const metin = (y, k, dil = 'tr') => y.yukle('utils/bolumSeridi.ts').seritMetni(cevir(dil), k);
 
 T.H('Kalan: yayinlanmis + izlenmemis; bilinmiyorsa null');
@@ -158,18 +161,19 @@ T.H('Serit yalniz kalici kayittan sonra; sayi yerel ilerlemeden');
   T.ok('disk sozu asiliyken iki dokunus TEK yazim, serit YOK', y.kayit.yazilan.length === 1 && !y.kart());
   await y.onayla();
   T.ok('ACK sonrasi serit: S02 | E01, 9 bolum kaldi', metin(y, y.kart()) === 'S02 | E01 izlendi · 9 bölüm kaldı');
-  T.ok('dugme bu sirada yesil ama «disabled» degil (dokunus karta dusmez)', d().props.disabled === false && d().props.style[1]);
+  T.ok('koruma suresinde dugme sonuk ama «disabled» degil (dokunus karta dusmez)', d().props.disabled === false && sonuk(d()));
 
   // Kart HENUZ siradakine gecmedi: ayni props ile gelen dokunuslar.
   y.ilerle(200); d().props.onPress();
   T.ok('200 ms sonra ikinci dokunus yazmaz', y.kayit.yazilan.length === 1);
   y.ilerle(400); d().props.onPress();
+  T.ok('koruma bitince sonukluk kalkar', !sonuk(d()));
   T.ok('kilit bittikten sonra bile eski bolume ikinci kez yazmaz', y.kayit.yazilan.length === 1);
 
-  // Kart siradakine gecti (450 ms arayla pes pese).
+  // Kart siradakine gecti (560 ms arayla pes pese).
   d({ episode: 2 }).props.onPress(); await y.onayla();
   T.ok('serit dururken siradaki bolum isaretlenir', y.kayit.yazilan.length === 2 && y.kayit.yazilan[1][0].bolumler[0] === 2);
-  y.ilerle(450); d({ episode: 3 }).props.onPress(); await y.onayla();
+  y.ilerle(560); d({ episode: 3 }).props.onPress(); await y.onayla();
   T.ok('pes pese: 3 bolum izlendi, 7 bolum kaldi', metin(y, y.kart()) === '3 bölüm izlendi · 7 bölüm kaldı');
   T.ok('duyuru henuz yok (birlesiyor)', y.kayit.duyuru.length === 0);
   y.ilerle(1900);
@@ -178,13 +182,41 @@ T.H('Serit yalniz kalici kayittan sonra; sayi yerel ilerlemeden');
   y.ilerle(150);
   T.ok('2 sn dolunca serit kalkar', !y.kart());
 }
+T.H('Hizli basma korumasi: iki isaret arasi en az 550 ms, diziye bagli');
+/** 2 saniyede 10 basis; her basista kart o anki siradaki bolumu gosterir. */
+const onBasis = async (yeniKart) => {
+  const y = ortam({ ilerleme: dizi() });
+  let d = y.dugme({});
+  for (let i = 0; i < 10; i++) {
+    if (yeniKart) d = y.dugme({});
+    const s = y.depo.showProgressMap[5].next_episode;
+    const once = y.kayit.yazilan.length;
+    d({ season: s.season, episode: s.number }).props.onPress();
+    if (y.kayit.yazilan.length > once) { y.ilerle(15); await y.onayla(); y.ilerle(185); } else y.ilerle(200);
+  }
+  const b = y.kayit.yazilan.map((p) => `${p[0].sezon}-${p[0].bolumler}`);
+  return { sayi: b.length, ayri: new Set(b).size, y };
+};
+for (const [ad, yeniKart] of [['ayni kart', false], ['kart her basista yeniden kuruluyor', true]]) {
+  const o = await onBasis(yeniKart);
+  T.ok(`2 sn'de 10 basis, ${ad}: ${o.sayi} isaret (en cok 4), hepsi ayri bolum`, o.sayi === 4 && o.ayri === 4);
+  T.ok(`${ad}: yok sayilan basis sonradan yazilmaz`, (o.y.ilerle(3000), o.y.kayit.yazilan.length === 4));
+}
 {
   const y = ortam({ ilerleme: dizi() });
-  const d = y.dugme({ season: 2, episode: 1 });
-  d().props.onPress(); await y.onayla(); y.ilerle(200);
-  // Kart Baslanmadi -> Aktif bolumune tasinirsa dugme yeniden kurulur: yeni ornek, yeni bolum.
-  y.dugme({ season: 2, episode: 2 })().props.onPress();
-  T.ok('dugme yeniden kurulsa da 300 ms kilit dizide kalir', y.kayit.yazilan.length === 1);
+  const a = y.dugme({ season: 2, episode: 1 }); const b = y.dugme({ season: 2, episode: 1 });
+  a().props.onPress(); b().props.onPress();
+  T.ok('ayni dizi iki kartta: kayit surerken ikinci kart yazmaz, ikisi de sonuk', y.kayit.yazilan.length === 1 && sonuk(a()) && sonuk(b()));
+  y.ilerle(700); b().props.onPress();
+  T.ok('kayit 700 ms surse de kilit acilmaz', y.kayit.yazilan.length === 1);
+  await y.onayla(); y.ilerle(540); b({ episode: 2 }).props.onPress();
+  T.ok('sure KAYIT anindan sayilir: 540 ms sonra kapali', y.kayit.yazilan.length === 1);
+  y.ilerle(10); b({ episode: 2 }).props.onPress();
+  T.ok('550 ms sonra acik', y.kayit.yazilan.length === 2);
+  y.dugme({ traktId: 6, season: 1, episode: 1 })().props.onPress();
+  T.ok('baska dizinin karti engellenmez', y.kayit.yazilan.length === 3 && !sonuk(y.dugme({ traktId: 7 })()));
+  y.yukle('services/auth/sessionEpoch.ts').oturumKusaginiIlerlet();
+  T.ok('hesap degisince kilit tasinmaz', !sonuk(a()));
 }
 
 T.H('Kayit duserse serit yok');
@@ -192,7 +224,7 @@ T.H('Kayit duserse serit yok');
   const y = ortam({ ilerleme: dizi() });
   const d = y.dugme({ season: 2, episode: 1 });
   d().props.onPress(); await y.reddet();
-  T.ok('serit ve duyuru yok, hata kutusu var, yesil yok', !y.kart() && y.kayit.uyari.length === 1 && !d().props.style[1]);
+  T.ok('serit ve duyuru yok, hata kutusu var, dugme hemen acik', !y.kart() && y.kayit.uyari.length === 1 && !sonuk(d()));
   y.ilerle(1000);
   T.ok('gec duyuru da gelmez', y.kayit.duyuru.length === 0);
   d().props.onPress();
@@ -210,7 +242,7 @@ T.H('Kalan bilinmiyor / kalan 0');
   const d = y.dugme({ season: 1, episode: 1 });
   d().props.onPress(); await y.onayla();
   T.ok('ilerleme hic yok: serit var, «kaldi» yok, bitis ani yok', metin(y, y.kart()) === 'S01 | E01 izlendi' && y.kayit.bitis.length === 0);
-  y.ilerle(400); d().props.onPress();
+  y.ilerle(560); d().props.onPress();
   T.ok('ilerleme bilinmezken de ayni bolum iki kez yazilmaz', y.kayit.yazilan.length === 1);
 }
 for (const [ad, gelecek] of [['dizi bitti', false], ['yeni bolum duyurulmus', true]]) {
@@ -220,9 +252,11 @@ for (const [ad, gelecek] of [['dizi bitti', false], ['yeni bolum duyurulmus', tr
   const d = y.dugme({ season: 1, episode: 2 });
   d().props.onPress(); await y.onayla();
   T.ok(`${ad}: bir onceki bolumde «1 bolum kaldi»`, metin(y, y.kart()) === 'S01 | E02 izlendi · 1 bölüm kaldı');
-  y.ilerle(400); d({ episode: 3 }).props.onPress(); await y.onayla();
+  y.ilerle(560); d({ episode: 3 }).props.onPress(); await y.onayla();
   T.ok(`${ad}: bitis ani baslar, acik serit kalkar`, y.kayit.bitis.length === 1 && !!y.kayit.bitis[0][2] === gelecek && !y.kart());
-  y.ilerle(1500);
+  T.ok(`${ad}: dugme «disabled» olmaz (dokunus karta dusmez) ve yeniden yazmaz`,
+    d().props.disabled === false && (y.ilerle(600), d().props.onPress(), y.kayit.yazilan.length === 2));
+  y.ilerle(1000);
   T.ok(`${ad}: eski serit metni sonradan okunmaz`, y.kayit.duyuru.length === 0);
 }
 
@@ -236,6 +270,14 @@ T.H('«Oncekileri de isaretle»: gercek sayi');
   z.kayit.secim = 'secondary';
   z.dugme({ season: 2, episode: 4 })().props.onPress(); await z.tur(); await z.onayla();
   T.ok('«Yalnizca bu bolum»: tek bolum, 9 kaldi', metin(z, z.kart()) === 'S02 | E04 izlendi · 9 bölüm kaldı');
+}
+
+{
+  const y = ortam({ ilerleme: dizi() });
+  y.kayit.secim = 'secondary';
+  // Iki kartta da soru kutusu acikken ikisi de onaylanir: kilit yazim aninda yeniden sorulur.
+  y.dugme({ season: 2, episode: 4 })().props.onPress(); y.dugme({ season: 2, episode: 4 })().props.onPress(); await y.tur();
+  T.ok('ayni dizide iki acik soru kutusu: TEK yazim', y.kayit.yazilan.length === 1);
 }
 
 T.H('Kart / hesap degisimi');
