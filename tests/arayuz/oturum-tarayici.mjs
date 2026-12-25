@@ -7,12 +7,16 @@ import { tsLoader } from '../ts-test-loader.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const require = createRequire(import.meta.url);
 
-export function tarayici(t) {
+/**
+ * `secenek.depo`: başka bir `tarayici()`'nın `storage`'ı → iki sekme aynı tarayıcı deposunu paylaşır
+ * (modüller, bellek ve oturum kuşağı sekmeye özel kalır). `secenek.navigator`: ör. ortak `locks`.
+ */
+export function tarayici(t, secenek = {}) {
   // Üretimdeki web AsyncStorage ve secureStorage aynı tarayıcı deposunu kullanır.
   // Bu koşuda depolama için Node'un SQLite motoru, ağ için yerel yanıtlar kullanılır.
-  const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE storage (k TEXT PRIMARY KEY, v TEXT)');
-  const storage = {
+  const db = secenek.depo ? null : new DatabaseSync(':memory:');
+  db?.exec('CREATE TABLE storage (k TEXT PRIMARY KEY, v TEXT)');
+  const storage = secenek.depo ?? {
     getItem: (k) => db.prepare('SELECT v FROM storage WHERE k = ?').get(k)?.v ?? null,
     setItem: (k, v) => db.prepare('INSERT OR REPLACE INTO storage VALUES (?, ?)').run(k, v),
     removeItem: (k) => db.prepare('DELETE FROM storage WHERE k = ?').run(k),
@@ -28,7 +32,7 @@ export function tarayici(t) {
     alert: (metin) => { uyarilar.push(String(metin)); },
     confirm: (metin) => { onay.sorulan.push(String(metin)); return onay.cevap; },
   };
-  t.after(() => { globalThis.window = eskiWindow; db.close(); });
+  t.after(() => { globalThis.window = eskiWindow; db?.close(); });
   const ag = {
     axios: async (config) => { throw new Error('Beklenmeyen istek ' + config.url); },
     fetch: async (url) => { throw new Error('Beklenmeyen fetch ' + url); },
@@ -63,7 +67,7 @@ export function tarayici(t) {
     i18next: { default: require('i18next').createInstance() },
     'react-i18next': require('react-i18next'),
   }, {
-    localStorage: storage, window: globalThis.window, performance, AbortController, Request, Response, Headers, URL,
+    localStorage: storage, window: globalThis.window, navigator: secenek.navigator, performance, AbortController, Request, Response, Headers, URL,
     fetch: (...args) => ag.fetch(...args),
     process: { env: {
       EXPO_PUBLIC_KAYMAK_WORKER_URL: 'https://worker.invalid',
@@ -87,6 +91,6 @@ export function tarayici(t) {
     render(() => React.createElement(AuthProvider, null, React.createElement(Tuketici)));
     return auth;
   }
-  return { load, storage, ag, authProvider, render, uyarilar, onay };
+  return { load, storage, ag, axios, authProvider, render, uyarilar, onay };
 }
 

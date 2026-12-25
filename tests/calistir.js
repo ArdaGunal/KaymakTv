@@ -128,6 +128,8 @@ const TAKIMLAR = [
   { ad: 'sosyal-400', grup: 'arayuz', dosya: 'arayuz/sosyal-400.test.mjs', aciklama: 'C25/M541: yalniz cok_kisa kodlu 400 «cok kisa», digerleri genel' },
   { ad: 'telemetri', grup: 'arayuz', dosya: 'arayuz/telemetri.test.mjs', aciklama: 'M529/DISCORD-01: ayni hata tek kez, gecici ag hatasi Discorda gitmez, hesap silmede kurulum kimligi yenilenir' },
   { ad: 'oturum', grup: 'arayuz', dosya: 'arayuz/oturum-butunlugu.test.mjs', aciklama: 'M525: 401 korumasi, invalid_token cikisi, bayat ben, baglama oncesi uyari, Google oturumu' },
+  { ad: 'google-oturum-sahip', grup: 'arayuz', dosya: 'arayuz/google-oturum-sahip.test.mjs', aciklama: 'C7 Kenar 2 + kabul 2-3: sure doldu isaretleri korur, beklenenSahip, 412 kuyrugu durdurur, iki sekme, baska hesap uyarisi' },
+  { ad: 'google-oturum-giris', grup: 'arayuz', dosya: 'arayuz/google-oturum-giris.test.mjs', aciklama: 'C7 kabul 3: baska hesapla giriste once sorulur, vazgecilirse oturum yazilmaz (Google + Trakt)' },
   { ad: 'oturum-kusagi', grup: 'arayuz', dosya: 'arayuz/oturum-kusagi.test.mjs', aciklama: 'M538: cikis/hesap silme aninda kusak ilerler; eski oturumun gec yaniti diske/gunluge yazmaz (D8 yarisi)' },
   { ad: 'takip-istekleri-kusak', grup: 'arayuz', dosya: 'arayuz/takip-istekleri-kusak.test.mjs', aciklama: 'M725: gelen takip istekleri oturum kusagiyla etiketli; hesap degisince eskisi gorunmez, token yenilemesi listeyi bosaltmaz' },
   { ad: 'emniyet-turu', grup: 'arayuz', dosya: 'arayuz/emniyet-turu.test.mjs', aciklama: 'M725: Trakt emniyet turu ilerleme tazelemesini cagirir, kilit is bitince (basari/hata) acilir, eski oturum yeni kilide dokunmaz' },
