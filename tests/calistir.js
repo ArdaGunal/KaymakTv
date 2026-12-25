@@ -131,6 +131,7 @@ const TAKIMLAR = [
   { ad: 'google-oturum-sahip', grup: 'arayuz', dosya: 'arayuz/google-oturum-sahip.test.mjs', aciklama: 'C7 Kenar 2 + kabul 2-3: sure doldu isaretleri korur, beklenenSahip, 412 kuyrugu durdurur, iki sekme, baska hesap uyarisi' },
   { ad: 'google-oturum-giris', grup: 'arayuz', dosya: 'arayuz/google-oturum-giris.test.mjs', aciklama: 'C7 kabul 3: baska hesapla giriste once sorulur, vazgecilirse oturum yazilmaz (Google + Trakt)' },
   { ad: 'google-oturum-kenar1', grup: 'arayuz', dosya: 'arayuz/google-oturum-kenar1.test.mjs', aciklama: 'C7 Kenar 1: ayni anda iki yenileme, kayip yanit, gec yanit, diger cihazlardan cik (kilit + iz), kilitsiz tarayici' },
+  { ad: 'google-oturum-sekme', grup: 'arayuz', dosya: 'arayuz/google-oturum-sekme.test.mjs', aciklama: 'Eski web sekmesi B (a)-(d) + C7 kabul 1 (7 gun) ve 6 (gecici hata, iki sekme)' },
   { ad: 'oturum-kusagi', grup: 'arayuz', dosya: 'arayuz/oturum-kusagi.test.mjs', aciklama: 'M538: cikis/hesap silme aninda kusak ilerler; eski oturumun gec yaniti diske/gunluge yazmaz (D8 yarisi)' },
   { ad: 'takip-istekleri-kusak', grup: 'arayuz', dosya: 'arayuz/takip-istekleri-kusak.test.mjs', aciklama: 'M725: gelen takip istekleri oturum kusagiyla etiketli; hesap degisince eskisi gorunmez, token yenilemesi listeyi bosaltmaz' },
   { ad: 'emniyet-turu', grup: 'arayuz', dosya: 'arayuz/emniyet-turu.test.mjs', aciklama: 'M725: Trakt emniyet turu ilerleme tazelemesini cagirir, kilit is bitince (basari/hata) acilir, eski oturum yeni kilide dokunmaz' },
