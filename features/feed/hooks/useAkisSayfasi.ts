@@ -3,15 +3,17 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useAuth } from '../../../context/AuthContext';
 import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { akisSayfasiniOku, type AkisKaynagi, type AkisDevami } from '../services/akisOku';
-import { agdanGelenAkisaBildir, akisIstegi, akisIsteginiBirak, akisListesiniOku, BOS_AKIS_LISTESI, useFeedStore, type AkisListeAnahtari } from '../store/feedStore';
+import { akisAgdanMi, akisIstegi, akisIsteginiBirak, akisListesiniOku, BOS_AKIS_LISTESI, useFeedStore, type AkisListeAnahtari } from '../store/feedStore';
 import { akisiDisktenOku, akisiDiskeYaz } from '../store/feedDiskCache';
 import { getMySupabaseUserId } from '../services/userBlocks';
 import { useMyUserId } from './useMyUserId';
 import { useFeedDelete } from './useFeedDelete';
 import { useFeedRealtime } from './useFeedRealtime';
 import { useOneGelince } from './useOneGelince';
+import { akisBakisEkrani, akisBakisEkraniniOku, akisBakisiIste } from '../services/akisBakis';
 
-export function useAkisSayfasi(kaynak: AkisKaynagi | null, yenilemeIzni = true) {
+// `ekranAcik`: Akış ekranı odakta mı (AKIS-BALON: sessiz bakış yalnız açık ekranda; kapalıyken işaret birikir).
+export function useAkisSayfasi(kaynak: AkisKaynagi | null, yenilemeIzni = true, ekranAcik = true) {
   const { accessToken, isGuest, isLoading } = useAuth();
   const epoch = useSyncExternalStore(onOturumKusagiDegisti, oturumKusagi);
   const [istekSahibi] = useState(() => Symbol());
@@ -82,12 +84,30 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null, yenilemeIzni = true) 
   }, [anahtar, loadMore]);
 
   useFeedRealtime(!!sekme && !isLoading && (isGuest || !!accessToken && !!sahip), isGuest, epoch, accessToken, sahip);
+  // AKIS-BALON: öne geliş ve ağın dönmesi, liste ağdan geldiyse yalnız «bir bak» işareti bırakır; değilse bugünkü yenileme.
   useOneGelince(() => {
-    if (!agdanGelenAkisaBildir(sekme)) void yenile();
+    if (akisAgdanMi(sekme)) akisBakisiIste(sekme);
+    else void yenile();
   }, etkin && yenilemeIzni);
 
+  const enUstte = useRef(true);
+  const bakisSekmesi = etkin && sekme && ekranAcik && yenilemeIzni ? sekme : null;
+  useEffect(() => {
+    if (!bakisSekmesi) return;
+    akisBakisEkrani({ sekme: bakisSekmesi, misafir: isGuest, sahip: isGuest ? null : sahip, enUstte: enUstte.current });
+    return () => {
+      if (akisBakisEkraniniOku()?.sekme === bakisSekmesi) akisBakisEkrani(null);
+    };
+  }, [bakisSekmesi, isGuest, sahip]);
+  const onUstteDegisti = useCallback((ustte: boolean) => {
+    if (enUstte.current === ustte) return;
+    enUstte.current = ustte;
+    const e = akisBakisEkraniniOku();
+    if (e && e.sekme === bakisSekmesi) akisBakisEkrani({ ...e, enUstte: ustte });
+  }, [bakisSekmesi]);
+
   return {
-    data: etkin ? durum.kartlar : [], kilitli, deleteActivity, onScroll,
+    data: etkin ? durum.kartlar : [], kilitli, deleteActivity, onScroll, onUstteDegisti,
     isLoading: isLoading || etkin && durum.kaynak === 'yok' && !durum.hata,
     isRefreshing: durum.istek === 'ilk',
     isLoadingMore: durum.istek === 'devam',

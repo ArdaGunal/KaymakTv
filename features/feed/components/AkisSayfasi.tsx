@@ -27,7 +27,11 @@ export interface EtkinSayfa {
   hasMore: boolean;
   retryLoadMore: () => void;
   hasError: boolean;
+  /** AKIS-BALON: liste en üstte mi (sessiz bakış en üstteyken tazeler, aşağıdayken dokunmaz). */
+  onUstteDegisti?: (ustte: boolean) => void;
 }
+
+const UST_ESIGI_PX = 8;
 
 interface AkisSayfasiProps {
   sekme: AkisSekmesi;
@@ -77,6 +81,10 @@ export default function AkisSayfasi({ sekme, kartlar, yukleniyor, kilitli, etkin
           showsVerticalScrollIndicator={false}
           // Sonsuz kaydırma yalnız seçili sayfada; eşzamanlı tetiklemeye karşı
           // koruma `useAkisSayfasi.loadMore`'da.
+          onScroll={etkin?.onUstteDegisti
+            ? (e) => etkin.onUstteDegisti!(e.nativeEvent.contentOffset.y <= UST_ESIGI_PX)
+            : undefined}
+          scrollEventThrottle={100}
           onEndReached={etkin?.loadMore}
           onEndReachedThreshold={0.5}
           ListFooterComponent={

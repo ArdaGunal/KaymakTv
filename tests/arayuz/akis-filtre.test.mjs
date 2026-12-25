@@ -265,15 +265,17 @@ test('gizlilik degisimi yerel kart silmez, sonraki okuma yeni anlikla kartlari y
   assert.deepEqual(ids(o.useFeedStore, 'takip'), []);
 });
 
-test('öne dönüşte ağ listesi için yalnız etkin sekmenin şeridi artar', async () => {
+// AKIS-BALON: öne dönüş artık şeridi artırmaz (eskiden bildirim.takip 1); ağdan gelen liste yalnız bakış ister.
+test('öne dönüşte ağ listesi şeridi artırmaz, yalnız ağdan gelen liste bakış ister', async () => {
   let okuma = 0;
   const o = ortam(async () => { okuma++; return sayfa([kart(2)]); });
   const oku = () => o.akisSayfasiniOku('takip', false);
-  assert.equal(o.agdanGelenAkisaBildir('takip'), false);
+  assert.equal(o.akisAgdanMi('takip'), false);
   await o.akisIstegi('takip', oku);
-  assert.equal(o.agdanGelenAkisaBildir('takip'), true);
+  assert.equal(o.akisAgdanMi('takip'), true);
+  assert.equal(o.akisAgdanMi(null), false);
   assert.equal(okuma, 1);
   assert.deepEqual(ids(o.useFeedStore, 'takip'), [id(2)]);
-  assert.equal(o.useFeedStore.getState().bildirim.takip, 1);
+  assert.equal(o.useFeedStore.getState().bildirim.takip, 0);
   assert.equal(o.useFeedStore.getState().bildirim.kesfet, 0);
 });

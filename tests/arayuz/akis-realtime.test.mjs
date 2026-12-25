@@ -50,24 +50,25 @@ test('Realtime yetkiyi bekler, üyede iki INSERT dinler, kuşak değişiminde ka
   olaylar.get('feed_posts')({ new: { tur: 'inceleme', user_id: 'takip' } });
   olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'ben' } });
   await turBekle();
-  assert.deepEqual(bildirim, []);
+  // AKIS-BALON: kişinin kendi gönderisi artık «bir bak» işareti bırakır (eskiden []); balonu bakış açmaz.
+  assert.deepEqual(bildirim, ['takip', 'kesfet']);
   olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'yabanci' } });
   olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'takip' } });
   await turBekle();
-  assert.deepEqual(bildirim, ['kesfet', 'takip', 'kesfet']);
+  assert.deepEqual(bildirim.slice(2), ['kesfet', 'takip', 'kesfet']);
   olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'gizli-takip' } });
   await turBekle();
-  assert.deepEqual(bildirim.slice(3), ['takip']);
+  assert.deepEqual(bildirim.slice(5), ['takip']);
   olaylar.get('system_events')({ new: { user_id: 'ben' } });
   olaylar.get('system_events')({ new: { user_id: 'takip' } });
   olaylar.get('system_events')({ new: { user_id: 'yabanci' } });
   await turBekle();
-  assert.deepEqual(bildirim.slice(4), ['takip', 'takip']);
+  assert.deepEqual(bildirim.slice(6), ['takip', 'takip']);
   oturumKusaginiIlerlet();
   olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'yabanci' } });
   abonelik.birak();
   await turBekle();
-  assert.equal(bildirim.length, 6);
+  assert.equal(bildirim.length, 8);
   assert.deepEqual(cagrilar, ['auth', 'subscribe', 'remove']);
 
   olaylar.clear();
@@ -77,10 +78,10 @@ test('Realtime yetkiyi bekler, üyede iki INSERT dinler, kuşak değişiminde ka
   olaylar.get('feed_posts')({ new: { tur: 'izleme_notu', user_id: 'takip' } });
   olaylar.get('feed_posts')({ new: { tur: 'inceleme', user_id: 'takip' } });
   await turBekle();
-  assert.equal(bildirim.length, 6);
+  assert.equal(bildirim.length, 8);
   olaylar.get('feed_posts')({ new: { tur: 'gonderi', user_id: 'yabanci' } });
   await turBekle();
   assert.equal(bildirim.at(-1), 'kesfet');
-  assert.equal(bildirim.length, 7);
+  assert.equal(bildirim.length, 9);
   misafir.birak();
 });

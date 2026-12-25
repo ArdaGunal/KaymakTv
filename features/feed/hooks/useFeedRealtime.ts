@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { akisCanliliginaAboneOl, akisCanlilikSekmeleri } from '../services/akisCanlilik';
 import { useFollowStore } from '../../../store/followStore';
 import { oturumKusagi } from '../../../services/auth/sessionEpoch';
-import { useFeedStore } from '../store/feedStore';
+import { akisBakisiIste } from '../services/akisBakis';
 
 export function useFeedRealtime(etkin: boolean, misafir: boolean, epoch: number, token: string | null, sahip: string | null): void {
   const sahipRef = useRef(sahip);
@@ -12,11 +12,12 @@ export function useFeedRealtime(etkin: boolean, misafir: boolean, epoch: number,
     if (!etkin) return;
     if (!misafir) void useFollowStore.getState().fetchFollowGraph();
     let etkinAbonelik = true;
-    const canlilik = akisCanliliginaAboneOl(misafir, epoch, (yazar, tablo) => {
+    const canlilik = akisCanliliginaAboneOl(misafir, epoch, (yazar, tablo, olayAt) => {
       const takipte = !!yazar && useFollowStore.getState().connectionStates[yazar] === 'following';
       void akisCanlilikSekmeleri(tablo, yazar, sahipRef.current, takipte, misafir).then((sekmeler) => {
         if (!etkinAbonelik || epoch !== oturumKusagi()) return;
-        sekmeler.forEach(useFeedStore.getState().guncellemeBildir);
+        // AKIS-BALON: olay sayacı artırmaz, «bir bak» işareti bırakır (birleştirme, 30 sn ve 30 gün kuralı).
+        sekmeler.forEach((sekme) => akisBakisiIste(sekme, olayAt));
       }).catch((error) => {
         if (etkinAbonelik && epoch === oturumKusagi()) console.warn("[Akış] Güncelleme denetlenemedi:", error);
       });

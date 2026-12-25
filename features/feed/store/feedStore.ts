@@ -36,6 +36,15 @@ interface FeedState {
 const istekler = new Map<AkisListeAnahtari, { sahip?: symbol }>();
 const BOS_BILDIRIM = { takip: 0, kesfet: 0 };
 let degisiklik = 0;
+// AKIS-BALON: liste okuma, silme, geçersiz kılma ya da oturum değişince artar; uçan sessiz bakışın sonucu atılır.
+let degisimKusagi = 0;
+const ilkOkumaDinleyicileri = new Set<(anahtar: AkisListeAnahtari) => void>();
+export const akisDegisimKusagi = () => degisimKusagi;
+/** Kullanıcının kendi ilk sayfa okuması başladı (yenileme, ilk açılış): bekleyen bakış işaretini karşılar. */
+export function ilkOkumayiDinle(dinleyici: (anahtar: AkisListeAnahtari) => void): () => void {
+  ilkOkumaDinleyicileri.add(dinleyici);
+  return () => { ilkOkumaDinleyicileri.delete(dinleyici); };
+}
 
 export const useFeedStore = create<FeedState>((set, get) => {
   const kartlariGuncelle = (donustur: (kart: FeedItem) => FeedItem | null) => {
@@ -47,6 +56,7 @@ export const useFeedStore = create<FeedState>((set, get) => {
   };
 
   const temizle = () => {
+    degisimKusagi++;
     istekler.clear();
     set({ listeler: {}, bildirim: BOS_BILDIRIM, degisiklik: ++degisiklik });
   };
@@ -58,6 +68,7 @@ export const useFeedStore = create<FeedState>((set, get) => {
     reset: temizle,
     guncellemeBildir: (sekme) => set(({ bildirim }) => ({ bildirim: { ...bildirim, [sekme]: bildirim[sekme] + 1 } })),
     gecersizKil: () => {
+      degisimKusagi++;
       istekler.clear();
       const listeler = Object.fromEntries(Object.entries(get().listeler).flatMap(([anahtar, durum]) =>
         durum ? [[anahtar, { ...durum, ilkSayfa: null, istek: null, hata: null, yenilemeGerekli: true }] as const] : []));
@@ -72,7 +83,10 @@ export const useFeedStore = create<FeedState>((set, get) => {
     },
     patchActivity: (id, patch) => kartlariGuncelle((a) =>
       a.id === id && !isMarathonActivity(a) ? { ...a, ...patch } : a),
-    removeActivity: (id) => kartlariGuncelle((a) => a.id === id ? null : a),
+    removeActivity: (id) => {
+      degisimKusagi++;
+      kartlariGuncelle((a) => a.id === id ? null : a);
+    },
   };
 });
 
@@ -84,9 +98,20 @@ export function akisListesiniOku(anahtar: AkisListeAnahtari) {
   return useFeedStore.getState().listeler[anahtar] ?? BOS_AKIS_LISTESI;
 }
 
-export function agdanGelenAkisaBildir(sekme: AkisSekmesi | null): boolean {
-  if (!sekme || akisListesiniOku(sekme).kaynak !== 'ag') return false;
-  useFeedStore.getState().guncellemeBildir(sekme);
+/** Liste ağdan okunmuş mu (öne gelişte: ağdansa bakış işareti, değilse bugünkü yenileme). */
+export function akisAgdanMi(sekme: AkisSekmesi | null): sekme is AkisSekmesi {
+  return !!sekme && akisListesiniOku(sekme).kaynak === 'ag';
+}
+
+/**
+ * AKIS-BALON: sessiz bakışın «en üstteyken yeni kart yok ama içerik değişti» sonucu. Dönen simge, hata ve
+ * istek durumu değişmez; balon sayacı (gorulenBildirim) olduğu gibi kalır. Uçan okuma varsa yazmaz.
+ */
+export function akisIlkSayfasiniSessizYaz(sekme: AkisSekmesi, sayfa: AkisSayfasi): boolean {
+  const durum = akisListesiniOku(sekme);
+  if (durum.kaynak !== 'ag' || durum.istek) return false;
+  if (sayfa.begeniSurumu !== undefined) begeniOkumasiniUygula(sayfa.begeniSurumu, sayfa.kartlar);
+  listeyiYaz(sekme, { ...durum, kartlar: sayfa.kartlar, devam: sayfa.devam, hata: null, ilkSayfa: sayfa.kartlar });
   return true;
 }
 
@@ -113,6 +138,8 @@ export async function akisIstegi(
   const epoch = oturumKusagi();
   const mevcutBildirim = anahtar === 'kesfet' || anahtar === 'takip' ? useFeedStore.getState().bildirim[anahtar] : 0;
   istekler.set(anahtar, kimlik);
+  degisimKusagi++;
+  if (!sonraki) ilkOkumaDinleyicileri.forEach((d) => d(anahtar));
   const guncel = () => istekler.get(anahtar) === kimlik && epoch === oturumKusagi();
   listeyiYaz(anahtar, { ...eski, istek, hata: null });
   if (disk && eski.kaynak === 'yok') {

@@ -3,6 +3,7 @@ import { oturumKusagi } from '../../../services/auth/sessionEpoch';
 import { begeniOkumaSurumu } from './begeniKuyrugu';
 import type { FeedActivity, FeedItem, FeedActivityType } from '../types';
 import { maratonAraligi } from '../utils/maratonAraligi';
+import { TEK_DENEME_BASLIGI } from './supabaseSinirliFetch';
 
 export type AkisSekmesi = 'takip' | 'kesfet';
 export type AkisKaynagi = AkisSekmesi | { yazar: string };
@@ -93,7 +94,12 @@ export function akisKartiniDonustur(kart: unknown): FeedItem | null {
   return sonuc;
 }
 
-export async function akisSayfasiniOku(kaynak: AkisKaynagi, misafir: boolean, devam?: AkisDevami): Promise<AkisSayfasi> {
+/**
+ * `tekDeneme` (AKIS-BALON sessiz bakışı): ağa TAM BİR istek. Yedek kopya ve açık hata tekrarı yok
+ * (`TEK_DENEME_BASLIGI`, isteğe çıkmadan sökülür), supabase-js tekrarı yok (`.retry(false)`), 10 sn sınırı.
+ * Kullanıcının yenilemesi ve ilk açılış bu bayraksız, bugünkü yedekli yoldan okur.
+ */
+export async function akisSayfasiniOku(kaynak: AkisKaynagi, misafir: boolean, devam?: AkisDevami, tekDeneme = false): Promise<AkisSayfasi> {
   if (kaynak === 'takip' && misafir || typeof kaynak === 'object' && !akisKimligiMi(kaynak.yazar)) return { kartlar: [], devam: null };
   const epoch = oturumKusagi();
   if (!misafir) await akisUyeBelgesiniDogrula();
@@ -104,9 +110,10 @@ export async function akisSayfasiniOku(kaynak: AkisKaynagi, misafir: boolean, de
     ...(devam && { p_anlik: devam.anlik, p_imza: devam.imza,
       p_imlec_at: devam.imlec.at, p_imlec_id: devam.imlec.id }),
   };
-  const sorgu = typeof kaynak === 'string'
+  const yapici = typeof kaynak === 'string'
     ? supabase.rpc('akis_sayfasi', { ...parametreler, p_sekme: kaynak }, { get: true })
     : supabase.rpc('akis_profil_sayfasi', { ...parametreler, p_yazar: kaynak.yazar }, { get: true });
+  const sorgu = tekDeneme ? yapici.retry(false).setHeader(TEK_DENEME_BASLIGI, '1') : yapici;
   const { data, error } = await sorgu;
   if (epoch !== oturumKusagi()) throw new Error('Oturum değişti');
   if (devam && error?.code === '22023') throw new AkisImleciGecersiz();

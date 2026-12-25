@@ -26,6 +26,8 @@ async function ortam(t) {
     '../services/userBlocks': { getMySupabaseUserId: async () => SAHIP },
     '../store/feedDiskCache': {}, './useFeedDelete': { useFeedDelete() {} },
     './useFeedRealtime': { useFeedRealtime() {} }, './useOneGelince': { useOneGelince() {} },
+    // AKIS-BALON: kanca sessiz bakış ekranını bildirir; bu sınama bakışı sınamaz.
+    '../services/akisBakis': { akisBakisEkrani() {}, akisBakisEkraniniOku: () => null, akisBakisiIste() {} },
     './supabaseClient': { akisUyeBelgesiniDogrula: async () => {}, supabase: { rpc: async (ad, p) => {
       okunan.push([ad, p.p_yazar]);
       return { data: { anlik: AT, imza: 'imza', imlec: null, kartlar: [] } };

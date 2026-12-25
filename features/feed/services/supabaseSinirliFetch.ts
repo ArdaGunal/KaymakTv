@@ -20,10 +20,15 @@
  * Aynı anda uçan yedek sınırlı: Android'de OkHttp ana makine başına 5 eş zamanlı çağrıya izin veriyor,
  * yedekler sıradan okumaların yerini doldurmasın.
  *
+ * AKIS-BALON (v1.0.4): `TEK_DENEME_BASLIGI` taşıyan okuma TEK istek olarak gider: yedek yok, açık hatada tekrar
+ * yok, toplam sınırda `AbortError`. Başlık isteğe çıkmadan sökülür (webde CORS ön denetimi ve sunucu görmez).
+ * Akış'ın sessiz bakışı kullanır; çağıran ayrıca supabase-js tekrarını kapatır (`.retry(false)`).
+ *
  * ⚠️ Bağımlılıksız (yalnız `fetch`) — `supabaseClient.ts` açılış yolunda (bkz. oradaki not).
  */
 export const OKUMA_SINIRI_MS = 10_000;
 export const OKUMA_YEDEKLERI_MS: readonly number[] = [1000, 5000];
+export const TEK_DENEME_BASLIGI = 'x-kaymak-tek-deneme';
 const EN_COK_UCUSTAKI_YEDEK = 3;
 const GECICI_DURUMLAR = [502, 503, 504, 520, 521, 522, 523, 524];
 
@@ -38,6 +43,45 @@ function iptalHatasi(): Error {
   const hata = new Error('Aborted');
   hata.name = 'AbortError';
   return hata;
+}
+
+/** Başlık varsa söker; `null` = başlık yoktu (bugünkü yedekli yol). */
+function tekDenemeBasliginiSok(init?: RequestInit): RequestInit | null {
+  const h = init?.headers;
+  if (!h) return null;
+  if (typeof Headers !== 'undefined' && h instanceof Headers) {
+    if (!h.has(TEK_DENEME_BASLIGI)) return null;
+    const kopya = new Headers(h);
+    kopya.delete(TEK_DENEME_BASLIGI);
+    return { ...init, headers: kopya };
+  }
+  if (Array.isArray(h)) {
+    const kalan = h.filter(([ad]) => ad.toLowerCase() !== TEK_DENEME_BASLIGI);
+    return kalan.length === h.length ? null : { ...init, headers: kalan };
+  }
+  const kayit = h as Record<string, string>;
+  const ad = Object.keys(kayit).find((a) => a.toLowerCase() === TEK_DENEME_BASLIGI);
+  if (ad === undefined) return null;
+  const { [ad]: _sokulen, ...kalan } = kayit;
+  return { ...init, headers: kalan };
+}
+
+/** Tek istek, toplam sınırda vazgeçer. Çağıranın iptali saygı görür. */
+function tekDenemeOku(asil: FetchFn, input: RequestInfo | URL, init: RequestInit, sinirMs: number): Promise<Response> {
+  const cagiran = init.signal;
+  if (cagiran?.aborted) return Promise.reject(iptalHatasi());
+  const denetci = new AbortController();
+  let sureDoldu = false;
+  const kes = () => denetci.abort();
+  cagiran?.addEventListener('abort', kes);
+  const zamanlayici = setTimeout(() => { sureDoldu = true; denetci.abort(); }, sinirMs);
+  return Promise.resolve()
+    .then(() => asil(input, { ...init, signal: denetci.signal }))
+    .catch((hata) => { throw sureDoldu || cagiran?.aborted ? iptalHatasi() : hata; })
+    .finally(() => {
+      clearTimeout(zamanlayici);
+      cagiran?.removeEventListener('abort', kes);
+    });
 }
 
 let ucustakiYedek = 0;
@@ -135,7 +179,9 @@ export function sinirliFetchKur(
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const asil = temel ?? fetch;
     const yontem = yontemi(input, init);
-    if (yontem !== 'GET' && yontem !== 'HEAD') return asil(input, init);
+    const tek = tekDenemeBasliginiSok(init);
+    if (yontem !== 'GET' && yontem !== 'HEAD') return asil(input, tek ?? init);
+    if (tek) return tekDenemeOku(asil, input, tek, sinirMs);
     return yedekliOku(asil, input, init, sinirMs, yedeklerMs);
   }) as FetchFn;
 }

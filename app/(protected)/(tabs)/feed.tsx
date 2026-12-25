@@ -4,6 +4,7 @@ import { View, StyleSheet, TouchableOpacity, useWindowDimensions, Platform } fro
 import { RefreshCw } from '../../../components/icons';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import UserSearchButton from '../../../features/feed/components/UserSearchButton';
 import ComposePostBar from '../../../features/feed/components/ComposePostBar';
 import ComposePostModal from '../../../features/feed/components/ComposePostModal';
@@ -20,7 +21,9 @@ export default function FeedScreen() {
   const { accessToken, isGuest } = useAuth();
   const [secim, setSecim] = useState<AkisSekmesi | null>(null);
   const sekme = secim ?? (isGuest ? 'kesfet' : 'takip');
-  const akis = useAkisSayfasi(sekme);
+  // AKIS-BALON: sessiz bakış yalnız ekran odaktayken; başka sekmedeyken işaret birikir, dönünce tek bakış.
+  const odakta = useIsFocused();
+  const akis = useAkisSayfasi(sekme, true, odakta);
   const { isRefreshing, refresh } = akis;
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;
