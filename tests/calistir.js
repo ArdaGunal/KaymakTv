@@ -179,6 +179,7 @@ const TAKIMLAR = [
   { ad: 'akis-realtime', grup: 'arayuz', dosya: 'arayuz/akis-realtime.test.mjs', aciklama: 'Iki INSERT aboneligi, misafir kapsami ve oturum kapanisi' },
   { ad: 'akis-balon', grup: 'arayuz', dosya: 'arayuz/akis-balon.test.mjs', aciklama: 'AKIS-BALON: balon yalniz gercekten yeni kartta; sessiz bakis karari, zamanlama, atma ve sessiz hata' },
   { ad: 'akis-balon-denetim', grup: 'arayuz', dosya: 'arayuz/akis-balon-denetim.test.mjs', aciklama: 'AKIS-BALON denetim: en ustte sekme basina; atilan bakis isareti geri koyar, hata/yenileme/oturum koymaz' },
+  { ad: 'film-iskelet', grup: 'arayuz', dosya: 'arayuz/film-iskelet.test.mjs', aciklama: 'HIZ-PAKETI A: Filmler kayitli veriden hemen; iskelet sekme basina ve yalniz liste bosken, K1-K3, emniyet turu' },
   { ad: 'akis-balon-ag', grup: 'arayuz', dosya: 'arayuz/akis-balon-ag.test.mjs', aciklama: 'AKIS-BALON 8a/8b: gercek supabase-js + sinirliFetch ile bakis basina tek istek, ilk sayfa, seri tavani' },
   { ad: 'supabase-belge', grup: 'arayuz', dosya: 'arayuz/supabase-belge.test.mjs', aciklama: 'K-50 istemci: yenileme dusunce gecerli belge korunur, bitis cihaz saatinden bagimsiz, geri cekilme, Realtime CLOSED yeniden abonelik' },
   { ad: 'aktif-siralama', grup: 'arayuz', dosya: 'arayuz/aktif-siralama.test.mjs', aciklama: '2.6.8 SIRA-01: Aktif\'te once hazir olanlar, sonra son hareket (izleme / yayin)' },

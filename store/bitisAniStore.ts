@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { LayoutAnimation, Platform, UIManager } from 'react-native';
 import { useLibraryStore } from './useLibraryStore';
+import { onOturumKusagiDegisti, oturumKusagi } from '../services/auth/sessionEpoch';
 
 /**
  * Bitiş anı (2.6.8 BITIS-01). Dizi ya da film bitince araya pencere girmez:
@@ -22,6 +23,8 @@ export interface BitisKaydi {
   sira?: number;
   /** Dizi bitmedi, yayınlananlar bitti: duyurulmuş en yakın bölümün yayın anı (ms). */
   sonraki?: number;
+  /** Kaydın açıldığı oturum kuşağı: başka kuşaktaki kayıt listeye geri konmaz (K2, dinleyici sırasından bağımsız). */
+  kusak?: number;
 }
 
 /** Kullanıcı (2026-11-07): «1 2 sn kalsa yeter, çok uzun kalmasın» — «bitti» okunur, kart geçer. */
@@ -70,7 +73,7 @@ export const useBitisAniStore = create<BitisAniDurumu>((set, get) => {
     kayitlar: {},
     bitir: (tur, id, ek) => {
       const k = anahtar(tur, id);
-      const kayit: BitisKaydi = { bitis: Date.now() + BITIS_TUTMA_MS, ...(ek?.sonraki ? { sonraki: ek.sonraki } : {}) };
+      const kayit: BitisKaydi = { bitis: Date.now() + BITIS_TUTMA_MS, kusak: oturumKusagi(), ...(ek?.sonraki ? { sonraki: ek.sonraki } : {}) };
       // Film: iyimser yazım kaydı izleme listesinden HEMEN siler; kart yerinde
       // kalsın diye kaydı ve sırasını yazımdan ÖNCE saklarız.
       if (tur === 'movie') {
@@ -100,11 +103,21 @@ export const useBitisAniStore = create<BitisAniDurumu>((set, get) => {
   };
 });
 
+// HIZ-PAKETI A · K2: çıkışta ya da hesap değişiminde önceki hesabın filmi (tutulan ham kayıt) yeni hesabın
+// listesine geri konmasın. Kayıtlar ve zamanlayıcılar animasyonsuz silinir.
+onOturumKusagiDegisti(() => {
+  for (const z of zamanlayicilar.values()) clearTimeout(z);
+  zamanlayicilar.clear();
+  useBitisAniStore.setState({ kayitlar: {} });
+});
+
+const buKusakta = (v: BitisKaydi) => v.kusak === undefined || v.kusak === oturumKusagi();
+
 /** Bu türden bitiş anındaki kimlikler (liste hesapları için). */
 export function bitenKimlikler(kayitlar: Record<string, BitisKaydi>, tur: BitisTuru): Set<number> {
   const onek = `${tur}:`;
   const s = new Set<number>();
-  for (const k of Object.keys(kayitlar)) if (k.startsWith(onek)) s.add(Number(k.slice(onek.length)));
+  for (const [k, v] of Object.entries(kayitlar)) if (k.startsWith(onek) && buKusakta(v)) s.add(Number(k.slice(onek.length)));
   return s;
 }
 
@@ -112,7 +125,7 @@ export function bitenKimlikler(kayitlar: Record<string, BitisKaydi>, tur: BitisT
 export function tutulanFilmler(kayitlar: Record<string, BitisKaydi>): Array<{ id: number; ham: any; sira: number }> {
   const sonuc: Array<{ id: number; ham: any; sira: number }> = [];
   for (const [k, v] of Object.entries(kayitlar)) {
-    if (k.startsWith('movie:') && v.ham) sonuc.push({ id: Number(k.slice(6)), ham: v.ham, sira: v.sira ?? 0 });
+    if (k.startsWith('movie:') && v.ham && buKusakta(v)) sonuc.push({ id: Number(k.slice(6)), ham: v.ham, sira: v.sira ?? 0 });
   }
   return sonuc;
 }

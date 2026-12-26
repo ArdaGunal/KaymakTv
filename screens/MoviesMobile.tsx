@@ -20,6 +20,7 @@ import KutuphaneUstu from '../components/library/KutuphaneUstu';
 import KutuphaneSayfalari from '../components/library/KutuphaneSayfalari';
 import AktarimBandi from '../components/library/AktarimBandi';
 import { useAktarimGorunumu } from '../hooks/useAktarimGorunumu';
+import { filmHataEkraniMi, filmIskeletiMi } from '../utils/filmIskeleti';
 
 
 export default function MoviesScreen() {
@@ -73,11 +74,10 @@ export default function MoviesScreen() {
   const groupedUpcomingMovies = useMemo(() => groupByDateGroup(upcomingMovies), [upcomingMovies]);
 
   // "Boş" ile "senkron başarısız oldu" ayrımı — bkz. SyncErrorState.tsx /
-  // screens/IndexMobile.tsx'teki AYNI mantık.
-  const showWatchlistSyncError =
-    !isMoviesLoading && watchlistMoviesList.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
-  const showUpcomingSyncError =
-    groupedUpcomingMovies.length === 0 && hasSyncError && !aktarim.aktarimSuruyor;
+  // screens/IndexMobile.tsx'teki AYNI mantık (`utils/filmIskeleti.ts`).
+  const hataOrtak = { isMoviesLoading, hasSyncError, aktarimSuruyor: aktarim.aktarimSuruyor };
+  const showWatchlistSyncError = filmHataEkraniMi({ sekme: 'izleme', listeBos: watchlistMoviesList.length === 0, ...hataOrtak });
+  const showUpcomingSyncError = filmHataEkraniMi({ sekme: 'yaklasan', listeBos: groupedUpcomingMovies.length === 0, ...hataOrtak });
 
   const renderMovieItem = useCallback(
     ({ item }: { item: any }) => (
@@ -127,8 +127,11 @@ export default function MoviesScreen() {
 
   const yaklasanSecili = activeTab === 'yaklasan';
   const altBosluk = { paddingBottom: insets.bottom + 100 };
-  // Önbellek boşsa sunucu turu beklenir (bkz. IndexMobile).
-  const iskelet = (isMoviesLoading || (!kutuphaneHazir && !watchlistMovies.length && !calendarMovies.length)) && accessToken ? (
+  // HIZ-PAKETI A: iskelet sekme başına ve yalnız o sekmenin listesi boşken; diskteki liste eşitleme sürerken görünür.
+  const iskeletOrtak = { isMoviesLoading, kutuphaneHazir, oturumVar: !!accessToken };
+  const izlemeIskeleti = filmIskeletiMi({ listeBos: watchlistMoviesList.length === 0, ...iskeletOrtak });
+  const yaklasanIskeleti = filmIskeletiMi({ listeBos: groupedUpcomingMovies.length === 0, ...iskeletOrtak });
+  const iskelet = (
     <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
       <View style={{ marginBottom: 16 }}>
         <SkeletonLoader width={100} height={20} style={{ marginBottom: 12, marginLeft: 16 }} />
@@ -139,9 +142,9 @@ export default function MoviesScreen() {
         </View>
       </View>
     </ScrollView>
-  ) : null;
+  );
 
-  const izleme = iskelet ?? (showWatchlistSyncError ? (
+  const izleme = izlemeIskeleti ? iskelet : (showWatchlistSyncError ? (
     <SyncErrorState onRetry={refreshLibrary} />
   ) : (
     <FlatList
@@ -161,7 +164,7 @@ export default function MoviesScreen() {
     />
   ));
 
-  const yaklasan = iskelet ?? (showUpcomingSyncError ? (
+  const yaklasan = yaklasanIskeleti ? iskelet : (showUpcomingSyncError ? (
     <SyncErrorState onRetry={refreshLibrary} />
   ) : (
     <SectionList

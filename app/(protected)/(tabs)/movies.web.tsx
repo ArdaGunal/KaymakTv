@@ -19,6 +19,8 @@ import AktarimBandi from '../../../components/library/AktarimBandi';
 import { useAktarimGorunumu } from '../../../hooks/useAktarimGorunumu';
 import { nativeColor } from '../../../constants/mobilePalette';
 import { useUpcomingTab } from '../../../hooks/useUpcomingTab';
+import { useKutuphaneHazir } from '../../../hooks/useKutuphaneHazir';
+import { filmIskeletiMi } from '../../../utils/filmIskeleti';
 
 export default function MoviesScreenWeb() {
   const { isDesktop } = useResponsive();
@@ -34,6 +36,7 @@ export default function MoviesScreenWeb() {
   const { accessToken, isGuest } = useAuth();
 
   const { kutuphane } = useKaymakYetenekleri();
+  const kutuphaneHazir = useKutuphaneHazir();
   const [refreshing, setRefreshing] = useState(false);
 
   // Katı seçici: yalnızca film dilimleri — showProgressMap vb. değiştiğinde bu ekran render OLMAZ.
@@ -56,6 +59,11 @@ export default function MoviesScreenWeb() {
   );
 
   const groupedUpcomingMovies = useMemo(() => groupByDateGroup(upcomingMovies), [upcomingMovies]);
+  // HIZ-PAKETI A: iskelet yalnız çizilen sekmenin listesi boşken (telefonla aynı yardımcı).
+  const iskelet = filmIskeletiMi({
+    listeBos: renderedTab === 'yaklasan' ? groupedUpcomingMovies.length === 0 : watchlistMoviesList.length === 0,
+    isMoviesLoading, kutuphaneHazir, oturumVar: !!accessToken,
+  });
 
   const onRefresh = useCallback(async () => {
     if (!accessToken) return;
@@ -161,7 +169,7 @@ export default function MoviesScreenWeb() {
         {/* §C33 — otomatik Trakt aktarımı bandı (mobil ikiziyle aynı bileşen). */}
         <AktarimBandi />
 
-        {isMoviesLoading && accessToken ? (
+        {iskelet ? (
           <View style={{ marginTop: 24 }}>
              {/* İskelet başlığı da gerçek karusel başlığıyla aynı olmalı ki
                  yükleme bitince metin zıplamasın. */}
