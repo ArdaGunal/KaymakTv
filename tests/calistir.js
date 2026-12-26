@@ -179,6 +179,7 @@ const TAKIMLAR = [
   { ad: 'akis-realtime', grup: 'arayuz', dosya: 'arayuz/akis-realtime.test.mjs', aciklama: 'Iki INSERT aboneligi, misafir kapsami ve oturum kapanisi' },
   { ad: 'akis-balon', grup: 'arayuz', dosya: 'arayuz/akis-balon.test.mjs', aciklama: 'AKIS-BALON: balon yalniz gercekten yeni kartta; sessiz bakis karari, zamanlama, atma ve sessiz hata' },
   { ad: 'akis-balon-denetim', grup: 'arayuz', dosya: 'arayuz/akis-balon-denetim.test.mjs', aciklama: 'AKIS-BALON denetim: en ustte sekme basina; atilan bakis isareti geri koyar, hata/yenileme/oturum koymaz' },
+  { ad: 'aciklama-dili', grup: 'arayuz', dosya: 'arayuz/aciklama-dili.test.mjs', aciklama: 'K-63/4: dizi/film detay aciklamasi uygulama dilinde, yoksa Ingilizce; ayni TMDB yaniti, ek istek yok' },
   { ad: 'emniyet-bayrak', grup: 'arayuz', dosya: 'arayuz/emniyet-bayrak.test.mjs', aciklama: 'FILM-YUKLENIYOR-ACIK-KALMA: emniyet turu catch yolunda isMoviesLoading kapanir, bos Filmler iskelette kalmaz' },
   { ad: 'film-iskelet', grup: 'arayuz', dosya: 'arayuz/film-iskelet.test.mjs', aciklama: 'HIZ-PAKETI A: Filmler kayitli veriden hemen; iskelet sekme basina ve yalniz liste bosken, K1-K3, emniyet turu' },
   { ad: 'akis-balon-ag', grup: 'arayuz', dosya: 'arayuz/akis-balon-ag.test.mjs', aciklama: 'AKIS-BALON 8a/8b: gercek supabase-js + sinirliFetch ile bakis basina tek istek, ilk sayfa, seri tavani' },
