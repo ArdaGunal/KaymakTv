@@ -263,6 +263,7 @@ export async function traktEmniyetTuru(force: boolean, lastFetchTimeRef: { curre
     console.log('Trakt veri çekme hatası:', error);
     logError('fetchFreshData', error);
     setIsLoading(false);
+    setIsMoviesLoading(false);
     setHasSyncError(true);
     kilidiBirak(kilit);
   }
