@@ -14,7 +14,8 @@ async function kur({ ilk, sekme = 'takip', misafir = false, sahip = BEN, enUstte
   });
   o.akisBakisZamanlayicisiniKur({ zamanla: () => 0, iptal: () => {} }); // bakışlar elle sürülür
   await o.akisIstegi(sekme, () => o.akisSayfasiniOku(sekme, misafir));
-  o.akisBakisEkrani({ sekme, misafir, sahip, enUstte });
+  o.akisBakisEkrani({ sekme, misafir, sahip });
+  o.akisUstteBildir(sekme, enUstte);
   kayit.cagrilar.length = 0;
   return { o, kayit, yanit: (f) => { siradaki = f; }, sayfa: (kartlar) => { siradaki = () => ({ data: sayfaVerisi(kartlar), error: null }); } };
 }
@@ -148,7 +149,7 @@ test('bakış tek istekle ilk sayfayı okur; en üstte sessiz tazeler, aşağıd
   assert.deepEqual(istekler, [], 'dönen simge');
   assert.deepEqual(kayit.cagrilar.map((c) => [c.ad, c.param.p_limit, c.param.p_sekme, 'p_imlec_at' in c.param, c.tekDeneme, c.tekrar]),
     [['akis_sayfasi', 30, 'takip', false, true, false]]);
-  o.akisBakisEkrani({ sekme: 'takip', misafir: false, sahip: BEN, enUstte: false });
+  o.akisUstteBildir('takip', false);
   const once = o.akisListesiniOku('takip').kartlar;
   sayfa([ham(4, { yazar: BEN }), ham(3, { yazar: BEN }), ...ilk]);
   assert.equal(await o.akisSessizBak('takip'), 'dokunma');
@@ -207,7 +208,7 @@ test('bakış uçarken silme, yenileme, engelleme, sekme ya da hesap değişirse
     ['silme', (o) => o.useFeedStore.getState().removeActivity(id(2))],
     ['yenileme', (o) => { void o.akisIstegi('takip', () => new Promise(() => {})); }],
     ['engelleme (geçersiz kılma)', (o) => o.useFeedStore.getState().gecersizKil()],
-    ['sekme', (o) => o.akisBakisEkrani({ sekme: 'kesfet', misafir: false, sahip: BEN, enUstte: true })],
+    ['sekme', (o) => o.akisBakisEkrani({ sekme: 'kesfet', misafir: false, sahip: BEN })],
     ['ekran kapandı', (o) => o.akisBakisEkrani(null)],
     ['hesap', (o) => o.oturumKusaginiIlerlet()],
   ]) {
@@ -220,7 +221,8 @@ test('bakış uçarken silme, yenileme, engelleme, sekme ya da hesap değişirse
     degistir(o);
     const sonra = kimlikler(o);
     coz({ data: sayfaVerisi([ham(9), ...ilk]), error: null });
-    assert.equal(await bakis, null, ad);
+    // Hesap değişince okuma kendisi hata verir; zamanlayıcı da yeniden kurulur, işaret iki yoldan da geri konmaz.
+    assert.equal(await bakis, ad === 'hesap' ? 'hata' : 'atildi', ad);
     assert.deepEqual(kimlikler(o), sonra, ad + ': sonuç yazılmadı');
     assert.equal(balonVar(o), false, ad + ': balon yok');
     if (ad === 'silme') assert.deepEqual([once.includes(id(2)), sonra.includes(id(2))], [true, false], 'silinen kart geri gelmez');
@@ -244,7 +246,7 @@ test('bakış hatası sessiz: ağ yok, 5xx/522, aşım, bozuk yanıt; liste, hat
       const once = o.akisListesiniOku('takip');
       uyarilar.length = 0;
       yanit(f);
-      assert.equal(await o.akisSessizBak('takip'), null, ad);
+      assert.equal(await o.akisSessizBak('takip'), 'hata', ad);
       const sonra = o.akisListesiniOku('takip');
       assert.equal(sonra, once, ad + ': depo hiç değişmedi');
       assert.deepEqual([sonra.hata, sonra.istek, balonVar(o)], [null, null, false], ad);
@@ -261,5 +263,5 @@ test('misafir yalnız Topluluk ile aynı kuralı izler (9)', async () => {
   sayfa([ham(8), ...ilk]);
   assert.equal(await o.akisSessizBak('kesfet'), 'balon');
   assert.deepEqual(kayit.cagrilar.map((c) => [c.param.p_sekme, c.tekDeneme]), [['kesfet', true]]);
-  assert.equal(await o.akisSessizBak('takip'), null, 'misafirin Takip ekranı yok');
+  assert.equal(await o.akisSessizBak('takip'), 'atildi', 'misafirin Takip ekranı yok');
 });

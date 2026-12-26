@@ -5,7 +5,7 @@ import {
   akisDegisimKusagi, akisIlkSayfasiniSessizYaz, akisListesiniOku, ilkOkumayiDinle, useFeedStore,
 } from '../store/feedStore';
 import { bakisKarari, type BakisKarari } from '../utils/yeniKart';
-import { bakisZamanlayicisi, type ZamanlayiciOrtami } from '../utils/bakisZamanlayici';
+import { BAKIS_ATILDI, bakisZamanlayicisi, type ZamanlayiciOrtami } from '../utils/bakisZamanlayici';
 
 // AKIS-BALON (v1.0.4) · «Yeni güncellemeler var» yalnız gerçekten yeni kartta.
 // Canlılık olayı (kendi izlemesi dahil), öne geliş ve ağın dönmesi artık sayacı doğrudan artırmaz; «bir bak»
@@ -17,10 +17,23 @@ export interface AkisBakisEkrani {
   sekme: AkisSekmesi;
   misafir: boolean;
   sahip: string | null;
-  enUstte: boolean;
 }
 
+/** Bakışın sonucu: karar, atıldı (işaret geri konur) ya da hata (geri konmaz; kesintide yoklama yok). */
+export type BakisSonucu = BakisKarari | typeof BAKIS_ATILDI | 'hata';
+
 let ekran: AkisBakisEkrani | null = null;
+// «En üstte mi» SEKME BAŞINA: iki liste hep bağlı, kaydırma yerleri ayrı korunur. Oturum değişince ve liste iskeletten
+// yeniden kurulunca (kaynak 'yok': FlatList baştan kurulur) true'ya döner.
+const ustte: Record<AkisSekmesi, boolean> = { takip: true, kesfet: true };
+const usttekiniSifirla = () => { ustte.takip = true; ustte.kesfet = true; };
+
+/** Seçili sekmenin listesi kaydırıldı: yalnız O sekmenin değeri değişir. */
+export function akisUstteBildir(sekme: AkisSekmesi, enUstte: boolean): void {
+  ustte[sekme] = enUstte;
+}
+
+export const akisEnUstteMi = (sekme: AkisSekmesi) => ustte[sekme];
 
 const onde = () => AppState.currentState === 'active';
 
@@ -34,26 +47,26 @@ function uygun(sekme: AkisSekmesi): boolean {
   return !!ekran && ekran.sekme === sekme && onde() && durum.kaynak === 'ag' && !durum.istek && !balonGorunur(sekme);
 }
 
-/** Tek sessiz bakış. Sonuç uçarken liste, oturum, sekme ya da kişi değişirse atılır (`null`). */
-export async function akisSessizBak(sekme: AkisSekmesi): Promise<BakisKarari | null> {
+/** Tek sessiz bakış. Sonuç uçarken liste, oturum, sekme ya da kişi değişirse atılır (`BAKIS_ATILDI`). */
+export async function akisSessizBak(sekme: AkisSekmesi): Promise<BakisSonucu> {
   const bas = ekran;
-  if (!bas || bas.sekme !== sekme) return null;
+  if (!bas || bas.sekme !== sekme) return BAKIS_ATILDI;
   const kusak = akisDegisimKusagi();
   const epoch = oturumKusagi();
   let sayfa;
   try {
     sayfa = await akisSayfasiniOku(sekme, bas.misafir, undefined, true);
   } catch {
-    return null; // Sessiz: ağ yok, 5xx/522, 10 sn aşımı, bozuk yanıt. Sonraki bakış zamanlayıcının kuralıyla.
+    return 'hata'; // Sessiz: ağ yok, 5xx/522, 10 sn aşımı, bozuk yanıt. Sonraki bakış zamanlayıcının kuralıyla.
   }
   const son = ekran;
   if (kusak !== akisDegisimKusagi() || epoch !== oturumKusagi() || !son || son.sekme !== sekme ||
-      son.misafir !== bas.misafir || son.sahip !== bas.sahip) return null;
+      son.misafir !== bas.misafir || son.sahip !== bas.sahip) return BAKIS_ATILDI;
   const durum = akisListesiniOku(sekme);
-  if (durum.kaynak !== 'ag' || durum.istek) return null;
-  const karar = bakisKarari(sayfa.kartlar, durum.kartlar, son.sahip, son.enUstte);
+  if (durum.kaynak !== 'ag' || durum.istek) return BAKIS_ATILDI;
+  const karar = bakisKarari(sayfa.kartlar, durum.kartlar, son.sahip, ustte[sekme]);
   if (karar === 'balon') useFeedStore.getState().guncellemeBildir(sekme);
-  else if (karar === 'sessiz-tazele' && !akisIlkSayfasiniSessizYaz(sekme, sayfa)) return null;
+  else if (karar === 'sessiz-tazele' && !akisIlkSayfasiniSessizYaz(sekme, sayfa)) return BAKIS_ATILDI;
   return karar;
 }
 
@@ -80,7 +93,7 @@ export function akisBakisiIste(sekme: AkisSekmesi, olayAt?: string | null): void
   zaman.isaretle(sekme, olayAt);
 }
 
-/** Akış ekranı: açık ve seçili sekme (`null` = ekran kapalı). En üstte mi bilgisi de buradan gelir. */
+/** Akış ekranı: açık ve seçili sekme (`null` = ekran kapalı). En üstte mi bilgisi `akisUstteBildir`'den. */
 export function akisBakisEkrani(yeni: AkisBakisEkrani | null): void {
   ekran = yeni;
   zaman.uygunlukDegisti();
@@ -92,6 +105,10 @@ ilkOkumayiDinle((anahtar) => {
   if (anahtar === 'takip' || anahtar === 'kesfet') zaman.karsilandi(anahtar);
 });
 // Balon kapandı, okuma bitti, liste ağdan geldi: bekleyen işaret varsa yeniden planlanır.
-useFeedStore.subscribe(() => zaman.uygunlukDegisti());
+useFeedStore.subscribe(() => {
+  if (akisListesiniOku('takip').kaynak === 'yok') ustte.takip = true;
+  if (akisListesiniOku('kesfet').kaynak === 'yok') ustte.kesfet = true;
+  zaman.uygunlukDegisti();
+});
 AppState.addEventListener('change', () => zaman.uygunlukDegisti());
-onOturumKusagiDegisti(() => { zaman = (zaman.kapat(), kur()); });
+onOturumKusagiDegisti(() => { usttekiniSifirla(); zaman = (zaman.kapat(), kur()); });

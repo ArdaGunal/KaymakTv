@@ -10,7 +10,7 @@ import { useMyUserId } from './useMyUserId';
 import { useFeedDelete } from './useFeedDelete';
 import { useFeedRealtime } from './useFeedRealtime';
 import { useOneGelince } from './useOneGelince';
-import { akisBakisEkrani, akisBakisEkraniniOku, akisBakisiIste } from '../services/akisBakis';
+import { akisBakisEkrani, akisBakisEkraniniOku, akisBakisiIste, akisUstteBildir } from '../services/akisBakis';
 
 // `ekranAcik`: Akış ekranı odakta mı (AKIS-BALON: sessiz bakış yalnız açık ekranda; kapalıyken işaret birikir).
 export function useAkisSayfasi(kaynak: AkisKaynagi | null, yenilemeIzni = true, ekranAcik = true) {
@@ -90,21 +90,18 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null, yenilemeIzni = true, 
     else void yenile();
   }, etkin && yenilemeIzni);
 
-  const enUstte = useRef(true);
   const bakisSekmesi = etkin && sekme && ekranAcik && yenilemeIzni ? sekme : null;
   useEffect(() => {
     if (!bakisSekmesi) return;
-    akisBakisEkrani({ sekme: bakisSekmesi, misafir: isGuest, sahip: isGuest ? null : sahip, enUstte: enUstte.current });
+    akisBakisEkrani({ sekme: bakisSekmesi, misafir: isGuest, sahip: isGuest ? null : sahip });
     return () => {
       if (akisBakisEkraniniOku()?.sekme === bakisSekmesi) akisBakisEkrani(null);
     };
   }, [bakisSekmesi, isGuest, sahip]);
+  // «En üstte mi» sekme başına servis tutar (iki liste hep bağlı, kaydırma yerleri ayrı).
   const onUstteDegisti = useCallback((ustte: boolean) => {
-    if (enUstte.current === ustte) return;
-    enUstte.current = ustte;
-    const e = akisBakisEkraniniOku();
-    if (e && e.sekme === bakisSekmesi) akisBakisEkrani({ ...e, enUstte: ustte });
-  }, [bakisSekmesi]);
+    if (sekme) akisUstteBildir(sekme, ustte);
+  }, [sekme]);
 
   return {
     data: etkin ? durum.kartlar : [], kilitli, deleteActivity, onScroll, onUstteDegisti,

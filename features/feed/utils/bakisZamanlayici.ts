@@ -6,10 +6,14 @@
 // - Uçan bakış varken yeni bakış başlamaz; uçarken gelen işaret bakış bitince sıraya girer (yine 30 sn kuralıyla).
 // - Bakış başarısız olsa da sonraki bakış en erken 30 sn sonra (başlangıç anı sayılır); hata işaret bırakmaz.
 // - Kullanıcının kendi yenilemesi bekleyen işareti karşılar (`karsilandi`).
+// - Bakış sonucu ATILDIYSA (`BAKIS_ATILDI`: uçarken liste, ekran ya da sekme değişti) işaret geri konur; sonraki bakış
+//   yine 30 sn kuralıyla. Bakış uçarken aynı sekme karşılandıysa ya da zamanlayıcı kapandıysa (oturum) geri konmaz.
 
 export const BIRLESTIRME_MS = 2_000;
 export const BAKIS_ARALIGI_MS = 30_000;
 export const ESKI_OLAY_MS = 30 * 24 * 60 * 60 * 1000;
+/** `bak` bunu döndürürse sonuç atıldı demektir: işaret geri konur (hata ise geri konmaz). */
+export const BAKIS_ATILDI = 'atildi' as const;
 
 export interface ZamanlayiciOrtami<S extends string> {
   simdi: () => number;
@@ -25,6 +29,8 @@ interface SekmeDurumu {
   bekliyor: boolean;
   sonBakis: number;
   ucusta: boolean;
+  /** Bakış uçarken kullanıcının kendi okuması işareti karşıladı: atılan sonuç işareti geri koymaz. */
+  ucustaKarsilandi: boolean;
   tutamak: unknown;
 }
 
@@ -35,7 +41,7 @@ export function bakisZamanlayicisi<S extends string>(o: ZamanlayiciOrtami<S>) {
   let kapali = false;
   const durum = (sekme: S) => {
     let d = durumlar.get(sekme);
-    if (!d) durumlar.set(sekme, d = { bekliyor: false, sonBakis: -Infinity, ucusta: false, tutamak: null });
+    if (!d) durumlar.set(sekme, d = { bekliyor: false, sonBakis: -Infinity, ucusta: false, ucustaKarsilandi: false, tutamak: null });
     return d;
   };
 
@@ -49,11 +55,13 @@ export function bakisZamanlayicisi<S extends string>(o: ZamanlayiciOrtami<S>) {
       if (kapali || !d.bekliyor || !o.uygun(sekme)) return;
       d.bekliyor = false;
       d.ucusta = true;
+      d.ucustaKarsilandi = false;
       d.sonBakis = o.simdi();
       let is: Promise<unknown>;
       try { is = Promise.resolve(o.bak(sekme)); } catch { is = Promise.resolve(); }
-      void is.catch(() => {}).finally(() => {
+      void is.catch(() => undefined).then((sonuc) => {
         d.ucusta = false;
+        if (sonuc === BAKIS_ATILDI && !d.ucustaKarsilandi && !kapali) d.bekliyor = true;
         planla(sekme);
       });
     });
@@ -84,6 +92,7 @@ export function bakisZamanlayicisi<S extends string>(o: ZamanlayiciOrtami<S>) {
     karsilandi(sekme: S) {
       const d = durum(sekme);
       d.bekliyor = false;
+      if (d.ucusta) d.ucustaKarsilandi = true;
       if (d.tutamak !== null) {
         o.iptal(d.tutamak);
         d.tutamak = null;

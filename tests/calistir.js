@@ -178,6 +178,7 @@ const TAKIMLAR = [
   { ad: 'modal-geri', grup: 'arayuz', dosya: 'arayuz/modal-geri.test.mjs', aciklama: 'C7: her Modal Android geri tusuna yanit verir (onRequestClose)' },
   { ad: 'akis-realtime', grup: 'arayuz', dosya: 'arayuz/akis-realtime.test.mjs', aciklama: 'Iki INSERT aboneligi, misafir kapsami ve oturum kapanisi' },
   { ad: 'akis-balon', grup: 'arayuz', dosya: 'arayuz/akis-balon.test.mjs', aciklama: 'AKIS-BALON: balon yalniz gercekten yeni kartta; sessiz bakis karari, zamanlama, atma ve sessiz hata' },
+  { ad: 'akis-balon-denetim', grup: 'arayuz', dosya: 'arayuz/akis-balon-denetim.test.mjs', aciklama: 'AKIS-BALON denetim: en ustte sekme basina; atilan bakis isareti geri koyar, hata/yenileme/oturum koymaz' },
   { ad: 'akis-balon-ag', grup: 'arayuz', dosya: 'arayuz/akis-balon-ag.test.mjs', aciklama: 'AKIS-BALON 8a/8b: gercek supabase-js + sinirliFetch ile bakis basina tek istek, ilk sayfa, seri tavani' },
   { ad: 'supabase-belge', grup: 'arayuz', dosya: 'arayuz/supabase-belge.test.mjs', aciklama: 'K-50 istemci: yenileme dusunce gecerli belge korunur, bitis cihaz saatinden bagimsiz, geri cekilme, Realtime CLOSED yeniden abonelik' },
   { ad: 'aktif-siralama', grup: 'arayuz', dosya: 'arayuz/aktif-siralama.test.mjs', aciklama: '2.6.8 SIRA-01: Aktif\'te once hazir olanlar, sonra son hareket (izleme / yayin)' },

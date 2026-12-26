@@ -46,7 +46,7 @@ async function ortam({ sinirMs, yedeklerMs, saat } = {}) {
   const o = balonOrtami({ supabase });
   o.akisBakisZamanlayicisiniKur(saat ?? { zamanla: () => 0, iptal: () => {} });
   await o.akisIstegi('takip', () => o.akisSayfasiniOku('takip', false));
-  o.akisBakisEkrani({ sekme: 'takip', misafir: false, sahip: BEN, enUstte: true });
+  o.akisBakisEkrani({ sekme: 'takip', misafir: false, sahip: BEN });
   s.istekler.length = 0;
   const kullaniciYenilemesi = () => o.akisIstegi('takip', () => o.akisSayfasiniOku('takip', false));
   return { s, o, kullaniciYenilemesi };
@@ -78,7 +78,7 @@ test('8a · 522, 520, ağ hatası, 10 sn aşımı ve bozuk yanıtta bakış yine
     e.s.mod = mod;
     const once = e.o.akisListesiniOku('takip');
     const bas = Date.now();
-    assert.equal(await e.o.akisSessizBak('takip'), null, JSON.stringify(mod));
+    assert.equal(await e.o.akisSessizBak('takip'), 'hata', JSON.stringify(mod));
     await uyu(150);
     assert.equal(e.s.akisIstekleri().length, 1, JSON.stringify(mod) + ': tek istek');
     assert.ok(Date.now() - bas < 1_500, 'sınırda vazgeçer');
@@ -124,7 +124,7 @@ test('8b · gerçek ağ yolu: 3 dk boyunca 2 sn\'de bir işaret en çok 7 okuma;
   e.o.akisBakisEkrani(null);
   for (let i = 0; i < 20; i++) { e.o.akisBakisiIste('takip'); await saat.ilerle(3_000); }
   assert.equal(e.s.akisIstekleri().length, 0);
-  e.o.akisBakisEkrani({ sekme: 'takip', misafir: false, sahip: BEN, enUstte: true });
+  e.o.akisBakisEkrani({ sekme: 'takip', misafir: false, sahip: BEN });
   await saat.ilerle(60_000);
   assert.equal(e.s.akisIstekleri().length, 1);
 });
