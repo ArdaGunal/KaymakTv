@@ -15,7 +15,7 @@ const beforeAck = checkIn.slice(0, checkIn.indexOf('.then((newProgress)'));
 T.ok('Disk ACK oncesi busyRef kilitli, yesil YOK', /busyRef.current = true/.test(beforeAck)
   && !/setIsSuccess\(true\)/.test(beforeAck) && !/setTimeout\(serbestBirak/.test(beforeAck));
 T.ok('Yesil ve 550ms yalniz mutasyon ACK dalinda', /\.then\(\(newProgress\)[\s\S]*setIsSuccess\(true\)[\s\S]*setTimeout\(serbestBirak, SUCCESS_HOLD_MS\)/.test(checkIn));
-T.ok('Cift dokunus senkron kilitli', /if \(busyRef.current\) return;\s*busyRef.current = true/.test(checkIn));
+T.ok('Cift dokunus senkron kilitli', /if \(busyRef.current\) return;\s*(if \(serit [^\n]*\) return;\s*)?busyRef.current = true/.test(checkIn));
 T.ok('Gec yanit yeni dokunusu bozmuyor', /if \(requestIdRef.current !== myRequestId\) return/.test(checkIn));
 T.ok('Disk hatasi gorunur, kilit geri acilir', /\.catch\(\(error\)[\s\S]*notify\([\s\S]*serbestBirak\(\)/.test(checkIn));
 T.ok('Null/eksik ilerleme bitis ani SAYILMAZ', /if \(newProgress && !newProgress\.next_episode && !newProgress\.catalogIncomplete\b/.test(checkIn));
@@ -39,6 +39,9 @@ const component = tsLoader(root, {
   '../context/AuthContext': { useAuth: () => ({ isGuest: false }) },
   // BITIS-01: bitis ani artik geri cagri degil depo (kart yerinde mavi «bitti»).
   '../store/bitisAniStore': { useBitisAniStore: { getState: () => ({ bitir: (tur, id) => { if (tur === 'show' && id === 33733) finishes++; } }) } },
+  // Alt serit yalniz takip kartlarinda (`bolum-seridi.test.mjs`); burada seritsiz dugme kosar.
+  '../store/bolumSeridiStore': { ISARET_KILIDI_MS: 550, useBolumSeridiStore: Object.assign((sec) => sec({ kilitler: { 33733: true } }), { getState: () => { throw new Error('seritsiz dugme depoya bakmamali'); } }) },
+  '../utils/ekranOkuyucu': { duyuruyuPlanla: () => { throw new Error('seritsiz dugme duyurmamali'); }, duyuruyuIptal: () => { throw new Error('seritsiz dugme duyurmamali'); } },
   'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
 }, { setTimeout: (fn) => { timers.push(fn); return 1; }, console: { error: () => {} } })('components/EpisodeCheckButton.tsx');
 component.default({ traktId: 33733, season: 1, episode: 1 });

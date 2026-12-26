@@ -8,6 +8,9 @@ import ProgressBar from '../ProgressBar';
 import EpisodeCheckButton from '../EpisodeCheckButton';
 import TrackingCardMenu from './TrackingCardMenu';
 import BitisIcerigi, { BITIS_RENK } from './BitisIcerigi';
+import BolumSeridi from './BolumSeridi';
+import { kartIsareti, KENAR_YUZEYI } from './KartKaymasiWeb';
+import { useBolumSeridi } from '../../hooks/useBolumSeridi';
 import { generateMediaSlug } from '../../utils/slugHelper';
 import { getProgressBarColor, ilerlemeYuzdesi } from '../../utils/progressBarColor';
 import type { TrackingCategoryKey } from '../../store/tracking/useTrackingStore';
@@ -28,6 +31,7 @@ const ShowTrackCardWeb = memo(({ data, progressStatus, onToggleDropped }: ShowTr
   const router = useRouter();
   const [isHovered, setIsHovered] = useState(false);
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const { serit, ilerleyis } = useBolumSeridi(data?.id, !data?.bitti);
 
   useEffect(() => {
     Animated.timing(scaleAnim, {
@@ -78,9 +82,10 @@ const ShowTrackCardWeb = memo(({ data, progressStatus, onToggleDropped }: ShowTr
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       style={styles.container}
+      {...kartIsareti(data.id)}
     >
       <Pressable onPress={handleCardPress}>
-        <Animated.View style={[styles.card, { transform: [{ scale: scaleAnim }] }, isHovered && styles.cardHovered]}>
+        <Animated.View {...KENAR_YUZEYI} style={[styles.card, { transform: [{ scale: scaleAnim }] }, isHovered && styles.cardHovered]}>
           <MediaPoster tmdbId={data.tmdbId} type="show" title={data.showName} style={styles.posterImage} />
 
           {onToggleDropped && (
@@ -96,7 +101,7 @@ const ShowTrackCardWeb = memo(({ data, progressStatus, onToggleDropped }: ShowTr
           )}
 
           {/* İzlenebilir sıradaki bölüm kodu — küçük, şık, altta */}
-          {episodeCode && !isHovered && (
+          {episodeCode && !isHovered && !serit && (
             <View style={styles.episodePill}>
               <Text style={styles.episodePillText}>{episodeCode}</Text>
             </View>
@@ -113,12 +118,16 @@ const ShowTrackCardWeb = memo(({ data, progressStatus, onToggleDropped }: ShowTr
             />
           )}
 
+          {/* «İzlendi» şeridi: fare üzerindeyken düğme yerinden oynamasın diye başlığın üstünde */}
+          {serit && !isHovered && <BolumSeridi serit={serit} ilerleyis={ilerleyis} yerlesim="afis" />}
+
           {/* Hover katmanı */}
           {isHovered && (
             <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.85)', 'rgba(0,0,0,1)']} style={styles.hoverOverlay}>
               <View style={styles.playIconContainer}>
                 <PlayCircle color="#ffffff" size={46} strokeWidth={1.5} style={styles.playIcon} />
               </View>
+              {serit && <BolumSeridi serit={serit} ilerleyis={ilerleyis} yerlesim="afisIci" />}
               <View style={styles.hoverContent}>
                 <View style={styles.hoverContentLeft}>
                   <Text style={styles.showTitle} numberOfLines={1}>{data.showName}</Text>
@@ -129,9 +138,11 @@ const ShowTrackCardWeb = memo(({ data, progressStatus, onToggleDropped }: ShowTr
                 {!data.isCalculating && (
                   <View style={styles.hoverContentRight}>
                     <EpisodeCheckButton
+                      key={data.id}
                       traktId={data.id}
                       season={data.season}
                       episode={data.episode}
+                      serit
                     />
                   </View>
                 )}

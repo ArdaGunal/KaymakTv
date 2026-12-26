@@ -176,7 +176,7 @@ for (const d of ['components/movies/MovieCardMobile.tsx', 'components/movies/Mov
 const KARTLAR = { 'components/EpisodeCardMobile.tsx': 'show', 'components/tracking/ShowTrackCardWeb.tsx': 'show',
   'components/movies/MovieCardMobile.tsx': 'movie', 'components/movies/MovieCard.web.tsx': 'movie' };
 for (const [d, tur] of Object.entries(KARTLAR)) {
-  T.ok(`${d}: data.bitti -> <BitisIcerigi tur="${tur}">`, new RegExp(`<BitisIcerigi tur="${tur}"`).test(oku(d)) && /data\.bitti/.test(oku(d)));
+  T.ok(`${d}: data.bitti -> <BitisIcerigi tur="${tur}">`, new RegExp(`<BitisIcerigi tur="${tur}"`).test(oku(d)) && /data\??\.bitti/.test(oku(d)));
 }
 const tara = (dizin, cikti = []) => {
   for (const ad of fs.readdirSync(path.join(KOK, dizin))) {

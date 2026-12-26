@@ -49,7 +49,7 @@ T.ok('baslik ve aciklama ayni dikey sarmalayicida', /<View style=\{styles\.destr
 T.H('Alttan kayan pencere yalniz izinli icerik sayfalarinda');
 const IZINLI = new Set([
   'components/AddToListModal.tsx', 'components/reviews/WriteReviewSheet.tsx',
-  'components/modals/EditBioModal.tsx', 'components/modals/EditDisplayNameModal.tsx', 'components/modals/EditProfileModal.tsx',
+  'components/modals/EditDisplayNameModal.tsx', 'components/modals/EditProfileModal.tsx',
   'components/settings/LegalTermsModal.tsx', 'features/feed/components/ComposePostModal.tsx', 'features/feed/components/MediaPickerModal.tsx',
 ]);
 const tara = (dizin, cikti = []) => {
@@ -65,5 +65,21 @@ const kayanlar = ['app', 'components', 'features', 'screens'].flatMap((d) => tar
 const izinsiz = kayanlar.filter((d) => !IZINLI.has(d));
 T.ok(`alttan kayan ${kayanlar.length} pencerenin hepsi izinli listede`, izinsiz.length === 0);
 for (const d of izinsiz) T.ok(`izinsiz alttan kayan pencere: ${d}`, false);
+
+T.H('«Hakkımda» ortada; klavye açılınca sayaç ve Kaydet görünür (kullanıcı 2026-12-25)');
+const bio = oku('components/modals/EditBioModal.tsx');
+T.ok('kutu ortalanan ortak stilleri kullanıyor', /styles\.modalOverlayCentered/.test(bio) && /styles\.modalContentCentered/.test(bio));
+T.ok('yer daralınca yalnız metin alanı kısalıyor', /kutu: \{\s*flexShrink: 1/.test(bio) && /multiline: \{[^}]*flexShrink: 1,\s*minHeight: 52/.test(bio));
+T.ok('telefon tarayıcısında klavye payı bırakılıyor', /useWebGorunurAlan\(visible\)/.test(bio) && /paddingBottom: klavyePayi\.alt/.test(bio));
+
+T.H('Hesap ayarları: çıkış ile silme karışmaz (kullanıcı 2026-12-25)');
+const hesap = oku('app/(protected)/account-settings.tsx');
+const cikis = hesap.slice(hesap.indexOf("t('logoutReset'") - 200, hesap.indexOf("t('logoutReset'") + 120);
+T.ok('çıkış satırı kırmızı yazılı, simgesi değil', /isDestructive/.test(cikis) && /<LogOut size=\{20\} color=\{nativeColor\('steel'/.test(cikis));
+const sil = hesap.slice(hesap.indexOf('styles.hesapSil,'), hesap.indexOf("t('settings:deleteAccount'") + 60);
+T.ok('«Hesabı Sil» kartsız, sönük yazı; onay penceresini açıyor', /setDeleteModalVisible\(true\)/.test(sil) && !/SettingsRow|isDestructive/.test(sil)
+  && /hesapSilYazi: \{\s*color: nativeColor\('muted'/.test(hesap) && /minHeight: 48/.test(hesap));
+T.ok('silme yalnız onay penceresinden', (hesap.match(/handleDeleteAccount\(\)/g) || []).length === 1 && /onConfirm=\{handleDeleteConfirm\}/.test(hesap));
+T.ok('hesabı herkese açma onayı kırmızı değil', /t\('common:cancel', 'İptal'\),\s*(?:\/\/[^\n]*\n\s*)?\{ destructive: false \}/.test(hesap));
 
 T.bitir();

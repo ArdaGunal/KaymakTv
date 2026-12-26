@@ -14,6 +14,8 @@ import {
 import { EdgeInsets } from 'react-native-safe-area-context';
 import { ChevronDown, PlayCircle, Bookmark, PauseCircle } from '../icons';
 import EpisodeCard from '../EpisodeCard';
+import KartKaymasiWeb, { kartIsareti } from './KartKaymasiWeb';
+import type { Tasinan } from '../../utils/kartSirasi';
 import type { ShowCategories, TrackingCard } from '../../store/tracking/trackingLogic';
 import type { TrackingCategoryKey, CollapsedMap } from '../../store/tracking/useTrackingStore';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
@@ -37,6 +39,7 @@ interface SectionBlock {
 
 interface TrackingAccordionListWebProps {
   categories: ShowCategories;
+  tasinan: Tasinan | null;
   collapsed: CollapsedMap;
   onToggle: (key: TrackingCategoryKey) => void;
   labels: Record<TrackingCategoryKey, string>;
@@ -110,18 +113,20 @@ const SectionBlockView = memo(function SectionBlockView({
 }) {
   return (
     <View style={[styles.sectionBlock, compact && styles.sectionBlockMobile]}>
-      <SectionHeader
-        sectionKey={block.key}
-        title={block.title}
-        count={block.items.length}
-        collapsed={block.collapsed}
-        onToggle={onToggle}
-        compact={compact}
-      />
+      <View {...kartIsareti(`#${block.key}`)}>
+        <SectionHeader
+          sectionKey={block.key}
+          title={block.title}
+          count={block.items.length}
+          collapsed={block.collapsed}
+          onToggle={onToggle}
+          compact={compact}
+        />
+      </View>
       {!block.collapsed && (
         <View style={[styles.grid, compact && styles.gridMobile]}>
           {block.items.map((card) => (
-            <View key={`${block.key}-${card.id}`} style={[styles.gridCell, compact && styles.gridCellMobile]}>
+            <View key={`${block.key}-${card.id}`} style={[styles.gridCell, compact && styles.gridCellMobile]} {...kartIsareti(card.id)}>
               <EpisodeCard data={card} progressStatus={block.key} onToggleDropped={onToggleDropped} />
             </View>
           ))}
@@ -133,6 +138,7 @@ const SectionBlockView = memo(function SectionBlockView({
 
 function TrackingAccordionListWeb({
   categories,
+  tasinan,
   collapsed,
   onToggle,
   labels,
@@ -165,17 +171,19 @@ function TrackingAccordionListWeb({
   const keyExtractor = useCallback((item: SectionBlock) => item.key, []);
 
   return (
-    <FlatList
-      data={blocks}
-      renderItem={renderItem}
-      keyExtractor={keyExtractor}
-      style={styles.list}
-      contentContainerStyle={[styles.content, compact && styles.contentMobile, { paddingBottom: insets.bottom + 100 }]}
-      showsVerticalScrollIndicator={false}
-      windowSize={5}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={MOBILE_PALETTE.steel} />}
-      ListEmptyComponent={bos}
-    />
+    <KartKaymasiWeb tasinan={tasinan} style={styles.list}>
+      <FlatList
+        data={blocks}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        style={styles.list}
+        contentContainerStyle={[styles.content, compact && styles.contentMobile, { paddingBottom: insets.bottom + 100 }]}
+        showsVerticalScrollIndicator={false}
+        windowSize={5}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={MOBILE_PALETTE.steel} />}
+        ListEmptyComponent={bos}
+      />
+    </KartKaymasiWeb>
   );
 }
 

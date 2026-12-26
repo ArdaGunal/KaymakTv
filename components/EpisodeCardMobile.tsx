@@ -1,12 +1,15 @@
-import React, { useState, memo, useRef, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from 'react-native';
-import { ChevronRight, Check } from './icons';
+import React, { memo } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import { ChevronRight } from './icons';
 import { useRouter } from 'expo-router';
 import MediaPoster from './MediaPoster';
 import ProgressBar from './ProgressBar';
 import EpisodeCardActions from './EpisodeCardActions';
 import TrackingCardMenu from './tracking/TrackingCardMenu';
 import BitisIcerigi, { BITIS_RENK } from './tracking/BitisIcerigi';
+import BolumSeridi from './tracking/BolumSeridi';
+import { seritUygunMu, useBolumSeridi } from '../hooks/useBolumSeridi';
+import { useBolumSeridiStore } from '../store/bolumSeridiStore';
 import { useTranslation } from 'react-i18next';
 import { generateMediaSlug, generateEpisodeSlug } from '../utils/slugHelper';
 import { getProgressBarColor, ilerlemeYuzdesi, type ShowProgressStatus } from '../utils/progressBarColor';
@@ -21,49 +24,17 @@ interface EpisodeCardProps {
 }
 
 const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCardProps) => {
-  const [isSuccess, setIsSuccess] = useState(false);
-  // Başarı ekranında gösterilecek bölüm kodu — basılma anında yakalanır,
-  // çünkü store güncellenince `data` çoktan sıradaki bölüme kaymış olur.
-  const [successInfo, setSuccessInfo] = useState<{ code: string | null } | null>(null);
-  const contentOpacity = useRef(new Animated.Value(1)).current;
-  const overlayOpacity = useRef(new Animated.Value(0)).current;
   const router = useRouter();
   const { t } = useTranslation('media');
-  // BITIS-01: bitiş anında «izlendi» geçişi geri sarılmaz (içerik göz kırpmasın).
-  const bittiRef = useRef(false);
-  bittiRef.current = !!data?.bitti;
-
-  // Akış: içerik kısa bir fade-out ile kaybolur → "SxxEyy izlendi" fade-in →
-  // (buton ~0.5 sn bekletir, ağ isteği artık bunu bloklamıyor) → tekrar
-  // fade-out → sıradaki bölüm fade-in. Kartta hiçbir şey "pat" diye değişmez
-  // ama toplam geçiş de art arda bölüm işaretlerken oyalamayacak kadar hızlı.
-  const handleSuccessChange = useCallback((val: boolean, info?: { season: number; episode: number }) => {
-    setIsSuccess(val);
-    if (val) {
-      const code = info
-        ? `S${String(info.season).padStart(2, '0')} | E${String(info.episode).padStart(2, '0')}`
-        : null;
-      Animated.parallel([
-        Animated.timing(contentOpacity, { toValue: 0, duration: 90, useNativeDriver: Platform.OS !== 'web' }),
-        Animated.timing(overlayOpacity, { toValue: 1, duration: 200, useNativeDriver: Platform.OS !== 'web' }),
-      ]).start(() => {
-        setSuccessInfo({ code });
-        Animated.timing(contentOpacity, { toValue: 1, duration: 140, useNativeDriver: Platform.OS !== 'web' }).start();
-      });
-    } else if (bittiRef.current) {
-      overlayOpacity.setValue(0);
-      contentOpacity.setValue(1);
-      setSuccessInfo(null);
-    } else {
-      Animated.parallel([
-        Animated.timing(contentOpacity, { toValue: 0, duration: 100, useNativeDriver: Platform.OS !== 'web' }),
-        Animated.timing(overlayOpacity, { toValue: 0, duration: 240, useNativeDriver: Platform.OS !== 'web' }),
-      ]).start(() => {
-        setSuccessInfo(null);
-        Animated.timing(contentOpacity, { toValue: 1, duration: 150, useNativeDriver: Platform.OS !== 'web' }).start();
-      });
-    }
-  }, [contentOpacity, overlayOpacity]);
+  // BITIS-01: dizi az önce bitti — kart yerinde mavi «bitti» görünümünde
+  // (yeşil «bölüm izlendi» anına ait kalır), birkaç saniye sonra listeden kayar.
+  const bitti = !!data?.bitti;
+  // Bölüm işaretlenince kart hemen sıradaki bölüme geçer; «izlendi» bilgisini alttaki
+  // ince şerit verir. Geri sayımdaki (yayınlanmamış) kartta şerit yok.
+  const { serit, ilerleyis } = useBolumSeridi(data?.rawTraktId || data?.id, !bitti && seritUygunMu(data?.rawDate));
+  // Şerit kartın en alt satırının (etiket, yoksa yüzde) yerine oturur; içerik kaymaz.
+  const altSatir = { opacity: ilerleyis.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) };
+  const etiketVar = !!data?.tags?.length;
 
   if (!data) {
     console.error('[UI ÇÖKME ÖNLENDİ] EpisodeCard eksik data aldı.');
@@ -73,6 +44,8 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
   const handleCardPress = () => {
     const showTraktId = data?.showId || data?.rawTraktId || data?.id;
     if (!showTraktId) return;
+    // Son bölüm işaretlenince düğme kalkar; peşinden gelen hızlı basış sayfa açmasın.
+    if (bitti && useBolumSeridiStore.getState().kilitler[data.id]) return;
     const slug = generateEpisodeSlug(
       showTraktId,
       data?.slug,
@@ -96,24 +69,12 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
     ? `S${String(data.season).padStart(2, '0')} | E${String(data.episode).padStart(2, '0')}`
     : null;
 
-  // BITIS-01: dizi az önce bitti — kart yerinde mavi «bitti» görünümünde
-  // (yeşil «bölüm izlendi» anına ait kalır), birkaç saniye sonra listeden kayar.
-  const bitti = !!data.bitti;
-
   return (
     <TouchableOpacity
       style={[styles.card, bitti && styles.cardBitti]}
       activeOpacity={0.8}
       onPress={handleCardPress}
     >
-      {/* Başarı arka planı: yeşile ani sıçramak yerine yumuşakça belirir/söner */}
-      {!bitti && (
-        <Animated.View
-          pointerEvents="none"
-          style={[styles.successOverlay, { opacity: overlayOpacity }]}
-        />
-      )}
-
       {/* Poster */}
       <View style={styles.posterContainer}>
         <MediaPoster
@@ -124,7 +85,7 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
         />
 
         {/* Progress bar pinned to bottom of poster */}
-        {progressPct !== null && !isSuccess && !bitti && (
+        {progressPct !== null && !bitti && (
           <ProgressBar
             percentage={progressPct}
             height={3}
@@ -147,8 +108,7 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
         )}
       </View>
 
-      {/* Content — crossfade: normal içerik ↔ "bölüm izlendi" mesajı */}
-      <Animated.View style={[styles.contentContainer, { opacity: contentOpacity }]}>
+      <View style={styles.contentContainer}>
         {/* Show Name */}
         <TouchableOpacity
           style={styles.showNamePill}
@@ -168,34 +128,11 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
 
         {bitti ? (
           <BitisIcerigi tur="show" id={data.id} ad={data.showName} />
-        ) : successInfo ? (
-          <>
-            {/* Başarı görünümü: hangi bölümün izlendiği net yazar */}
-            <View style={styles.successRow}>
-              <View style={styles.successCheckBadge}>
-                <Check size={12} color="#10b981" strokeWidth={3.5} />
-              </View>
-              <Text style={styles.episodeNumberText}>
-                {successInfo.code ?? t('episodeWatched')}
-              </Text>
-            </View>
-            <Text style={styles.successTitleText}>
-              {successInfo.code ? t('episodeWatched') : t('addedToHistory')}
-            </Text>
-            {successInfo.code ? (
-              <Text style={styles.successSubText}>{t('addedToHistory')}</Text>
-            ) : null}
-          </>
         ) : (
           <>
             {/* Episode Code */}
             {episodeCode ? (
-              <View style={styles.episodeNumberContainer}>
-                <Text style={styles.episodeNumberText}>{episodeCode}</Text>
-                {data.remaining && !data.isCalculating && (
-                  <Text style={styles.remainingText}>+{data.remaining}</Text>
-                )}
-              </View>
+              <Text style={styles.episodeNumberText}>{episodeCode}</Text>
             ) : null}
 
             {/* Episode Title */}
@@ -205,14 +142,14 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
 
             {/* Progress text */}
             {!data.isCalculating && progressPct !== null && (
-              <Text style={styles.progressText}>
+              <Animated.Text style={[styles.progressText, !etiketVar && altSatir]}>
                 {t('common:watchedPercent', '%{{pct}} izlendi', { pct: Math.round(progressPct) })}
-              </Text>
+              </Animated.Text>
             )}
 
             {/* Tags */}
-            {data.tags && data.tags.length > 0 && (
-              <View style={styles.tagsContainer}>
+            {etiketVar && (
+              <Animated.View style={[styles.tagsContainer, altSatir]}>
                 {data.tags.includes('PREMIERE') && (
                   <View style={[styles.tag, styles.tagWhite]}>
                     <Text style={styles.tagTextBlack}>{t('premiere')}</Text>
@@ -233,19 +170,18 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
                     <Text style={styles.tagTextBlack}>{t('completed')}</Text>
                   </View>
                 )}
-              </View>
+              </Animated.View>
             )}
           </>
         )}
-      </Animated.View>
+      </View>
 
       {/* Right: Check Button or Countdown — timer bu izole bileşenin içinde yaşar */}
       {!bitti && (
-        <EpisodeCardActions
-          data={data}
-          onSuccessStateChange={handleSuccessChange}
-        />
+        <EpisodeCardActions data={data} />
       )}
+
+      {serit && <BolumSeridi serit={serit} ilerleyis={ilerleyis} />}
     </TouchableOpacity>
   );
 });
@@ -266,36 +202,6 @@ const styles = StyleSheet.create({
   cardBitti: {
     backgroundColor: BITIS_RENK.zemin,
     borderColor: BITIS_RENK.kenar,
-  },
-  successOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#064e3b',
-  },
-  successRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  successCheckBadge: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: 'rgba(16, 185, 129, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  successTitleText: {
-    color: '#6ee7b7',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  successSubText: {
-    color: 'rgba(209, 250, 229, 0.65)',
-    fontSize: 11,
-    fontWeight: '500',
   },
   // Poster
   posterContainer: {
@@ -344,21 +250,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     maxWidth: 140,
   },
-  episodeNumberContainer: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
   episodeNumberText: {
     color: MOBILE_PALETTE.text,
     fontWeight: '800',
     fontSize: 16,
     letterSpacing: 0.3,
-  },
-  remainingText: {
-    color: MOBILE_PALETTE.mutedDeep,
-    fontSize: 12,
-    fontWeight: '600',
   },
   episodeTitleText: {
     color: MOBILE_PALETTE.muted,

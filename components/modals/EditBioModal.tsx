@@ -15,6 +15,7 @@ import { X } from '../icons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUpdateProfile } from '../../hooks/useUpdateProfile';
+import { useWebGorunurAlan } from '../../hooks/useWebGorunurAlan';
 import { BIO_EN_COK, BIO_EN_COK_SATIR, bioOnizle } from '../../features/feed/services/profile';
 import Snackbar from '../Snackbar';
 import { profileSheetStyles as styles } from './profileSheetStyles';
@@ -27,6 +28,9 @@ interface EditBioModalProps {
   /** Başarılı kayıttan SONRA — çağıran ekran state'ini yeniden fetch etmeden güncellesin. */
   onSaved?: (bio: string | null) => void;
 }
+
+/** Kutunun ekran kenarına ve klavyeye en az uzaklığı. */
+const KENAR = 12;
 
 /**
  * Profil açıklaması (bio) düzenleme — Faz T · T4 (`043`).
@@ -43,6 +47,7 @@ interface EditBioModalProps {
 export default function EditBioModal({ visible, onClose, currentBio, onSaved }: EditBioModalProps) {
   const { t } = useTranslation(['settings', 'common']);
   const insets = useSafeAreaInsets();
+  const klavyePayi = useWebGorunurAlan(visible);
   const { save, isSaving, error, clearError } = useUpdateProfile();
 
   const [value, setValue] = useState(currentBio ?? '');
@@ -81,11 +86,20 @@ export default function EditBioModal({ visible, onClose, currentBio, onSaved }: 
 
   return (
     <>
-      <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
-        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+      {/* Kutu ekranın ortasında (kullanıcı, 2026-12-25); klavye açılınca kalan alanın ortasına
+          geçer. Yer daralırsa yalnız metin alanı kısalır: sayaç ve «Kaydet» hep görünür. */}
+      <Modal visible={visible} animationType="fade" transparent onRequestClose={handleClose}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          style={[
+            styles.modalOverlay,
+            styles.modalOverlayCentered,
+            localStyles.overlay,
+            Platform.OS === 'web' && { paddingTop: klavyePayi.ust, paddingBottom: klavyePayi.alt },
+          ]}
+        >
           <TouchableOpacity style={styles.backdropTouch} activeOpacity={1} onPress={handleClose} />
-          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 20) }, Platform.OS === 'web' && styles.modalContentWeb]}>
-            <View style={styles.grabber} />
+          <View style={[styles.modalContent, styles.modalContentCentered, localStyles.kutu, { marginTop: insets.top + KENAR }]}>
             <View style={styles.header}>
               <Text style={styles.title}>{t('settings:editBioTitle', 'Hakkımda')}</Text>
               <TouchableOpacity onPress={handleClose} style={styles.closeBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -141,8 +155,20 @@ export default function EditBioModal({ visible, onClose, currentBio, onSaved }: 
 }
 
 const localStyles = StyleSheet.create({
+  // Dikey boşluk kutunun kenar payından gelir: `KeyboardAvoidingView` alttaki dolguyu eziyor.
+  overlay: {
+    paddingVertical: 0,
+  },
+  kutu: {
+    flexShrink: 1,
+    maxHeight: '100%',
+    marginBottom: KENAR,
+  },
   multiline: {
-    minHeight: 96,
+    flexBasis: 112,
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 52,
     textAlignVertical: 'top',
   },
   counter: {

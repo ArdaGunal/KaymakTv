@@ -1,22 +1,18 @@
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
-  Text,
-  TouchableOpacity,
   SectionList,
   RefreshControl,
   StyleSheet,
-  Animated,
-  Easing,
-  Platform,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  type StyleProp,
-  type ViewStyle,
 } from 'react-native';
 import { EdgeInsets } from 'react-native-safe-area-context';
-import { ChevronDown, PlayCircle, Bookmark, PauseCircle } from '../icons';
 import EpisodeCard from '../EpisodeCard';
+import SectionHeader from './TakipBolumBasligi';
+import KayanHucre, { KaymaContext } from './KayanHucre';
+import { useKartKaymasi } from '../../hooks/useKartKaymasi';
+import type { Tasinan } from '../../utils/kartSirasi';
 import type { ShowCategories, TrackingCard } from '../../store/tracking/trackingLogic';
 import type { TrackingCategoryKey, CollapsedMap } from '../../store/tracking/useTrackingStore';
 import { MOBILE_PALETTE, nativeColor } from '../../constants/mobilePalette';
@@ -52,16 +48,10 @@ import { MOBILE_PALETTE, nativeColor } from '../../constants/mobilePalette';
 // ESKİ DAVRANIŞ: bölüm aç/kapa'da `LayoutAnimation.configureNext()` çağrılıyordu.
 // `LayoutAnimation` NATIF görünüm ağacının TAMAMI üzerinde çalışır; bu, alttaki
 // `SectionList`'in kendi cell recycling/windowing mekanizmasıyla ÇAKIŞIYORDU.
-// Bu yüzden veri değişimini (kart listesinin açılıp kapanmasını) artık HİÇ
-// animasyonlamıyoruz. Şevron ikonunun dönüşü (aşağıdaki `rotateAnim`) ayrı,
+// Bu yüzden kart listesinin açılıp kapanmasını artık HİÇ animasyonlamıyoruz; yer
+// değiştiren kart da `LayoutAnimation` ile değil `KayanHucre` ile (translateY) kayar. Şevron ikonunun dönüşü (aşağıdaki `rotateAnim`) ayrı,
 // izole bir `Animated.Value`dır — tek bir küçük view'i etkilediği için bu
 // çakışmadan muaftır, korunuyor.
-
-const SECTION_META: Record<TrackingCategoryKey, { Icon: React.ComponentType<any>; tint: string; bg: string }> = {
-  upNext: { Icon: PlayCircle, tint: MOBILE_PALETTE.steel, bg: MOBILE_PALETTE.steelTint },
-  paused: { Icon: PauseCircle, tint: MOBILE_PALETTE.steel, bg: MOBILE_PALETTE.steelTint },
-  notStarted: { Icon: Bookmark, tint: MOBILE_PALETTE.steel, bg: MOBILE_PALETTE.steelTint },
-};
 
 const SECTION_ORDER: TrackingCategoryKey[] = ['upNext', 'paused', 'notStarted'];
 
@@ -92,6 +82,7 @@ interface Section {
 
 interface TrackingAccordionListProps {
   categories: ShowCategories;
+  tasinan: Tasinan | null;
   collapsed: CollapsedMap;
   onToggle: (key: TrackingCategoryKey) => void;
   labels: Record<TrackingCategoryKey, string>;
@@ -102,68 +93,9 @@ interface TrackingAccordionListProps {
   bos: React.ReactElement;
 }
 
-// Başlık, hem liste İÇİNDE hem de yapışkan OVERLAY olarak aynı bileşenle
-// render edilir — ikisinin birebir aynı görünmesi bu tekilliğin garantisi.
-// Tek fark dış sarmalayıcının stili (`wrapperStyle`): listede negatif margin
-// ile `styles.list`in yatay padding'ini iptal eder, overlay'de ise mutlak
-// konumlanır. İçerideki "hap" (pill) tasarımı iki durumda da aynıdır.
-const SectionHeader = memo(function SectionHeader({
-  sectionKey,
-  title,
-  count,
-  collapsed,
-  onToggle,
-  wrapperStyle,
-}: {
-  sectionKey: TrackingCategoryKey;
-  title: string;
-  count: number;
-  collapsed: boolean;
-  onToggle: (key: TrackingCategoryKey) => void;
-  wrapperStyle: StyleProp<ViewStyle>;
-}) {
-  const rotateAnim = useRef(new Animated.Value(collapsed ? 0 : 1)).current;
-
-  React.useEffect(() => {
-    Animated.timing(rotateAnim, {
-      toValue: collapsed ? 0 : 1,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: Platform.OS !== 'web',
-    }).start();
-  }, [collapsed, rotateAnim]);
-
-  const rotate = rotateAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] });
-  const meta = SECTION_META[sectionKey];
-  const Icon = meta.Icon;
-
-  return (
-    // Sarmalayıcının KATI (opak) arka planı zorunlu: overlay başlık listenin
-    // üstünde asılı dururken altından kayan afişler yarı saydam bir zeminden
-    // sızıp içerikle çakışırdı. BlurView (glassmorphism) yerine bilinçli olarak
-    // katı renk seçildi — her kare yeniden çizilen bir GPU efekti Android'de
-    // ekstra render riski katardı.
-    <View style={wrapperStyle}>
-      <TouchableOpacity style={styles.categoryHeader} activeOpacity={0.7} onPress={() => onToggle(sectionKey)}>
-        <View style={styles.categoryHeaderLeft}>
-          <View style={[styles.categoryIconBox, { backgroundColor: meta.bg }]}>
-            <Icon size={16} color={meta.tint} />
-          </View>
-          <Text style={styles.categoryTitle}>{title}</Text>
-          <View style={styles.badgeContainer}>
-            <Text style={styles.badgeText}>{count}</Text>
-          </View>
-        </View>
-        <Animated.View style={{ transform: [{ rotate }] }}>
-          <ChevronDown size={20} color={MOBILE_PALETTE.mutedDeep} />
-        </Animated.View>
-      </TouchableOpacity>
-    </View>
-  );
-});
-
 function TrackingAccordionList({
   categories,
+  tasinan,
   collapsed,
   onToggle,
   labels,
@@ -202,6 +134,9 @@ function TrackingAccordionList({
     }
     return out;
   }, [categories, collapsed, labels]);
+
+  const satirlar = useMemo(() => sections.flatMap((s) => [`#${s.key}`, ...s.data.map((k) => String(k.id))]), [sections]);
+  const hucreler = useKartKaymasi(satirlar, tasinan);
 
   const renderItem = useCallback(
     ({ item, section }: { item: TrackingCard; section: Section }) => (
@@ -263,48 +198,53 @@ function TrackingAccordionList({
 
   return (
     <View style={styles.container}>
-      <SectionList
-        sections={sections}
-        renderItem={renderItem}
-        renderSectionHeader={renderSectionHeader}
-        keyExtractor={keyExtractor}
-        // RN'in kendi yapışkan başlığı KAPALI — yerine yukarıdaki overlay
-        // kullanılıyor (dosyanın başındaki uzun nota bakınız).
-        stickySectionHeadersEnabled={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        onViewableItemsChanged={onViewableItemsChangedRef.current}
-        viewabilityConfig={viewabilityConfigRef.current}
-        style={styles.list}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
-        showsVerticalScrollIndicator={false}
-        // getItemLayout BİLİNÇLİ OLARAK eklenmedi: EpisodeCard'ın yüksekliği
-        // sabit değil (başlık `numberOfLines={2}`e göre 1-2 satır). Sahte bir
-        // sabit yükseklik varsayımı yanlış scroll konumu tahminine yol açardı.
-        initialNumToRender={8}
-        maxToRenderPerBatch={6}
-        windowSize={5}
-        updateCellsBatchingPeriod={50}
-        // Android'de hücrelerin native ağaçtan tamamen sökülmesi, ölçüme dayalı
-        // her mekanizmayı (görünürlük hesabı dahil) kırılganlaştırır. Uzun
-        // listelerdeki marjinal bellek kazancından bilinçli olarak feragat
-        // edildi.
-        removeClippedSubviews={false}
-        // Kaydırılmış haldeyken bir bölümü kapatınca (ör. 100 dizilik listenin
-        // 20.sinde iken) ekranın en üste sıçramaması için: içerik boyutu
-        // değiştiğinde RN kullanıcının o an gördüğü konumu sabit tutar.
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={nativeColor('text', "#ffffff")}
-            colors={[nativeColor('text', '#ffffff')]}
-            progressBackgroundColor="#262626"
-          />
-        }
-        ListEmptyComponent={bos}
-      />
+      <KaymaContext.Provider value={hucreler}>
+        <SectionList
+          CellRendererComponent={KayanHucre}
+          sections={sections}
+          renderItem={renderItem}
+          renderSectionHeader={renderSectionHeader}
+          keyExtractor={keyExtractor}
+          // RN'in kendi yapışkan başlığı KAPALI — yerine yukarıdaki overlay
+          // kullanılıyor (dosyanın başındaki uzun nota bakınız).
+          stickySectionHeadersEnabled={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          onViewableItemsChanged={onViewableItemsChangedRef.current}
+          viewabilityConfig={viewabilityConfigRef.current}
+          style={styles.list}
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}
+          showsVerticalScrollIndicator={false}
+          // getItemLayout BİLİNÇLİ OLARAK eklenmedi: EpisodeCard'ın yüksekliği
+          // sabit değil (başlık `numberOfLines={2}`e göre 1-2 satır). Sahte bir
+          // sabit yükseklik varsayımı yanlış scroll konumu tahminine yol açardı.
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          updateCellsBatchingPeriod={50}
+          // Android'de hücrelerin native ağaçtan tamamen sökülmesi, ölçüme dayalı
+          // her mekanizmayı (görünürlük hesabı dahil) kırılganlaştırır. Uzun
+          // listelerdeki marjinal bellek kazancından bilinçli olarak feragat
+          // edildi.
+          removeClippedSubviews={false}
+          // Kaydırılmış haldeyken bir bölümü kapatınca (ör. 100 dizilik listenin
+          // 20.sinde iken) ekranın en üste sıçramaması için: içerik boyutu
+          // değiştiğinde RN kullanıcının o an gördüğü konumu sabit tutar.
+          // Kart yukarı kayarken KAPALI: ekrandaki ilk satır o kartsa RN onu izleyip listeyi
+          // en başa atardı. Liste yerinde kalır, kart ekranın üstünden çıkar.
+          maintainVisibleContentPosition={hucreler.kayma ? undefined : { minIndexForVisible: 0 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={nativeColor('text', "#ffffff")}
+              colors={[nativeColor('text', '#ffffff')]}
+              progressBackgroundColor="#262626"
+            />
+          }
+          ListEmptyComponent={bos}
+        />
+      </KaymaContext.Provider>
 
       {showOverlay && activeSection != null && (
         <SectionHeader
@@ -359,37 +299,4 @@ const styles = StyleSheet.create({
     shadowColor: 'transparent',
     shadowOpacity: 0,
   },
-  categoryHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    marginBottom: 12,
-    backgroundColor: MOBILE_PALETTE.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: MOBILE_PALETTE.border,
-  },
-  categoryHeaderLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  categoryIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  categoryTitle: { color: MOBILE_PALETTE.text, fontSize: 15, fontWeight: '700', letterSpacing: 0.2 },
-  badgeContainer: {
-    backgroundColor: MOBILE_PALETTE.raised,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    marginLeft: 10,
-    minWidth: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeText: { color: MOBILE_PALETTE.muted, fontSize: 12, fontWeight: '700' },
 });
