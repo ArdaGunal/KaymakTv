@@ -71,7 +71,7 @@
     },
     {
       "heading": "8. Hakların ve hesabını silme",
-      "text": "Hesabını ve verilerini uygulamada Ayarlar > Hesap Seçenekleri > Hesabı Sil yolundan ya da kaymaktv.com/hesap-sil adresinden silebilirsin. Verilerine erişmek, düzeltmek, silmek veya işlenmesine itiraz etmek için destek@kaymaktv.com adresine yazabilirsin. 6698 sayılı KVKK ve geçerli olduğu yerde GDPR kapsamındaki haklarını bu adres üzerinden kullanabilirsin."
+      "text": "Hesabını ve verilerini uygulamada Ayarlar > Hesap Ayarları > Hesabı Sil yolundan ya da kaymaktv.com/hesap-sil adresinden silebilirsin. Verilerine erişmek, düzeltmek, silmek veya işlenmesine itiraz etmek için destek@kaymaktv.com adresine yazabilirsin. 6698 sayılı KVKK ve geçerli olduğu yerde GDPR kapsamındaki haklarını bu adres üzerinden kullanabilirsin."
     },
     {
       "heading": "9. Çocuklar",
@@ -133,7 +133,7 @@
   "closedAction": "Topluluk Kuralları ihlali nedeniyle hesabın kapatıldı; beğenme, takip etme ve takip isteği gönderme kapalı. İzlediklerini işaretlemeye devam edebilir, verilerine erişebilir ve hesabını silebilirsin. İtiraz için: {{adres}}",
   "deleteAccountPageTitle": "Hesabımı ve Verilerimi Sil",
   "deleteAccountHowTitle": "Nasıl silinir?",
-  "deleteAccountHowText": "1) Aşağıdaki \"Giriş Yap\" düğmesiyle, hesabını açarken kullandığın yöntemle (Google ya da Trakt) giriş yap.\n2) Ayarlar ekranına git.\n3) \"Hesap Seçenekleri\" altında \"Hesabı Sil\"e dokun ve onayla.\n\nGiriş yapamıyorsan destek@kaymaktv.com adresine kullanıcı adınla birlikte yaz; hesabını biz sileriz.",
+  "deleteAccountHowText": "1) Aşağıdaki \"Giriş Yap\" düğmesiyle, hesabını açarken kullandığın yöntemle (Google ya da Trakt) giriş yap.\n2) Ayarlar ekranına git.\n3) \"Hesap Ayarları\" altında \"Hesabı Sil\"e dokun ve onayla.\n\nGiriş yapamıyorsan destek@kaymaktv.com adresine kullanıcı adınla birlikte yaz; hesabını biz sileriz.",
   "deleteAccountWhatTitle": "Ne silinir?",
   "deleteAccountWhatText": "KaymakTV'deki hesabın ve ona bağlı her şey kalıcı olarak silinir: profil bilgilerin, izleme geçmişin, puanların, izleme listen ve favorilerin, gönderi, inceleme ve yorumların, beğenilerin, takip bağlantıların, bildirim anahtarların ve sunucumuzda saklanan Trakt erişim anahtarların. Bu işlem geri alınamaz.",
   "deleteAccountWhatNotTitle": "Ne silinmez?",

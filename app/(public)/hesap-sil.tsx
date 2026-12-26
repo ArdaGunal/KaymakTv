@@ -55,7 +55,7 @@ export default function HesapSilScreen() {
           <Text style={styles.body}>
             {t(
               'legal:deleteAccountHowText',
-              '1) Aşağıdaki "Giriş Yap" butonuyla Trakt hesabınla giriş yap.\n2) Ayarlar ekranına git.\n3) "Hesap Seçenekleri" altında "Hesabı Sil"e dokun ve onayla.'
+              '1) Aşağıdaki "Giriş Yap" düğmesiyle, hesabını açarken kullandığın yöntemle (Google ya da Trakt) giriş yap.\n2) Ayarlar ekranına git.\n3) "Hesap Ayarları" altında "Hesabı Sil"e dokun ve onayla.\n\nGiriş yapamıyorsan destek@kaymaktv.com adresine kullanıcı adınla birlikte yaz; hesabını biz sileriz.'
             )}
           </Text>
         </View>

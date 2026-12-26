@@ -71,7 +71,7 @@
     },
     {
       "heading": "8. Your rights and deleting your account",
-      "text": "You can delete your account and data in the app under Settings > Account Options > Delete Account, or at kaymaktv.com/hesap-sil. To access, correct or delete your data, or to object to its processing, write to destek@kaymaktv.com. You can exercise your rights under Turkish Law No. 6698 (KVKK) and, where it applies, the GDPR through this address."
+      "text": "You can delete your account and data in the app under Settings > Account Settings > Delete Account, or at kaymaktv.com/hesap-sil. To access, correct or delete your data, or to object to its processing, write to destek@kaymaktv.com. You can exercise your rights under Turkish Law No. 6698 (KVKK) and, where it applies, the GDPR through this address."
     },
     {
       "heading": "9. Children",
@@ -133,7 +133,7 @@
   "closedAction": "Your account has been closed for breaking the Community Guidelines, so liking, following and sending follow requests are turned off. You can still mark what you watch, access your data and delete your account. To appeal: {{adres}}",
   "deleteAccountPageTitle": "Delete My Account and Data",
   "deleteAccountHowTitle": "How do I delete it?",
-  "deleteAccountHowText": "1) Use the \"Sign In\" button below and sign in the same way you created your account (Google or Trakt).\n2) Go to the Settings screen.\n3) Under \"Account Options\" tap \"Delete Account\" and confirm.\n\nIf you cannot sign in, write to destek@kaymaktv.com with your username and we will delete the account for you.",
+  "deleteAccountHowText": "1) Use the \"Sign In\" button below and sign in the same way you created your account (Google or Trakt).\n2) Go to the Settings screen.\n3) Under \"Account Settings\" tap \"Delete Account\" and confirm.\n\nIf you cannot sign in, write to destek@kaymaktv.com with your username and we will delete the account for you.",
   "deleteAccountWhatTitle": "What gets deleted?",
   "deleteAccountWhatText": "Your KaymakTV account and everything linked to it is permanently deleted: your profile details, watch history, ratings, watchlist and favorites, your posts, reviews and comments, your likes, follow connections, notification tokens and the Trakt access keys stored on our server. This cannot be undone.",
   "deleteAccountWhatNotTitle": "What does not get deleted?",
