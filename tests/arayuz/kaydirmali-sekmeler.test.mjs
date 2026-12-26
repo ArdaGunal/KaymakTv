@@ -23,7 +23,7 @@ function sahteOrtam(kaydirici) {
   };
   react.default = react;
   const oge = (tur, ozellik) => ({ tur, ozellik: { ...ozellik, cocuk: [].concat(ozellik.children ?? []) } });
-  class Deger { setValue() {} interpolate() { return this; } }
+  class Deger { constructor(v) { this.v = v; } setValue(v) { this.v = v; } interpolate() { return this; } }
   const mock = {
     react, 'react/jsx-runtime': { jsx: oge, jsxs: oge, Fragment: 'Fragment' },
     'react-native': {
@@ -53,8 +53,8 @@ function hepsi(d, tur, kap = []) {
 }
 
 /** Android'in sayfa kaydırıcısı: aynı anda tek geçiş, yenisi eskisini iptal eder. */
-function kur() {
-  let secili = 'a'; let x = 0; let gecis = null; const olaylar = []; const secimler = [];
+function kur(ilk = 'a') {
+  let secili = ilk; let x = 0; let gecis = null; const olaylar = []; const secimler = [];
   const oturdu = () => olaylar.push(x);
   const kaydirici = { scrollTo: ({ x: h, animated }) => {
     if (!animated) { x = h; return; }
@@ -63,8 +63,9 @@ function kur() {
   } };
   const { mock, ciz } = sahteOrtam(kaydirici);
   const Pager = tsLoader(root, mock)('components/KaydirmaliSekmeler.tsx').default;
-  const ozellik = () => ({ secenekler: ['a', 'b', 'c'].map((key) => ({ key, label: key })), secili, onSec: (k) => { secimler.push(k); secili = k; }, renderSayfa: () => null });
+  const ozellik = () => ({ secenekler: ['a', 'b', 'c'].map((key) => ({ key, label: key })), secili, onSec: (k) => { secimler.push(k); secili = k; }, renderSayfa: (_k, _g, konum) => { sonKonum = konum; return null; } });
   let agac;
+  let sonKonum = null;
   const tazele = () => { agac = ciz(() => Pager(ozellik())); };
   const k = () => bul(agac, 'Kaydirici').ozellik;
   const bosalt = () => { while (olaylar.length) { k().onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: olaylar.shift() } } }); tazele(); } };
@@ -82,6 +83,11 @@ function kur() {
     birak: (h) => { k().onScrollEndDrag(); gecis = h; },
     ekranOkuyucu: (h) => { gecis = h; },
     get secili() { return secili; }, get x() { return x; }, secimler,
+    /** Sayfanın `scrollX`'i (renderSayfa'ya giden) ve olaysız gelen içerik ölçümü (onContentSizeChange). */
+    scrollX: () => sonKonum.scrollX.v,
+    icerikOlcuu: () => { k().onContentSizeChange(3 * G); tazele(); },
+    yeniOlcum: (w = G) => { hepsi(agac, 'View').find((v) => v.ozellik.onLayout).ozellik.onLayout({ nativeEvent: { layout: { width: w } } }); tazele(); },
+    kaydirmaOlayi: (yer) => { x = yer; sonKonum.scrollX.setValue(yer); },
   };
 }
 
@@ -122,6 +128,28 @@ T.H('Parmakla kaydirma');
   T.ok('Firlatilan sayfa otururken HALA secili sekmeye basilirsa geri donulur', p.secili === 'a' && p.x === 0);
   p.tut(); p.ilerle(250); p.birak(G); p.bitir();
   T.ok('Sonraki kaydirma yine calisir', p.secili === 'b' && p.x === G);
+}
+
+T.H('Ilk acilis 2. ve 3. sekmede: sabit blok kaymaz (Profil basligi)');
+{
+  // Blok kaymasi (ProfilSayfalari SabitBlok): scrollX − sira × genislik; secili sayfada 0 olmali.
+  for (const [ilk, sira] of [['a', 0], ['b', 1], ['c', 2]]) {
+    const p = kur(ilk);
+    T.ok(`Sira ${sira}: olcumde blok kaymasi 0`, p.scrollX() - sira * G === 0, String(p.scrollX()));
+    p.icerikOlcuu();
+    T.ok(`Sira ${sira}: konumlanmadan sonra blok kaymasi 0`, p.scrollX() - sira * G === 0 && p.x === sira * G, `${p.scrollX()} ${p.x}`);
+  }
+  // Parmakla kaydirma surerken yeniden olcum (ayni genislik) degeri geri sicratmaz.
+  const p = kur('b');
+  p.icerikOlcuu();
+  p.tut(); p.kaydirmaOlayi(G + 150);
+  p.icerikOlcuu(); p.yeniOlcum(); // ayni genislik, yalniz yukseklik degisti
+  T.ok('Kaydirma surerken deger geri sicramaz', p.scrollX() === G + 150, String(p.scrollX()));
+  p.birak(2 * G); p.kaydirmaOlayi(2 * G); p.bitir();
+  p.icerikOlcuu();
+  T.ok('Secici/parmak gecisinden sonra deger oturan sayfada', p.secili === 'c' && p.scrollX() === 2 * G, String(p.scrollX()));
+  p.yeniOlcum(500); // dondurme / pencere boyutu: genislik degisti
+  T.ok('Genislik degisince deger yeni genislikte oturan sayfaya kurulur', p.scrollX() === 2 * 500, String(p.scrollX()));
 }
 
 T.H('Ekran okuyucu yalniz gorunen sayfayi okur');

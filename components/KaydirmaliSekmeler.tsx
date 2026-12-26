@@ -96,10 +96,20 @@ export default function KaydirmaliSekmeler<K extends string>({
     onSec(key);
   }, [anahtarlar, secili, genislik, onSec]);
 
+  // `scrollX` yalnız kaydırma olayıyla değişir. Sayfa açılışta (`contentOffset`) ya da genişlik değişince
+  // animasyonsuz konumlanınca olay gelmez; değer 0'da kalır ve 2. sekmede açılan Profil'in sabit bloğu
+  // (`SabitBlok`: scrollX − sayfaX) bir ekran sola kayardı (telefonda, 2026-12-26). Konum kurulurken değer de
+  // ölçülürken kurulur (sayfa ondan sonra çizilip konumlanır); yalnız genişlik değişince — parmakla ya da
+  // seçiciyle geçiş sürerken gelen yükseklik ölçümü (klavye vb.) değeri geri sıçratmaz.
+  const olculenGenislik = useRef(0);
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
     if (w <= 0) return;
     setGenislik((eski) => (eski === w ? eski : w));
+    if (w !== olculenGenislik.current) {
+      olculenGenislik.current = w;
+      scrollX.setValue(oturan.current * w);
+    }
     // Web: üstüne başka ekran açılınca sayfa gizlenir, tarayıcı `scrollX`'i 0'a
     // düşürür ve dönüşte haber vermez; çizgi ve sabit profil bloğu yanlış yerde
     // kalırdı. Görünür olunca (genişlik yeniden ölçülünce) oturan sayfaya eşitlenir.
