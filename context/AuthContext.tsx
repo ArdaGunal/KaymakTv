@@ -27,6 +27,7 @@ import { workerYanitKoruyucusunuKur } from '../services/api/workerYanitKoruyucu'
 workerYanitKoruyucusunuKur();
 import { bekleyenIsSayilari, bekleyenIsSayisi, cihazAnahtarlariniSil, gorselOnbelleginiSil, googleOturumunuKapat } from '../services/auth/cikisTemizligi';
 import { kuralOnayiniUnut } from '../services/kuralOnayiKapisi';
+import { ilkTakipKaydiniSil } from '../store/ilkTakipStore';
 
 type AuthContextType = {
   accessToken: string | null;
@@ -313,6 +314,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await oturumAnahtarlariniKapat();
       if (neden === "cikis") {
         await cihazAnahtarlariniSil();
+        await ilkTakipKaydiniSil();
         await googleOturumunuKapat();
         await gorselOnbelleginiSil();
       } else {
