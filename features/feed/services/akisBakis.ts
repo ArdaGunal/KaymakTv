@@ -64,7 +64,7 @@ export async function akisSessizBak(sekme: AkisSekmesi): Promise<BakisSonucu> {
       son.misafir !== bas.misafir || son.sahip !== bas.sahip) return BAKIS_ATILDI;
   const durum = akisListesiniOku(sekme);
   if (durum.kaynak !== 'ag' || durum.istek) return BAKIS_ATILDI;
-  const karar = bakisKarari(sayfa.kartlar, durum.kartlar, son.sahip, ustte[sekme]);
+  const karar = bakisKarari(sayfa.kartlar, durum.kartlar, son.sahip, ustte[sekme], sayfa.devam === null);
   if (karar === 'balon') useFeedStore.getState().guncellemeBildir(sekme);
   else if (karar === 'sessiz-tazele' && !akisIlkSayfasiniSessizYaz(sekme, sayfa)) return BAKIS_ATILDI;
   return karar;
