@@ -124,7 +124,7 @@ test('kusak denetimi mutasyonu yenilemeyi B hesabina gecirir ve yakalanir', asyn
   assert.notEqual(mutasyon, kaynak);
   await assert.rejects(gecTraktYanitlari(t, { [dosya]: mutasyon }), {
     code: 'ERR_ASSERTION',
-    actual: { yazim: undefined, okuma: undefined, giden: ['Bearer A', 'Bearer B-yeni'], yenileme: 1, token: 'B' },
+    actual: { yazim: undefined, okuma: undefined, giden: ['Bearer A', 'Bearer B'], yenileme: 0, token: 'B' },
   });
 });
 

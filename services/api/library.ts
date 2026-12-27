@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { akisGorunurlugunuYenile } from '../../features/feed/services/feedApi';
+import { anahtarliOkuma } from '../auth/eskiAnahtarKurtarma';
 import { oturumKusagi } from '../auth/sessionEpoch';
 import { listeHatasiniEsle } from './kaymakListeler';
 import { kutuphaneYaniti } from './kutuphaneYaniti';
@@ -261,13 +262,13 @@ export const fetchTakvim = async (
 ): Promise<{ diziler: any[]; filmler: any[] } | null> => {
   if (!KAYMAK_WORKER_URL) return null;
   try {
-    const token = await SecureStore.getItemAsync('traktAccessToken');
+    const oturum = await anahtarliOkuma();
     // HIZ-01 (M542): takılan ilk bağlantıda boş takvim yerine bir kez daha (salt-okur).
-    const res = await geciciseBirKezDaha(() => axios.post(
+    const res = await oturum.gonder((token) => geciciseBirKezDaha(() => axios.post(
       `${KAYMAK_WORKER_URL}/library/takvim`,
       { traktAccessToken: token, gun },
       { headers: { 'Content-Type': 'application/json' }, timeout: KUTUPHANE_SINIRI_MS },
-    ));
+    )));
     return {
       diziler: Array.isArray(res.data?.diziler) ? res.data.diziler : [],
       filmler: Array.isArray(res.data?.filmler) ? res.data.filmler : [],
@@ -283,14 +284,14 @@ export const fetchTakvim = async (
 export async function fetchDiziYayinBilgileri(traktIds: number[]): Promise<Array<DiziYayinBilgisi & { traktId: number }>> {
   if (!traktIds.length) return [];
   if (!KAYMAK_WORKER_URL) throw new Error('EXPO_PUBLIC_KAYMAK_WORKER_URL tanımlı değil.');
-  const token = await SecureStore.getItemAsync('traktAccessToken');
-  if (!token) throw new Error('Oturum bulunamadı.');
+  const oturum = await anahtarliOkuma();
+  if (!oturum.anahtar) throw new Error('Oturum bulunamadı.');
   const satirlar: Array<DiziYayinBilgisi & { traktId: number }> = [];
   const parti = 120;
   for (let i = 0; i < traktIds.length; i += parti) {
-    const { data } = await axios.post(`${KAYMAK_WORKER_URL}/library/yayin-durumu`, {
+    const { data } = await oturum.gonder((token) => axios.post(`${KAYMAK_WORKER_URL}/library/yayin-durumu`, {
       traktAccessToken: token, traktIds: traktIds.slice(i, i + parti),
-    }, { timeout: KUTUPHANE_SINIRI_MS });
+    }, { timeout: KUTUPHANE_SINIRI_MS }));
     if (!data?.success || !Array.isArray(data.diziler)) throw new Error('Yayın durumu okunamadı.');
     satirlar.push(...data.diziler);
   }
@@ -299,15 +300,15 @@ export async function fetchDiziYayinBilgileri(traktIds: number[]): Promise<Array
 
 export const syncLibrary = async (yayinDurumu = false): Promise<KutuphaneYaniti> => {
   if (!KAYMAK_WORKER_URL) throw new Error('EXPO_PUBLIC_KAYMAK_WORKER_URL tanımlı değil.');
-  const token = await SecureStore.getItemAsync('traktAccessToken');
+  const oturum = await anahtarliOkuma();
 
   // HIZ-01 (M542): canlıda ilk istek 21,5 sn bekleyip 502 alıyordu, ikincisi 1,2 sn. Geçici hatada
   // bir kez daha. Sarı uyarı / Trakt emniyet turu yalnız İKİNCİ deneme de düşerse (çağıran).
-  const res = await geciciseBirKezDaha(() => axios.post(
+  const res = await oturum.gonder((token) => geciciseBirKezDaha(() => axios.post(
     `${KAYMAK_WORKER_URL}/library/sync`,
     { traktAccessToken: token, ...(yayinDurumu ? { yayinDurumu } : {}) },
     { headers: { 'Content-Type': 'application/json' }, timeout: KUTUPHANE_SINIRI_MS },
-  ));
+  )));
   return kutuphaneYaniti(res.data);
 };
 
@@ -330,13 +331,13 @@ export const fetchShowProgress = async (
   showId: number,
 ): Promise<KutuphaneIlerlemesi | null> => {
   if (!KAYMAK_WORKER_URL) throw new Error('EXPO_PUBLIC_KAYMAK_WORKER_URL tanımlı değil.');
-  const token = await SecureStore.getItemAsync('traktAccessToken');
+  const oturum = await anahtarliOkuma();
 
-  const res = await axios.post(
+  const res = await oturum.gonder((token) => axios.post(
     `${KAYMAK_WORKER_URL}/library/sync`,
     { traktAccessToken: token, traktShowId: showId },
     { headers: { 'Content-Type': 'application/json' }, timeout: 20000 },
-  );
+  ));
   const dizi = Array.isArray(res.data?.diziler) ? res.data.diziler[0] : null;
 
   // 🔴 KİMLİĞİ DOĞRULA, KÖRLEMESİNE `[0]` ALMA.

@@ -1,5 +1,6 @@
 import * as SecureStore from '../../utils/secureStorage';
 import { kasadanErisimIste, kasaOturumuAc, kasayaTasi, KasaHatasi, type KasaOturumu } from '../api/traktKasa';
+import { kaymakBelgesiMi } from './oturumBelgesi';
 import { belgeDegisiyor } from './oturumDenetimi';
 import { oturumDiskIsi, oturumKorumasiniAl, oturumKusagi } from './sessionEpoch';
 
@@ -78,12 +79,16 @@ async function yanSekmeOturumu(): Promise<string | null> {
  * 🔴 Denetim B1: kasa aynı anahtarı geri verdiyse o anahtar ölüdür (ör. izin kaldırıldı) ama kasa süresine
  * bakıp bilemez → `zorla` ile yenilettirilir. Kesin retse kasa o an silinir, kişi kartı görür.
  * Farklı anahtar geldiyse (bu cihazınki yalnız eskimiş) zorlanmaz: yenileme boşa harcanmaz.
+ * K-92: diskte reddedilenden başka anahtar varsa yenileme az önce bitti (geç gelen 401): o kullanılır, istek
+ * gitmez. `reddedilen` kuyruğun Kaymak belgesiyse karşılaştırılmaz, her zaman kasaya sorulur.
  */
 export async function traktOturumunuYenile(reddedilen?: string | null, kusak = oturumKusagi()): Promise<YenilemeSonucu> {
   const guncel = oturumKorumasiniAl(kusak);
   let kullanilan: string | null = null;
   try {
-    const onceki = reddedilen ?? (await SecureStore.getItemAsync('traktAccessToken'));
+    const disk = await SecureStore.getItemAsync('traktAccessToken');
+    if (reddedilen && disk && disk !== reddedilen && !kaymakBelgesiMi(reddedilen)) return { tur: 'tamam', erisim: disk };
+    const onceki = reddedilen ?? disk;
     const tasima = await eskiAnahtariTasi(kusak);
     if (tasima && tasima.tur !== 'gecersiz') return tasima;
     // `gecersiz`: başka sekme az önce taşımış olabilir → aşağıda onun yazdığı oturum okunur.

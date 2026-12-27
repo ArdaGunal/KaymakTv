@@ -117,7 +117,8 @@ const serit = kuyrukSeridi({
     }
     logWarning('hiddenOutbox.retry', new Error(status ? `Gizleme gönderimi bekliyor (${status}).` : 'Gizleme gönderimi bekliyor.'));
     const session = engine.current();
-    if (status === 401 && session && !isKaymakSessionToken(session.token)) void refreshAccessToken().catch(() => {});
+    // K-92: isteğin gönderdiği kimlik verilir; verilmezse diskteki TAZE anahtar reddedilmiş sayılıp zorla yenilenirdi.
+    if (status === 401 && session && !isKaymakSessionToken(session.token)) void refreshAccessToken(session.kimlik ?? session.token).catch(() => {});
   },
 });
 

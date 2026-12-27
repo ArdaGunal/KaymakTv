@@ -9,6 +9,8 @@ import { jwtYuku } from '../../features/feed/utils/supabaseBelgeZamani';
  */
 const ONEK = 'kaymak_session_v1.';
 
+export const kaymakBelgesiMi = (token: string): boolean => token.startsWith(ONEK);
+
 export type BelgeYuku = { sub: string; iat: number; exp: number };
 
 export function kaymakBelgeYuku(token: string | null | undefined): BelgeYuku | null {

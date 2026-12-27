@@ -125,9 +125,12 @@ cevaplar = [oturumCevabi('e-kasa')];
 s = await O.traktOturumunuYenile('e-eski');
 T.ok('Yalniz bu cihazin anahtari eskiyse zorlanmaz (yenileme bosa harcanmaz)', s.erisim === 'e-kasa' && istekler.length === 1 && !('zorla' in istekler[0].govde));
 hazirla({ traktAccessToken: 'e-yeni', kaymakOturum: 'o' });
-cevaplar = [oturumCevabi('e-yeni')];
 s = await O.traktOturumunuYenile('e-parallel-eski');
-T.ok('Paralel eski istegin 401\'i guncel anahtari zorlatmaz', s.erisim === 'e-yeni' && istekler.length === 1);
+T.ok('K-92: paralel eski istegin 401\'i diskteki guncel anahtari alir, kasaya istek gitmez', s.erisim === 'e-yeni' && istekler.length === 0);
+hazirla({ traktAccessToken: 'e-yeni', kaymakOturum: 'o' });
+cevaplar = [oturumCevabi('e-yeni')];
+s = await O.traktOturumunuYenile('kaymak_session_v1.kuyruk-belgesi');
+T.ok('K-92: reddedilen Kaymak belgesiyse kasaya sorulur, saglam anahtar zorlanmaz', s.erisim === 'e-yeni' && istekler.length === 1 && !('zorla' in istekler[0].govde));
 
 T.H('Denetim B3: yan sekme tasirken kisi cikisa atilmaz');
 hazirla({ traktAccessToken: 'e', traktRefreshToken: 'y-olu' });

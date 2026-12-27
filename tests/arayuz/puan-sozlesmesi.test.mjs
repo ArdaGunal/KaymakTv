@@ -28,7 +28,7 @@ function ortam(t, { misafir = false } = {}) {
       './kutuphaneDiski': { kutuphaneDiskiniOku: async () => null, kutuphaneDiskineYaz: async () => {} },
       '../../utils/secureStorage': { getItemAsync: async () => 'kaymak_session_v1.x' },
       '../../features/feed/services/feedApi': { akisGorunurlugunuYenile() {} },
-      './traktClient': { isKaymakSessionToken: () => true }, './kaymakListeler': { listeHatasiniEsle: (e) => e },
+      './traktClient': { isKaymakSessionToken: () => true }, '../api/traktClient': { isKaymakSessionToken: () => true }, './kaymakListeler': { listeHatasiniEsle: (e) => e },
       '../store/bitisAniStore': { useBitisAniStore: Object.assign((f) => f(bitis), { getState: () => bitis }) },
       '../../locales': { default: { t: (k) => k } }, '../services/traktApi': {}, 'expo-clipboard': { setStringAsync: async (u) => { paylasilan.push(u); return true; } },
       '../../utils/confirmDialog': confirmDialog, '../utils/confirmDialog': confirmDialog,

@@ -181,7 +181,9 @@ const kaymakSeridi = kuyrukSeridi({
     beklemeKaydi('watchedOutbox.retry', status);
     // Yakalanmış kimlik eskidiyse ortak tek-uçuş yenilemeyi kullan. Auth'ın
     // token olayı kök sürücüyü yeniden başlatır; Google-only ASLA yenilemez.
-    if (status === 401 && engine.current()?.trakt) void refreshAccessToken().catch(() => {});
+    // K-92: isteğin gönderdiği kimlik verilir; verilmezse diskteki TAZE anahtar reddedilmiş sayılıp zorla yenilenirdi.
+    const oturum = engine.current();
+    if (status === 401 && oturum?.trakt) void refreshAccessToken(oturum.kimlik ?? oturum.token).catch(() => {});
     // Yazımlar bitti, yalnız sunucu okuması düştüyse Trakt adımı onu beklemez.
     else if (engine.yazimBitti()) traktSeridi.dene();
   },

@@ -57,6 +57,7 @@ function cihazKur(isDevice = true) {
       deleteItemAsync: async (key) => { disk.delete(key); },
     },
     '../../../utils/errorLog': { logError() {}, logWarning() {} },
+    '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {} } },
     '../channels': { ensureNotificationChannels: async () => true },
     '../permissions': { onNotificationPermissionGranted: () => () => {} },
     '../services/notificationMigration': { ensureNotificationMigration: async () => true },

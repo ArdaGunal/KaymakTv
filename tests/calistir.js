@@ -204,6 +204,7 @@ const TAKIMLAR = [
   { ad: 'google-giris', grup: 'arayuz', dosya: 'arayuz/google-giris.test.mjs', aciklama: 'M501: Google giris dugmesi giris ekraninda, gizli kapi (G1) kalkti' },
   { ad: 'giris-misafir', grup: 'arayuz', dosya: 'arayuz/giris-misafir.test.mjs', aciklama: 'F3: misafir ekleme penceresi yalniz giris yolunu acar; onay kutusunun hedefi, yazisi ve baglantilari' },
   { ad: 'giris-kilidi', grup: 'arayuz', dosya: 'arayuz/giris-kilidi.test.mjs', aciklama: 'GIRIS-KILIT-01: kartin hesabi Trakt donusunde denetlenir, uyusmazlikta oturum acilmaz' },
+  { ad: 'eski-anahtar-401', grup: 'arayuz', dosya: 'arayuz/eski-anahtar-401.test.mjs', aciklama: 'K-92: eski Trakt anahtarinda tek yenileme, istek basina en cok bir tekrar, dongu yok (istek sayisiyla)' },
   { ad: 'trakt-oturumu', grup: 'arayuz', dosya: 'arayuz/trakt-oturumu.test.mjs', aciklama: 'Trakt kasasi Faz 3: tek yenileme yolu, gecici hata cikisa atmaz, eski cihaz tasimasi' },
   { ad: 'trakt-kopru', grup: 'arayuz', dosya: 'sunucu/trakt-kopru.test.js', aciklama: 'Worker Trakt oturum cagrilari Pi koprusunden: sir, dar girdi, zarf, log temizligi' },
   { ad: 'trakt-kopru-oku', grup: 'sunucu', dosya: 'sunucu/trakt-kopru-oku.test.js', aciklama: 'v1.0.4 C3: 1015 alan okuma; SSRF, sifir kayit, zaman asimi, kova (gercek server.js, ag yok)' },

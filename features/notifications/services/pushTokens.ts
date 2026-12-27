@@ -9,7 +9,8 @@ import * as SecureStore from '../../../utils/secureStorage';
 import axios from 'axios';
 import type { PushMetadata } from './pushMetadata';
 import { pushBaglariniOku, pushBaglariniYaz, pushKurulumunuOku, type PushBag } from './pushBagDeposu';
-import { oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { oturumKorumasiniAl, oturumKusagi } from '../../../services/auth/sessionEpoch';
+import { anahtarKabulEdildi, eskiAnahtariKurtar } from '../../../services/auth/eskiAnahtarKurtarma';
 
 import { logError, logWarning } from '../../../utils/errorLog';
 
@@ -157,7 +158,9 @@ const TAZELEME_ARALIGI_MS = 12 * 60 * 60 * 1000;
 const SINIR_BEKLEMESI_MS = 10 * 60 * 1000;
 let sonKayit: { anahtar: string; zaman: number } | null = null;
 let beklemeBitis = 0;
-let ucan: { auth: string; imza: string; kusak: number; sonuc: Promise<boolean> } | null = null;
+/** `kurtariliyor`: 401 alan kayıt yeni anahtarla kendisi tekrarlanacak; o sırada gelen çağrı ona katılır. */
+type Ucus = { auth: string; imza: string; kusak: number; kurtariliyor?: boolean; sonuc: Promise<boolean> };
+let ucan: Ucus | null = null;
 let cikisSayisi = 0;
 let kayitDonemi = 0;
 const kayitDevamDinleyicileri = new Set<() => void>();
@@ -188,20 +191,40 @@ export function registerPushToken(
   const imza = JSON.stringify(metadata);
   const kusak = oturumKusagi();
   const donem = kayitDonemi;
-  if (ucan?.auth === accessToken) {
+  if (ucan && (ucan.auth === accessToken || ucan.kurtariliyor)) {
     const mevcut = ucan;
     if (mevcut.kusak === kusak && mevcut.imza === imza) return mevcut.sonuc;
     return mevcut.sonuc.then(() => kusak === oturumKusagi() && donem === kayitDonemi &&
       registerPushToken(accessToken, metadata, isCurrent));
   }
-  const sonuc = registerTekil(accessToken, metadata, imza, donem, kusak).finally(() => {
-    if (ucan?.sonuc === sonuc) ucan = null;
+  const ucus = { auth: accessToken, imza, kusak } as Ucus;
+  ucus.sonuc = registerTekil(accessToken, metadata, imza, donem, kusak, ucus).finally(() => {
+    if (ucan === ucus) ucan = null;
   });
-  ucan = { auth: accessToken, imza, kusak, sonuc };
-  return sonuc;
+  ucan = ucus;
+  return ucus.sonuc;
 }
 
-async function registerTekil(auth: string, metadata: PushMetadata, imza: string, donem: number, kusak: number): Promise<boolean> {
+/**
+ * K-92 · Kayıt eski anahtarla 401 aldı. Yenileme olayı kancayı da yeni anahtarla çalıştırır; kayıt yine TEK
+ * kalsın diye tekrarı uçuş kendisi yapar. Yerine yeni uçuş başladıysa (anahtarı başkası yeniledi) iş onundur,
+ * sonucunu o bildirir. `null` = kurtarılamaz, 401 aynen bildirilir.
+ */
+async function yeniAnahtarlaTekrarla(metadata: PushMetadata, donem: number, ucus: Ucus): Promise<boolean | null> {
+  if (ucan !== ucus) return ucan ? ucan.sonuc : false;
+  ucus.kurtariliyor = true;
+  try {
+    const yeni = await eskiAnahtariKurtar(ucus.auth, oturumKorumasiniAl(ucus.kusak));
+    return yeni === null ? null : registerTekil(yeni, metadata, ucus.imza, donem, ucus.kusak);
+  } catch {
+    return false; // Oturum bitti, değişti ya da yenileme geçici düştü: ayrıca hata bildirilmez.
+  }
+}
+
+/** `ucus` yalnız ilk denemede verilir: tekrarın 401'i yeniden kurtarılmaz. */
+async function registerTekil(
+  auth: string, metadata: PushMetadata, imza: string, donem: number, kusak: number, ucus?: Ucus,
+): Promise<boolean> {
   const oturumAcik = () => kusak === oturumKusagi() && donem === kayitDonemi && !cikisSayisi;
   let istek: PushBag | undefined;
   try {
@@ -235,6 +258,7 @@ async function registerTekil(auth: string, metadata: PushMetadata, imza: string,
       { traktAccessToken: auth, platform, token, kurulum_id: bag.kurulum_id, ...metadata },
       { ...pushIstekSecenekleri, timeout: 12000 },
     );
+    anahtarKabulEdildi(auth);
     if (res.data?.success !== true) return false;
     await cihazIslemi(async () => {
       const baglar = await pushBaglariniOku();
@@ -252,6 +276,11 @@ async function registerTekil(auth: string, metadata: PushMetadata, imza: string,
       if (oturumAcik()) beklemeBitis = Date.now() + SINIR_BEKLEMESI_MS;
       logWarning('pushTokens.register.429', new Error('Push kaydı oran sınırında'));
       return false;
+    }
+    if (error?.response?.status === 401) {
+      if (!oturumAcik()) return false; // Yanıt gelmeden çıkıldı ya da hesap değişti.
+      const sonuc = ucus ? await yeniAnahtarlaTekrarla(metadata, donem, ucus) : null;
+      if (sonuc !== null) return sonuc;
     }
     logError('pushTokens.register', new Error('Push kaydı tamamlanamadı'));
     return false;
