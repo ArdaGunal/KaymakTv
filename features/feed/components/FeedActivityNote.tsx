@@ -2,7 +2,7 @@ import { nativeColor } from '../../../constants/mobilePalette';
 import React, { useState } from 'react';
 import { Text, StyleSheet, TouchableOpacity } from 'react-native';
 import SpoilerMetin from '../../../components/SpoilerMetin';
-import { spoilerMaskele } from '../../../utils/spoiler';
+import { NOT_SATIR_SINIRI, notUzunMu } from '../utils/notUzunMu';
 import { useTranslation } from 'react-i18next';
 import NoteFullTextModal from './NoteFullTextModal';
 
@@ -16,16 +16,14 @@ interface FeedActivityNoteProps {
   onPressText?: () => void;
 }
 
-const TRUNCATE_CHAR_THRESHOLD = 220;
-
 export default function FeedActivityNote({ note, spoiler, onPressText }: FeedActivityNoteProps) {
   const { t } = useTranslation('feed');
   const [fullTextVisible, setFullTextVisible] = useState(false);
-  const isLong = spoilerMaskele(note).length > TRUNCATE_CHAR_THRESHOLD;
+  const isLong = notUzunMu(note);
   return (
     <SpoilerMetin metin={note} perde={spoiler} onPressText={onPressText}
       style={styles.note} metinKabiStili={styles.wrap} perdeStili={styles.spoilerWrap} perdeIkonBoyutu={12}
-      numberOfLines={isLong ? 4 : undefined}
+      numberOfLines={isLong ? NOT_SATIR_SINIRI : undefined}
       acikEk={isLong && <>
         <TouchableOpacity onPress={() => setFullTextVisible(true)} hitSlop={6} style={styles.readMoreBtn}>
           <Text style={styles.readMoreText}>{t('readMore', 'Devamını gör')}</Text>
