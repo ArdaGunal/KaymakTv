@@ -4,7 +4,7 @@
 // Sınanan SONUÇTUR: iki sunucuda kaç izleme kaldı, hangi istek hangi hesapla gitti, ekran ne gösteriyor.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { A, BASKASI, D2, DIZI, dur, F, B2, IKI, kart, kur, SAHIP, TUR } from './silme-dunyasi.mjs';
+import { A, BASKASI, D2, DIZI, dur, F, B2, IKI, kart, kur, SAHIP, tazelensin, TUR } from './silme-dunyasi.mjs';
 
 const DOGRUDAN = {
   'film · tümü': TUR.film.tumu, 'bölüm · tümü': TUR.bolum.tumu, 'film · son': TUR.film.son, 'bölüm · son': TUR.bolum.son,
@@ -40,6 +40,36 @@ for (const [ad, sil] of Object.entries(DOGRUDAN)) {
     assert.deepEqual([s.silmeler().length, s.traktSilme().length, s.film(), s.bolum()], [0, 0, 2, 2]);
   });
 }
+
+test('412: çağıran önce hatayı alır; ardından kuyruk durur, kimlik ve disk yeniden okunur', async (t) => {
+  const s = await kur(t, { kaymak: IKI }).baslat();
+  const sira = [];
+  s.load('services/auth/oturumOlaylari.ts').onDiskOturumuDenetle(() => sira.push(`denetim:${s.film()}:${s.durum().ready}`));
+  s.diskOturumu(BASKASI);
+  await TUR.film.tumu(s).catch((e) => sira.push(`hata:${e.status}`));
+  await tazelensin();
+  assert.deepEqual(sira, ['hata:412', 'denetim:2:false']);
+});
+
+test("bellekte Google, diskte aynı hesabın Trakt oturumu: Trakt'tan silinmediği için takip geri gelmez", async (t) => {
+  const s = await kur(t, { oturum: 'google' }).baslat();
+  const media = { ids: { trakt: 7 }, title: 'F' };
+  await s.m.toggleWatchlistStatus(7, 'movie', false, media); await dur();
+  await s.m.markMovieAsWatched(7, media); await dur();
+  s.diskOturumu(SAHIP, 'trakt');
+  s.istekler.length = 0;
+  await TUR.film.tumu(s); await tazelensin();
+  assert.deepEqual([s.kaymakta(F), s.traktSilme().length, s.say('/library/watchlist')], [0, 0, 0]);
+});
+
+test('sahipsiz silme gönderilemez', async (t) => {
+  const s = await kur(t, { kaymak: IKI }).baslat();
+  for (const [ad, arg] of [['unwatchByEvent', ['x']], ['unwatchSeason', [DIZI, 1]], ['unwatchEpisode', [DIZI, 1, 2]], ['unwatchMovie', [7]],
+    ['unwatchLastEpisodePlay', [DIZI, 1, 2]], ['unwatchLastMoviePlay', [7]], ['unwatchShow', [DIZI]]]) {
+    await assert.rejects(async () => s.lib[ad](...arg, ''), /hesabı bilinmiyor/, ad);
+  }
+  assert.equal(s.silmeler().length, 0);
+});
 
 test("KaymakTV'den silindi, Trakt silmesinden önce disk B oldu → Trakt silmesi A'nın erişimiyle gider", async (t) => {
   const s = await kur(t, { kaymak: IKI }).baslat();

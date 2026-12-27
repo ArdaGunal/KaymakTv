@@ -86,6 +86,22 @@ for (const [ad, x] of Object.entries(TUR)) {
     assert.deepEqual(s.traktSilme().map((i) => i.anahtar), ['A2-trakt-erisimi']);
   });
 
+  test(`${ad}: silme yanıtı kuyruk yeni erişimle açılırken gelir: bekleyen eski iş yine düşer`, async (t) => {
+    const s = await kur(t).baslat();
+    s.traktDurumu = (i) => (i.yol === '/sync/history' ? 423 : 0);
+    await s.isaretle(ad, D1);
+    const k = s.tut(silme);
+    const soz = x.tumu(s); await dur();
+    // Diskten açılış, silme yanıtından sonra biter.
+    let ac; const kapi = new Promise((r) => { ac = r; });
+    s.diskKapisi = kapi;
+    const acilis = s.kuyruk.startWatchedOutbox('A2-trakt-erisimi', SAHIP);
+    await k.ac();
+    ac(); s.diskKapisi = null;
+    await acilis; await soz; await dur();
+    assert.deepEqual([s.isler().length, s.traktSilme().length], [0, 1]);
+  });
+
   test(`${ad}: 350 ms arayla iki işten son izleme silinir: öbürünün Trakt işi kalır`, async (t) => {
     const s = await kur(t).baslat();
     s.traktDurumu = () => 423;

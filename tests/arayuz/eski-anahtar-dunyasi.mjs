@@ -81,7 +81,7 @@ export function dunya(t, { kaynaklar, taklit = {} } = {}) {
   R.useContext = (c) => c.ilk;
   R.default = R;
   const asyncDepo = {
-    getItem: async (k) => depo.get(k) ?? null, setItem: async (k, v) => { depo.set(k, v); }, removeItem: async (k) => { depo.delete(k); },
+    getItem: async (k) => { await d.diskKapisi; return depo.get(k) ?? null; }, setItem: async (k, v) => { depo.set(k, v); }, removeItem: async (k) => { depo.delete(k); },
     getAllKeys: async () => [...depo.keys()], multiGet: async (ks) => ks.map((k) => [k, depo.get(k) ?? null]),
     multiSet: async (ps) => { for (const [k, v] of ps) depo.set(k, v); }, multiRemove: async (ks) => { for (const k of ks) depo.delete(k); },
     clear: async () => depo.clear(),
