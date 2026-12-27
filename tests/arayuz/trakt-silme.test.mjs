@@ -1,8 +1,8 @@
 // ==========================================================================
 // ARAYUZ — v1.0.4 denetim duzeltmeleri: hesap degisiminde Trakt silmesi, son izlemeyi geri alma
 // ==========================================================================
-// GERCEK mutasyonlar + gercek kuyruk (kuyruk-dunyasi.mjs). Trakt silmesi gercekteki gibi erisimi
-// CAGRILDIGI anda okur: `silinen` her silmenin hangi hesabin erisimiyle gittigini tutar.
+// GERCEK mutasyonlar + gercek kuyruk (kuyruk-dunyasi.mjs). `silinen` her Trakt silmesine hangi hesabin
+// erisiminin verildigini tutar.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ const ESKI = '2026-12-01T00:00:00.000Z';
 async function kur(yanit = {}) {
   const d = dunya(root);
   const silinen = [];
-  const sil = (ad) => async () => { silinen.push(`${ad}:${s.token}`); };
+  const sil = (ad) => async (...arg) => { silinen.push(`${ad}:${arg.at(-1).erisim}`); };
   const worker = async () => ({ success: true, ...yanit });
   const log = { logError: (ad) => s.uyari.push(ad), logWarning() {} };
   const bos = () => {};

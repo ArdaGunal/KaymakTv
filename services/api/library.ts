@@ -176,11 +176,19 @@ export const markEpisodesWatched = (
   showId: number, season: number, episodes: number[], watchedAt?: string,
 ) => istek('watched', { op: 'ekle', trakt: { showId, season, episodes }, watchedAt, niyet: 'toplu_temsilci' });
 
-export const unwatchByEvent = (olayId: string) =>
-  istek('watched', { op: 'sil', olayId });
+/**
+ * K-94 · Doğrudan silme. Kimlik diskteki belgeden gider; web'de öbür sekme onu başka hesaba çevirmiş olabilir.
+ * `sahip` (`users.id`, eylem başlarken bellekten: `silmeIslemi`) tutmazsa Worker hiçbir şey silmez, 412 döner.
+ */
+const izlemeSil = (sahip: string, govde: Record<string, unknown>) => {
+  if (!sahip) throw new Error('Silmenin hesabı bilinmiyor.');
+  return istek('watched', { op: 'sil', ...govde, beklenenSahip: sahip });
+};
 
-export const unwatchSeason = (showId: number, season: number) =>
-  istek('watched', { op: 'sil', trakt: { showId, season, episodes: '*' }, tumu: true });
+export const unwatchByEvent = (olayId: string, sahip: string) => izlemeSil(sahip, { olayId });
+
+export const unwatchSeason = (showId: number, season: number, sahip: string) =>
+  izlemeSil(sahip, { trakt: { showId, season, episodes: '*' }, tumu: true });
 
 /**
  * İzleme kaydını kaldırır.
@@ -189,22 +197,22 @@ export const unwatchSeason = (showId: number, season: number) =>
  * "bu izlemeyi sil" isteği sessizce TÜM geçmişi silerdi. UI'daki "izlemedim"
  * eylemi zaten "hepsini kaldır" demek.
  */
-export const unwatchEpisode = (showId: number, season: number, episode: number) =>
-  istek('watched', { op: 'sil', trakt: { showId, season, episode }, tumu: true });
+export const unwatchEpisode = (showId: number, season: number, episode: number, sahip: string) =>
+  izlemeSil(sahip, { trakt: { showId, season, episode }, tumu: true });
 
-export const unwatchMovie = (movieId: number) =>
-  istek('watched', { op: 'sil', trakt: { movieId }, tumu: true });
+export const unwatchMovie = (movieId: number, sahip: string) =>
+  izlemeSil(sahip, { trakt: { movieId }, tumu: true });
 
 /**
  * 1.0.1 Dal 4 · YALNIZ en son izlemeyi siler (3x → 2x). Damgayı SUNUCU bulur (`sonuncu: true`):
  * yereldeki `last_watched_at` art arda iki geri almada bayat kalırdı. Akıştan yalnız o izlemenin
  * kartı geri çekilir (`061`); yanıtta silinen damga döner.
  */
-export const unwatchLastEpisodePlay = (showId: number, season: number, episode: number) =>
-  istek('watched', { op: 'sil', trakt: { showId, season, episode }, sonuncu: true });
+export const unwatchLastEpisodePlay = (showId: number, season: number, episode: number, sahip: string) =>
+  izlemeSil(sahip, { trakt: { showId, season, episode }, sonuncu: true });
 
-export const unwatchLastMoviePlay = (movieId: number) =>
-  istek('watched', { op: 'sil', trakt: { movieId }, sonuncu: true });
+export const unwatchLastMoviePlay = (movieId: number, sahip: string) =>
+  izlemeSil(sahip, { trakt: { movieId }, sonuncu: true });
 
 /**
  * "Bu diziyi hiç izlemedim" — TÜM bölümlerinin izleme kaydını siler.
@@ -218,8 +226,8 @@ export const unwatchLastMoviePlay = (movieId: number) =>
  * Yanıtta `silinen` (satır sayısı) gelir. Sıfır bir hata DEĞİLDİR
  * ("zaten izlememiştim") ama çağıran ayırt edebilsin diye taşınıyor.
  */
-export const unwatchShow = (showId: number) =>
-  istek('watched', { op: 'sil', trakt: { showId }, tumu: true });
+export const unwatchShow = (showId: number, sahip: string) =>
+  izlemeSil(sahip, { trakt: { showId }, tumu: true });
 
 // Puan ölçeği 1–10, Trakt'a puan yazılmaz.
 export const rateShow = (showId: number, rating: number) =>

@@ -118,11 +118,11 @@ T.ok('Bolum detayi da plani kullaniyor', /atlananPlan\(showProgressMap\[showTrak
 
 const kol = oku('services', 'library', 'mutations', 'collections.ts');
 // Davranis: `gecmis-geri-al.test.mjs`.
-T.ok('Gecmis silmede GERCEK geri alma var', /silme\.geriAl\(\);\s*throw err;/.test(kol));
+T.ok('Gecmis silmede GERCEK geri alma var', /yerel\.geriAl\(\);\s*throw err;/.test(kol));
 // Yorum metninde gecebilir; aranan GERCEK CAGRI (satir basinda).
 T.ok('Olu telafi cagrisi (fetchFreshData(null)) KALMADI', !/^\s*fetchFreshData\(null/m.test(kol));
 T.ok('fetchFreshData artik bu dosyaya hic IMPORT edilmiyor', !/import \{ fetchFreshData \}/.test(kol));
-T.ok('Gecmis silme kutuphane silme isteginden gecer', kol.includes('libraryApi.unwatchShow(id) : libraryApi.unwatchMovie(id)'));
+T.ok('Gecmis silme kutuphane silme isteginden gecer', kol.includes('libraryApi.unwatchShow(id, silme.sahip) : libraryApi.unwatchMovie(id, silme.sahip)'));
 
 const emniyet = oku('services', 'library', 'emniyetAgi.ts');
 T.ok('Emniyet agi Google-only kullanicida da calisiyor',

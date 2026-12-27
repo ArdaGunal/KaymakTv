@@ -1,5 +1,5 @@
 import { oturumKorumasiniAl } from '../../auth/sessionEpoch';
-import { flushWatchedOutbox, traktanSil, watchedOutboxOwner, watchedOutboxOwnerFromDisk } from '../outbox/runtime';
+import { silmeIslemi, type Silme, watchedOutboxOwner, watchedOutboxOwnerFromDisk } from '../outbox/runtime';
 import { queueHidden } from '../hiddenOutbox/runtime';
 import { removeFromHistoryTrakt } from '../../traktApi';
 import * as libraryApi from '../../api/library';
@@ -132,11 +132,15 @@ export function takibiGeriGetir(
 }
 
 export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie') => {
-  const guncel = oturumKorumasiniAl();
   const media = mediaFor(id, type);
   const oncekiIsaret = isaretDegisimi(takipAnahtari(type, id));
-  await flushWatchedOutbox();
-  guncel.dogrula();
+  return silmeIslemi({ mediaType: type, mediaId: id }, (silme) => gecmistenSil(silme, id, type, media, oncekiIsaret));
+};
+
+async function gecmistenSil(
+  silme: Silme, id: number, type: 'show' | 'movie', media: ReturnType<typeof mediaFor>, oncekiIsaret: symbol | undefined,
+) {
+  const guncel = oturumKorumasiniAl();
 
   // "Yaklaşanlar" (calendar) sekmesi, watchedShows/showProgressMap'ten TAMAMEN
   // AYRI kendi kopyasını (calendarShows/calendarSeasonsMap) tutar. O kopya da
@@ -147,7 +151,7 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
   // şekilde takip ediliyor demektir, yalnızca izleme geçmişi silinmiştir.
   const stillWatchlisted = (useLibraryStore.getState().watchlistShows || [])
     .some((p: any) => p.show?.ids?.trakt === id);
-  const silme = gecmistenCikar(type, id, !stillWatchlisted);
+  const yerel = gecmistenCikar(type, id, !stillWatchlisted);
   let traktSilindi = true;
 
   try {
@@ -156,15 +160,16 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
     // zorunda (`unwatchShow` → `delete_watched_subtree`, migration 038).
     // `unwatchMovie`'yi dizi için çağırmak 200 döner, sıfır satır siler.
     await heryereYaz(
-      () => (type === 'show' ? libraryApi.unwatchShow(id) : libraryApi.unwatchMovie(id)),
+      () => (type === 'show' ? libraryApi.unwatchShow(id, silme.sahip) : libraryApi.unwatchMovie(id, silme.sahip)),
       async () => {
         traktSilindi = false;
-        await traktanSil({ mediaType: type, mediaId: id }, () => removeFromHistoryTrakt(id, type));
+        await silme.traktanSil((kimlik) => removeFromHistoryTrakt(id, type, kimlik));
         traktSilindi = true;
       },
     );
     guncel.dogrula();
-    silme.tamamla();
+    void silme.dusur(); // Google oturumunda da: Trakt'lı oturumdan kalan iş olabilir
+    yerel.tamamla();
     recordMutationResult('deleteMediaFromHistory', true);
     if (traktSilindi) takibiGeriGetir(id, type, media, oncekiIsaret, true);
   } catch (err) {
@@ -172,7 +177,7 @@ export const deleteMediaFromHistory = async (id: number, type: 'show' | 'movie')
     console.error('Delete from history hatası:', err);
     logError('mutations.collections.deleteMediaFromHistory', err);
     recordMutationResult('deleteMediaFromHistory', false);
-    silme.geriAl();
+    yerel.geriAl();
     throw err;
   }
-};
+}

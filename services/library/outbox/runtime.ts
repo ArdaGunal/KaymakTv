@@ -14,7 +14,7 @@ import { expandWatchedSeason, writeKaymakWatched, writeTraktWatched, readWatched
 import { logWarning, logError } from '../../../utils/errorLog';
 import { beklemeyiOku, kuyrukSeridi } from '../kuyrukSeridi';
 import { kuyrukKimligi } from '../kuyrukKimligi';
-import { kaymakaYazildi, type TraktHedefi, type WatchedDraft } from './types';
+import { kaymakaYazildi, type TraktHedefi, type TraktSilmeKimligi, type WatchedDraft } from './types';
 import { izlemeYaziminiBildir } from '../izlemeBildirimi';
 
 let version = 0;
@@ -155,6 +155,16 @@ const kilidiSakla = async (kilit: object | null) => {
 const beklemeKaydi = (ad: string, status?: number) =>
   logWarning(ad, new Error(status ? `İşaretleme gönderimi bekliyor (${status}).` : 'İşaretleme gönderimi bekliyor.'));
 
+/**
+ * Ç7 Kenar 2: istek başka hesabın belgesiyle gidiyordu (412); sunucu hiçbir şey yazmadı. Kuyruk durur, iş diskte
+ * sahibinin anahtarında kalır; kimlik yeniden çözülünce kuyruk yeniden başlar.
+ */
+function sahipReddedildi() {
+  logWarning('watchedOutbox.sahip', new Error('İşaretleme sahibi oturumla uyuşmuyor (412).'));
+  stopWatchedOutbox();
+  sahipUyusmadi();
+}
+
 const kaymakSeridi = kuyrukSeridi({
   calis: () => engine.kaymakaYaz(),
   basarili: () => {
@@ -170,11 +180,7 @@ const kaymakSeridi = kuyrukSeridi({
   hata: (error) => {
     const status = error?.response?.status;
     if (status === 412) {
-      // Ç7 Kenar 2: iş başka hesabın belgesiyle gidiyordu; sunucu hiçbir şey yazmadı. Kuyruk durur,
-      // iş diskte sahibinin anahtarında kalır; kimlik yeniden çözülünce kuyruk yeniden başlar.
-      logWarning('watchedOutbox.sahip', new Error('İşaretleme sahibi oturumla uyuşmuyor (412).'));
-      stopWatchedOutbox();
-      sahipUyusmadi();
+      sahipReddedildi();
       return;
     }
     useWatchedOutboxStore.setState({ durum: status });
@@ -251,29 +257,57 @@ export async function flushWatchedOutbox() {
   clearSettledProjection();
 }
 
+export type Silme = {
+  /** Silmenin hesabı (`users.id`); KaymakTV isteği `beklenenSahip` olarak taşır. */
+  sahip: string;
+  /** KaymakTV'den kaldırma BAŞARILI olduktan sonra, bir kez: bekleyen Trakt eklemesi düşer. `watchedAt`: yalnız o izlemeninki. */
+  dusur: (watchedAt?: string | null) => Promise<void>;
+  /** Trakt'tan silmenin TEK yolu: önce bekleyen ekleme düşer (yoldaki POST'u en çok 15 sn bekler). */
+  traktanSil: (sil: (kimlik: TraktSilmeKimligi) => Promise<unknown>) => Promise<void>;
+};
+
 /**
- * KaymakTV'den kaldırma BAŞARILI olduktan sonra çağrılır: o izlemenin bekleyen Trakt eklemesi düşer. Çağıran
- * Trakt'tan da siliyorsa bunu bekler; yoldaki ekleme silmenin arkasından yazılmasın.
+ * K-94 · Doğrudan silmelerin ortak kapısı. Sahip ve erişim çağrıldığı ANDA bellekten sabitlenir: web'de öbür sekme
+ * diski başka hesaba çevirse de istek o hesaba yazamaz (Worker 412).
+ * `hedef` yoksa (akış kaydı yapımı tanımıyor) kuyruğa dokunulmaz.
  */
-export async function bekleyenTraktiDusur(hedef: TraktHedefi) {
-  const expected = version;
+export async function silmeIslemi<T>(hedef: TraktHedefi | null, is: (silme: Silme) => Promise<T>): Promise<T> {
+  const guncel = oturumKorumasiniAl();
+  const oturum = engine.current();
+  // Kuyruk hazır değilse (sahip bilinmiyor) burada durur, silme gönderilmez.
+  await flushWatchedOutbox();
+  guncel.dogrula();
+  if (!oturum || engine.current()?.owner !== oturum.owner) throw new Error('İşaretleme oturumu değişti.');
+  let dusme: Promise<void> | undefined;
+  const dusur = (watchedAt?: string | null) =>
+    dusme ??= hedef ? traktiDusur({ ...hedef, watchedAt: watchedAt ?? undefined }) : Promise.resolve();
+  try {
+    return await is({
+      sahip: oturum.owner, dusur,
+      traktanSil: async (sil) => {
+        await dusur();
+        guncel.dogrula();
+        if (!oturum.trakt) throw new Error('Silme: oturumun Trakt erişimi yok.');
+        // Erişim silme sürerken yenilendiyse yenisi; o da aynı hesabın kuyruğundan.
+        const simdi = engine.current();
+        await sil({ sahip: oturum.owner, erisim: simdi?.owner === oturum.owner && simdi.trakt ? simdi.token : oturum.token });
+      },
+    });
+  } catch (error) {
+    // Ekran önce geri alınıp hatayı göstersin; sonra kuyruktaki 412 ile aynı yol: kimlik ve disk yeniden okunur.
+    if ((error as { status?: number })?.status === 412) setTimeout(() => { if (guncel()) sahipReddedildi(); }, 0);
+    throw error;
+  }
+}
+
+async function traktiDusur(hedef: TraktHedefi) {
+  const expected = oturumKusagi();
   try {
     await engine.traktiDusur(hedef);
   } catch (error) {
-    if (expected === version) logError('watchedOutbox.traktiDusur', error);
+    if (expected === oturumKusagi()) logError('watchedOutbox.traktiDusur', error);
   }
-  if (expected === version) resumeWatchedOutbox();
-}
-
-/**
- * Trakt'tan silmenin TEK yolu. Bekleyen eklemenin düşmesi yoldaki POST'u bekler (15 sn'ye kadar); Trakt istemcisi
- * oturumu ÇAĞRILDIĞI anda okur. Beklerken hesap değiştiyse silme yeni hesabın geçmişine giderdi: hiç gönderilmez.
- */
-export async function traktanSil(hedef: TraktHedefi, sil: () => Promise<unknown>) {
-  const guncel = oturumKorumasiniAl();
-  await bekleyenTraktiDusur(hedef);
-  guncel.dogrula();
-  await sil();
+  if (expected === oturumKusagi()) resumeWatchedOutbox(); // öbür içeriklerin Trakt yazımı silmeyi beklemez
 }
 
 onOturumKusagiDegisti(stopWatchedOutbox);

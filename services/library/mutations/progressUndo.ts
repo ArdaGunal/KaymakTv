@@ -6,7 +6,7 @@ import { bolumleriGeriAl } from './optimistikIlerleme';
 import { setShowProgressMap } from '../utils';
 import { recordMutationResult } from '../../../utils/metrics';
 import { logError } from '../../../utils/errorLog';
-import { flushWatchedOutbox, traktanSil } from '../outbox/runtime';
+import { silmeIslemi } from '../outbox/runtime';
 import { ciftYaz } from '../ciftYaz';
 import { kaymakYoluMu } from './yazimKapisi';
 import { takibiGeriGetir } from './collections';
@@ -14,11 +14,10 @@ import { mediaFor } from '../mediaMeta';
 import { isaretDegisimi, takipAnahtari } from '../takipNotu';
 import { nesliArtir, ilerlemeNesli, mevcutIlerleme, kaymakIlerlemeTazele, tazelemeyiPlanla, geriAlVeyaTazele, izlenmeyenDiziyiDusur } from './progressState';
 
-export const unwatchEpisode = async (showId: number, season: number, episode: number) => {
+export const unwatchEpisode = async (showId: number, season: number, episode: number) =>
+  silmeIslemi({ mediaType: 'show', mediaId: showId, season, episode }, async (silme) => {
   const guncel = oturumKorumasiniAl();
   const media = mediaFor(showId, 'show');
-  await flushWatchedOutbox();
-  guncel.dogrula();
   let previousState: any = null;
   const kaymak = await kaymakYoluMu();
   let traktSilindi = kaymak;
@@ -45,14 +44,14 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
   try {
     console.log(`[API REQUEST] Trakt'tan Bölüm Siliniyor...`);
     await ciftYaz(
-      () => libraryApi.unwatchEpisode(showId, season, episode),
+      () => libraryApi.unwatchEpisode(showId, season, episode, silme.sahip),
       kaymak ? null : async () => {
-        await traktanSil({ mediaType: 'show', mediaId: showId, season, episode },
-          () => removeEpisodeFromHistoryTrakt(showId, season, episode));
+        await silme.traktanSil((kimlik) => removeEpisodeFromHistoryTrakt(showId, season, episode, kimlik));
         traktSilindi = true;
       },
     );
     guncel.dogrula();
+    void silme.dusur(); // Google oturumunda da: Trakt'lı oturumdan kalan iş olabilir
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);
 
     // Geri alınan bölüm akıştan da düşmeli — aksi halde kullanıcı "izlemedim"
@@ -96,13 +95,12 @@ export const unwatchEpisode = async (showId: number, season: number, episode: nu
     geriAlVeyaTazele(showId, nesilBaslangic, previousState);
     throw error;
   }
-};
+  });
 
-export const unwatchSeason = async (showId: number, season: number) => {
+export const unwatchSeason = async (showId: number, season: number) =>
+  silmeIslemi({ mediaType: 'show', mediaId: showId, season }, async (silme) => {
   const guncel = oturumKorumasiniAl();
   const media = mediaFor(showId, 'show');
-  await flushWatchedOutbox();
-  guncel.dogrula();
   let previousState: any = null;
   const kaymak = await kaymakYoluMu();
   let traktSilindi = kaymak;
@@ -129,14 +127,14 @@ export const unwatchSeason = async (showId: number, season: number) => {
   try {
     console.log(`[API REQUEST] Trakt'tan Sezon Siliniyor...`);
     await ciftYaz(
-      () => libraryApi.unwatchSeason(showId, season),
+      () => libraryApi.unwatchSeason(showId, season, silme.sahip),
       kaymak ? null : async () => {
-        await traktanSil({ mediaType: 'show', mediaId: showId, season },
-          () => removeSeasonFromHistoryTrakt(showId, season));
+        await silme.traktanSil((kimlik) => removeSeasonFromHistoryTrakt(showId, season, kimlik));
         traktSilindi = true;
       },
     );
     guncel.dogrula();
+    void silme.dusur(); // Google oturumunda da: Trakt'lı oturumdan kalan iş olabilir
     console.log(`[API SUCCESS] Trakt üzerinden silindi. Gerçek veri çekiliyor...`);
 
     // Bkz. unwatchEpisode'daki aynı not — geri alınan sezonun TÜM bölümleri
@@ -177,6 +175,6 @@ export const unwatchSeason = async (showId: number, season: number) => {
     geriAlVeyaTazele(showId, nesilBaslangic, previousState);
     throw error;
   }
-};
+  });
 
 

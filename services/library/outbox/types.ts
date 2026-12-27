@@ -11,6 +11,8 @@ export type WatchedJob = WatchedDraft & { id: string; owner: string; trakt: bool
 export type OutboxSession = { owner: string; token: string; trakt: boolean; kimlik?: string };
 /** Kaldırılan izleme. `watchedAt`: yalnız o andaki izleme kaldırıldı. */
 export type TraktHedefi = { mediaType: 'show' | 'movie'; mediaId: number; season?: number; episode?: number; watchedAt?: string };
+/** Trakt'a giden silmenin kimliği: `erisim` `sahip`indir (`users.id`), diskten okunmaz. */
+export type TraktSilmeKimligi = { sahip: string; erisim: string };
 export const OUTBOX_PREFIX = 'kaymak-watched-outbox-v1:';
 
 export function validateJob(job: WatchedJob, owner: string): boolean {

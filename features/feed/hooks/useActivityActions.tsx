@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { FeedActivity } from '../types';
 import { useLibraryActions } from '../../../context/LibraryContext';
 import { unwatchByEvent } from '../../../services/api/library';
-import { bekleyenTraktiDusur, flushWatchedOutbox } from '../../../services/library/outbox/runtime';
+import { silmeIslemi } from '../../../services/library/outbox/runtime';
 import { useAuth } from '../../../context/AuthContext';
 import { useMyUserId } from './useMyUserId';
 import { useQuickBlock } from './useQuickBlock';
@@ -214,14 +214,14 @@ export function useActivityActions(
     if (!await confirmAsync(t('deleteWatchTitle'), t('deleteWatchText'), t('common:delete'), t('common:cancel'))
         || epoch !== oturumKusagi()) return;
     try {
-      await flushWatchedOutbox();
-      if (epoch !== oturumKusagi()) return;
-      await unwatchByEvent(olayId);
-      if (epoch !== oturumKusagi()) return;
-      if (activity.showId) void bekleyenTraktiDusur({
+      await silmeIslemi(activity.showId ? {
         mediaType: activity.activityType === 'watched_movie' ? 'movie' : 'show', mediaId: activity.showId,
-        ...parseEpisodeCode(activity.episodeNumber), watchedAt: activity.activityAt,
+        ...parseEpisodeCode(activity.episodeNumber),
+      } : null, async (silme) => {
+        await unwatchByEvent(olayId, silme.sahip);
+        void silme.dusur(activity.activityAt);
       });
+      if (epoch !== oturumKusagi()) return;
       invalidateFeedCache();
       await refreshLibrary().catch((error) => console.warn('[Kütüphane] Yenileme tamamlanamadı:', error));
       return epoch === oturumKusagi();

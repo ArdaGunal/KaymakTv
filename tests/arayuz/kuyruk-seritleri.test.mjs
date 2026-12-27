@@ -136,17 +136,18 @@ T.H('c · Ag hatasi ve 5xx: aralik buyur, tavani var; ag gelince hemen');
   T.ok('Bu sirada KaymakTV yeniden yazilmaz', d.say('/library/watched') === 4 && d.say('/library/sync') === 1);
 }
 
+const silinceDusur = (s, { watchedAt, ...hedef }) => s.kuyruk.silmeIslemi(hedef, (silme) => silme.dusur(watchedAt));
 T.H('d · Yalniz Trakt adimi bekleyen is geri almayi engellemez; kaldirilan izlemenin Trakt eklemesi duser');
 {
   const { d, s } = await kur((x) => { x.trakt = trakt(423); });
   await s.kuyruk.flushWatchedOutbox();
   T.ok('Silme oncesi bosaltma gecti (Trakt\'a yeni istek yok)', d.traktIstekleri().length === 1);
-  await s.kuyruk.bekleyenTraktiDusur({ mediaType: 'show', mediaId: 4, season: 1, episode: 2 });
-  await s.kuyruk.bekleyenTraktiDusur({ mediaType: 'movie', mediaId: 2 });
+  await silinceDusur(s, { mediaType: 'show', mediaId: 4, season: 1, episode: 2 });
+  await silinceDusur(s, { mediaType: 'movie', mediaId: 2 });
   T.ok('Yalniz o film ve o bolum dustu', d.isler().map((j) => j.mediaId).join() === '1,3,4' && d.isler()[2].parts[0].episodes.join() === '1');
-  await s.kuyruk.bekleyenTraktiDusur({ mediaType: 'movie', mediaId: 1, watchedAt: '2026-12-01T00:00:00Z' });
+  await silinceDusur(s, { mediaType: 'movie', mediaId: 1, watchedAt: '2026-12-01T00:00:00Z' });
   T.ok('Baska andaki izleme silinirse bekleyen ekleme kalir', d.isler().length === 3);
-  await s.kuyruk.bekleyenTraktiDusur({ mediaType: 'movie', mediaId: 1, watchedAt: AT.replace('.123', '.000') });
+  await silinceDusur(s, { mediaType: 'movie', mediaId: 1, watchedAt: AT.replace('.123', '.000') });
   d.trakt = null; s.kusak.oturumKusaginiIlerlet(); await s.ac('yeni-giris');
   const yazilan = [...d.traktta].join();
   T.ok('Trakt acilinca kaldirilanlar yazilmaz', d.traktta.size === 2 && !/"trakt":[12]\}/.test(yazilan) && !yazilan.includes('"number":2'), yazilan);
@@ -154,7 +155,7 @@ T.H('d · Yalniz Trakt adimi bekleyen is geri almayi engellemez; kaldirilan izle
 {
   const d = dunya(root); let ac; d.traktKapisi = new Promise((r) => { ac = r; });
   const s = d.surec(); await s.ac(); await s.ekle(film(1), film(2)); await s.dene();
-  let bitti = false; const dusur = s.kuyruk.bekleyenTraktiDusur({ mediaType: 'movie', mediaId: 1 }).then(() => { bitti = true; });
+  let bitti = false; const dusur = silinceDusur(s, { mediaType: 'movie', mediaId: 1 }).then(() => { bitti = true; });
   await dur();
   T.ok('Yoldaki Trakt yazimi bitmeden silme surmez', !bitti);
   ac(); await dusur; await dur();
@@ -221,10 +222,6 @@ T.H('Bekleme saati (saf) ve baglanti');
   const don = S.agDonusu();
   T.ok('Ag donusu yalniz kopmadan sonra', !don(true) && !don(true) && !don(false) && don(true) && !don(true));
   for (const ad of ['useWatchedOutbox', 'useHiddenOutbox']) T.ok(`${ad} ag donusunu bildirir`, /const agGeldi = dondu\(bagli\);\s*if \(bagli\) retry\(agGeldi\);/.test(fs.readFileSync(path.join(root, `hooks/${ad}.ts`), 'utf8')));
-  const oku = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  // Kutuphane silmeleri davranisla sinaniyor: trakt-silme.test.mjs.
-  T.ok('Akis kartindan silme bekleyen Trakt eklemesini de dusurur',
-    /await unwatchByEvent\(olayId\);[\s\S]{0,120}bekleyenTraktiDusur\(/.test(oku('features/feed/hooks/useActivityActions.tsx')));
 }
 {
   const O = tsLoader(root, { '../utils/confirmDialog': {}, '../services/auth/cikisTemizligi': {}, 'react-i18next': {}, react: {} })('hooks/useBekleyenIsOnayi.ts');

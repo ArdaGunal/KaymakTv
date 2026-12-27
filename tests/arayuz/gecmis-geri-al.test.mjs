@@ -64,10 +64,12 @@ function ortam() {
         m.setWatchedShows(m.watchedShows);
         m.setWatchedMovies(m.watchedMovies);
       },
-      flushWatchedOutbox: async () => {
+      // Sahip, bekletme ve Trakt tarafı gerçek kuyrukla sınanıyor: `silme-*.test.mjs`.
+      silmeIslemi: async (_hedef, is) => {
         await kuyruk.bosalt();
         isler = [];
         projeksiyon().setWatchedProjection([], true);
+        return is({ sahip: 'ben', dusur: async () => {}, traktanSil: async (sil) => { await sil({ sahip: 'ben', erisim: 'a' }); } });
       },
     },
     '../../../utils/errorLog': hataKaydi, '../../utils/errorLog': hataKaydi,

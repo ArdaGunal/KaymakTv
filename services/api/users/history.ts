@@ -1,4 +1,7 @@
-import { getTraktClient } from '../traktClient';
+import { getTraktClient, refreshAccessToken } from '../traktClient';
+import * as SecureStore from '../../../utils/secureStorage';
+import { kaymakBelgeYuku } from '../../auth/oturumBelgesi';
+import type { TraktSilmeKimligi } from '../../library/outbox/types';
 
 export const getWatchedShows = async () => {
   try {
@@ -282,23 +285,40 @@ export const addMovieToHistory = async (movieId: number, watchedAt?: string) => 
   }
 };
 
-export const removeFromHistoryTrakt = async (id: number, type: 'show' | 'movie') => {
+/**
+ * K-94 · Trakt silmesi, silmenin BAŞLADIĞI hesabın erişimiyle gider; istemcinin diskten okuduğu erişim web'de öbür
+ * sekmenin hesabı olabilir. 401'de tekrarı istemci değil burası yapar: yenilenen erişim aynı hesabınsa bir kez.
+ */
+const traktGecmisindenSil = async (body: object, { sahip, erisim }: TraktSilmeKimligi) => {
+  const client = await getTraktClient();
+  const gonder = async (anahtar: string) =>
+    (await client.post('/sync/history/remove', body, { headers: { Authorization: `Bearer ${anahtar}` }, _retry: true })).data;
   try {
-    const client = await getTraktClient();
+    return await gonder(erisim);
+  } catch (error: any) {
+    if (error?.response?.status !== 401) throw error;
+    const yeni = await refreshAccessToken(erisim);
+    // Belge erişimden ÖNCE yazılır (`uyeAnahtarlariniYaz`): erişim başka hesabınsa belge de onundur.
+    const belge = kaymakBelgeYuku(await SecureStore.getItemAsync('kaymakOturum'));
+    if (belge?.sub !== sahip.toLowerCase()) throw new Error('Trakt silmesi: yenilenen oturum başka hesaba ait.');
+    return gonder(yeni);
+  }
+};
+
+export const removeFromHistoryTrakt = async (id: number, type: 'show' | 'movie', kimlik: TraktSilmeKimligi) => {
+  try {
     const body = {
       [type === 'show' ? 'shows' : 'movies']: [{ ids: { trakt: id } }]
     };
-    const response = await client.post('/sync/history/remove', body);
-    return response.data;
+    return await traktGecmisindenSil(body, kimlik);
   } catch (error) {
     console.error('Trakt API Hatası (removeFromHistoryTrakt):', error);
     throw error;
   }
 };
 
-export const removeEpisodeFromHistoryTrakt = async (showId: number, season: number, episode: number) => {
+export const removeEpisodeFromHistoryTrakt = async (showId: number, season: number, episode: number, kimlik: TraktSilmeKimligi) => {
   try {
-    const client = await getTraktClient();
     const body = {
       shows: [{
         ids: { trakt: showId },
@@ -308,17 +328,15 @@ export const removeEpisodeFromHistoryTrakt = async (showId: number, season: numb
         }]
       }]
     };
-    const response = await client.post('/sync/history/remove', body);
-    return response.data;
+    return await traktGecmisindenSil(body, kimlik);
   } catch (error) {
     console.error('Trakt API Hatası (removeEpisodeFromHistoryTrakt):', error);
     throw error;
   }
 };
 
-export const removeSeasonFromHistoryTrakt = async (showId: number, season: number) => {
+export const removeSeasonFromHistoryTrakt = async (showId: number, season: number, kimlik: TraktSilmeKimligi) => {
   try {
-    const client = await getTraktClient();
     const body = {
       shows: [
         {
@@ -331,8 +349,7 @@ export const removeSeasonFromHistoryTrakt = async (showId: number, season: numbe
         }
       ]
     };
-    const response = await client.post('/sync/history/remove', body);
-    return response.data;
+    return await traktGecmisindenSil(body, kimlik);
   } catch (error) {
     console.error('Trakt API Hatası (removeSeasonFromHistoryTrakt):', error);
     throw error;

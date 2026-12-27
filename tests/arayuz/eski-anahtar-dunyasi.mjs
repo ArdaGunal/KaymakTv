@@ -32,7 +32,7 @@ export const beklet = (d, yol, anahtar = 'T0-eski-anahtar') => {
   return k;
 };
 
-export function dunya(t, { kaynaklar } = {}) {
+export function dunya(t, { kaynaklar, taklit = {} } = {}) {
   const guvenli = new Map();
   const depo = new Map();
   const discord = [];
@@ -122,6 +122,7 @@ export function dunya(t, { kaynaklar } = {}) {
     '../services/pushMetadata': { readPushMetadata: () => ({ tz: 'Europe/Istanbul', dil: 'tr' }) },
     '../services/auth/sureDolduMesaji': { sureDolduMesajiniGoster: async () => { d.sureDoldu = (d.sureDoldu ?? 0) + 1; } },
     '../features/feed/services/profile': { getMyProfile: async () => ({}) },
+    ...taklit,
   }, {
     console: { log: kayit, warn: kayit, error: kayit, info: kayit, debug: kayit },
     Date: class extends Date { constructor(...a) { super(...(a.length ? a : [d.simdi])); } static now() { return d.simdi; } },
@@ -129,7 +130,7 @@ export function dunya(t, { kaynaklar } = {}) {
     fetch: async () => { throw new Error('Beklenmeyen fetch'); },
   }, kaynaklar);
   Object.assign(d, {
-    load, http,
+    load, http, R,
     kusak: load('services/auth/sessionEpoch.ts'),
     trakt: load('services/api/traktClient.ts'),
     lib: load('services/api/library.ts'),

@@ -27,7 +27,7 @@ function ortam(d = dunya(root), traktSil) {
     return basarili;
   };
   const R = miniReact();
-  const s = d.surec(belge(d.sahip), {
+  const s = d.surec(traktSil ? 'trakt-erisimi' : belge(d.sahip), {
     zustand: { create },
     '../../locales': { default: { t: (k) => k } },
     '../../locales/index': { default: { language: 'tr' } },
