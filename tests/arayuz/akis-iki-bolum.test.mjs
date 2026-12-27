@@ -97,6 +97,15 @@ test('2 · araya başka kart girince birleşir, sıra korunur; üç ardışık �
   assert.deepEqual([birTekrar.tekrar, birTekrar.tekrarSayisi], [false, 1]);
 });
 
+test('yedekleme: afiş, ad ve tmdb kimliği yeni karttan, yoksa eskisinden', () => {
+  const ilk = (yeni, eski) => ikiBolumBirlestir([bolum(2, 'S01E02', { dk: 30, ...yeni }), bolum(1, 'S01E01', eski)])[0];
+  const alanlar = (k) => [k.showPosterUrl, k.showTitle, k.tmdbId];
+  const eskiAlan = { showPosterUrl: 'eski.jpg', showTitle: 'Eski Ad', tmdbId: 111 };
+  assert.deepEqual(alanlar(ilk({ showPosterUrl: 'yeni.jpg', showTitle: 'Yeni Ad', tmdbId: 222 }, eskiAlan)), ['yeni.jpg', 'Yeni Ad', 222], 'yeninin değeri gelir');
+  assert.deepEqual(alanlar(ilk({ showPosterUrl: null, showTitle: undefined, tmdbId: undefined }, eskiAlan)), ['eski.jpg', 'Eski Ad', 111], 'yoksa eskisinin');
+  assert.deepEqual(alanlar(ilk({ showPosterUrl: null, showTitle: undefined, tmdbId: undefined }, { showPosterUrl: null, showTitle: undefined, tmdbId: undefined })), [null, '', undefined], 'ikisinde de yoksa');
+});
+
 test('3 · sunucunun maraton kartı aynen geçer, tekil bölümle birleşmez', () => {
   const m = { ...bolum(10, 'S01E03', { dk: 50 }), kartTuru: 'maraton', episodeCount: 3, originalActivityIds: [id(11), id(12), id(13)] };
   const girdi = [m, bolum(1, 'S01E04', { dk: 0 })];
