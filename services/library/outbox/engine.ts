@@ -1,5 +1,5 @@
-import { OUTBOX_PREFIX, validateJob, izlemeNiyetleriniTamamla, izlemeIsiTamam, kaymakaYazildi, traktEklemesiniDusur,
-  type WatchedDraft, type WatchedJob, type WatchedPart, type OutboxSession, type TraktHedefi } from './types';
+import { OUTBOX_PREFIX, validateJob, izlemeNiyetleriniTamamla, izlemeIsiTamam, kaymakaYazildi, traktEklemesiniDusur, isHedefte,
+  type WatchedDraft, type WatchedJob, type WatchedPart, type OutboxSession, type SurenSilme, type TraktHedefi } from './types';
 
 /** M465 · Bizim sunucuya aynı anda gönderilen en çok sezon parçası. */
 const KAYMAK_DALGA = 4;
@@ -35,6 +35,8 @@ export function createWatchedOutbox(ports: Ports) {
   let hataliIzlemeyiTazele = false;
   /** İş olmasa da istenen tam okumalar (`oku`). */
   const okuyacaklar = new Set<(okundu: boolean) => void>();
+  /** Oturum yeniden başlasa da (erişim yenilendi) durur; silme bitince ya da hesap değişince kalkar. */
+  const silmeler = new Set<SurenSilme>();
   const lock = <T>(work: () => Promise<T>): Promise<T> => {
     const task = serial.then(work);
     serial = task.then(() => {}, () => {});
@@ -46,8 +48,11 @@ export function createWatchedOutbox(ports: Ports) {
   const pending = () => jobs.filter((job) => job.basarisiz === undefined);
   /** Ekranda bekleyen: KaymakTV'ye yazılıp geri okunmamış. */
   const ekranda = () => pending().filter((job) => !job.okundu);
+  /** İçeriği şu an siliniyor: Trakt eklemesi silmeden önce yazılıp onunla silinmesin. */
+  const silmeSuruyor = (job: WatchedJob) => [...silmeler].some((x) => x.owner === job.owner && isHedefte(job, x.hedef));
   /** Trakt adımı, KaymakTV'ye yazılmış her iş için; sunucu okuması düşse de Trakt yazımı bekletilmez. */
-  const traktaGidecek = () => session?.trakt ? pending().filter((job) => kaymakaYazildi(job) && !izlemeIsiTamam(job)) : [];
+  const traktaGidecek = () => session?.trakt
+    ? pending().filter((job) => kaymakaYazildi(job) && !izlemeIsiTamam(job) && !silmeSuruyor(job)) : [];
   const bildir = (error = false) =>
     ports.changed(ekranda(), error, jobs.filter((job) => job.basarisiz !== undefined),
       pending().filter((job) => job.okundu).length);
@@ -284,9 +289,19 @@ export function createWatchedOutbox(ports: Ports) {
     return ucus.sonuc;
   };
 
+  /** KaymakTV silmesi gönderilmeden hemen önce (kuyruk boşalmış olmalı). `silmeyiBitir` MUTLAKA çağrılır. */
+  const silmeyeBasla = (hedef: TraktHedefi): SurenSilme => {
+    const { owner } = requireSession();
+    const silme = { owner, hedef, kapsanan: new Set(jobs.filter((j) => j.parts.some((p) => p.kaymakDone)).map((j) => j.id)) };
+    silmeler.add(silme);
+    return silme;
+  };
+  const silmeyiBitir = (silme: SurenSilme) => { silmeler.delete(silme); };
+  const silmeleriBirak = () => silmeler.clear();
+
   /** Kaldırılan izlemenin bekleyen Trakt eklemesi: yoldaki POST biter, sonra düşer (çağıran Trakt'tan da siler). */
-  const traktiDusur = async (hedef: TraktHedefi) => {
-    if (!session || !loaded) return;
+  const traktiDusur = async ({ owner, hedef, kapsanan }: SurenSilme, watchedAt?: string) => {
+    if (!session || !loaded || session.owner !== owner) return;
     const s = session;
     const gen = generation;
     traktDuragi++;
@@ -294,7 +309,7 @@ export function createWatchedOutbox(ports: Ports) {
       await traktUcusu?.sonuc.catch(() => {});
       await lock(async () => {
         if (!valid(s, gen)) return;
-        const next = traktEklemesiniDusur(jobs, hedef);
+        const next = traktEklemesiniDusur(jobs, { ...hedef, watchedAt }, kapsanan);
         if (next === jobs) return;
         await save(s.owner, next);
         if (!valid(s, gen)) return;
@@ -342,7 +357,7 @@ export function createWatchedOutbox(ports: Ports) {
       bildir();
     });
   };
-  return { start, stop, enqueue, kaymakaYaz, traktaYaz, traktiDusur, retryFailed, discardFailed, oku,
+  return { start, stop, enqueue, kaymakaYaz, traktaYaz, silmeyeBasla, silmeyiBitir, silmeleriBirak, traktiDusur, retryFailed, discardFailed, oku,
     /** KaymakTV'ye yazılmamış iş kalmadı (Trakt şeridi ancak o zaman başlar). */
     yazimBitti: () => pending().every(kaymakaYazildi), kilit: () => kilit, kilidiYaz, current: () => session, pending: ekranda };
 }

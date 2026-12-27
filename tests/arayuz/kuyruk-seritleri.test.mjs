@@ -176,10 +176,11 @@ T.H('d · Yalniz Trakt adimi bekleyen is geri almayi engellemez; kaldirilan izle
 {
   const load = tsLoader(root)('services/library/outbox/types.ts');
   const is = (id, watchedAt, ek = {}) => ({ ...film(1, watchedAt), id, owner: SAHIP, trakt: true, okundu: true, parts: [{ kaymakDone: true }], ...ek });
-  const liste = [is('eski', '2026-12-01T00:00:00Z'), is('yeni', '2026-12-02T00:00:00Z'), is('sonradan', '2026-12-03T00:00:00Z', { okundu: undefined })];
+  const liste = [is('eski', '2026-12-01T00:00:00Z'), is('yeni', '2026-12-02T00:00:00Z'), is('sonradan', '2026-12-03T00:00:00Z')];
+  const kapsanan = new Set(['eski', 'yeni']);
   T.ok('Damgali: yalniz o izleme duser, kaldirmadan sonra isaretlenene dokunulmaz',
-    load.traktEklemesiniDusur(liste, { mediaType: 'movie', mediaId: 1, watchedAt: '2026-12-02T00:00:00+00:00' }).map((j) => j.id).join() === 'eski,sonradan');
-  T.ok('Tumu: teyitli iki is duser', load.traktEklemesiniDusur(liste, { mediaType: 'movie', mediaId: 1 }).map((j) => j.id).join() === 'sonradan');
+    load.traktEklemesiniDusur(liste, { mediaType: 'movie', mediaId: 1, watchedAt: '2026-12-02T00:00:00+00:00' }, kapsanan).map((j) => j.id).join() === 'eski,sonradan');
+  T.ok('Tumu: silme baslarken var olan iki is duser', load.traktEklemesiniDusur(liste, { mediaType: 'movie', mediaId: 1 }, kapsanan).map((j) => j.id).join() === 'sonradan');
 }
 
 T.H('e · Trakt beklerken kutuphane tazelenir; f · Trakt reddi ayri soylenir');

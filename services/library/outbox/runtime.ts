@@ -14,7 +14,7 @@ import { expandWatchedSeason, writeKaymakWatched, writeTraktWatched, readWatched
 import { logWarning, logError } from '../../../utils/errorLog';
 import { beklemeyiOku, kuyrukSeridi } from '../kuyrukSeridi';
 import { kuyrukKimligi } from '../kuyrukKimligi';
-import { kaymakaYazildi, type TraktHedefi, type TraktSilmeKimligi, type WatchedDraft } from './types';
+import { kaymakaYazildi, type SurenSilme, type TraktHedefi, type TraktSilmeKimligi, type WatchedDraft } from './types';
 import { izlemeYaziminiBildir } from '../izlemeBildirimi';
 
 let version = 0;
@@ -268,7 +268,8 @@ export type Silme = {
 
 /**
  * K-94 · Doğrudan silmelerin ortak kapısı. Sahip ve erişim çağrıldığı ANDA bellekten sabitlenir: web'de öbür sekme
- * diski başka hesaba çevirse de istek o hesaba yazamaz (Worker 412).
+ * diski başka hesaba çevirse de istek o hesaba yazamaz (Worker 412). Silme sürerken aynı içeriğe eklenen işaret
+ * KaymakTV'ye hemen, Trakt'a silme bitince gider; silme nasıl biterse bitsin bekletme kalkar.
  * `hedef` yoksa (akış kaydı yapımı tanımıyor) kuyruğa dokunulmaz.
  */
 export async function silmeIslemi<T>(hedef: TraktHedefi | null, is: (silme: Silme) => Promise<T>): Promise<T> {
@@ -278,9 +279,10 @@ export async function silmeIslemi<T>(hedef: TraktHedefi | null, is: (silme: Silm
   await flushWatchedOutbox();
   guncel.dogrula();
   if (!oturum || engine.current()?.owner !== oturum.owner) throw new Error('İşaretleme oturumu değişti.');
+  const suren = hedef && engine.silmeyeBasla(hedef);
   let dusme: Promise<void> | undefined;
   const dusur = (watchedAt?: string | null) =>
-    dusme ??= hedef ? traktiDusur({ ...hedef, watchedAt: watchedAt ?? undefined }) : Promise.resolve();
+    dusme ??= suren ? traktiDusur(suren, watchedAt ?? undefined) : Promise.resolve();
   try {
     return await is({
       sahip: oturum.owner, dusur,
@@ -297,13 +299,19 @@ export async function silmeIslemi<T>(hedef: TraktHedefi | null, is: (silme: Silm
     // Ekran önce geri alınıp hatayı göstersin; sonra kuyruktaki 412 ile aynı yol: kimlik ve disk yeniden okunur.
     if ((error as { status?: number })?.status === 412) setTimeout(() => { if (guncel()) sahipReddedildi(); }, 0);
     throw error;
+  } finally {
+    if (suren) void Promise.resolve(dusme).then(() => {
+      engine.silmeyiBitir(suren);
+      resumeWatchedOutbox();
+    });
   }
 }
 
-async function traktiDusur(hedef: TraktHedefi) {
+async function traktiDusur(suren: SurenSilme, watchedAt?: string) {
   const expected = oturumKusagi();
   try {
-    await engine.traktiDusur(hedef);
+    await starting?.promise.catch(() => {}); // erişim yenilendi, kuyruk diskten yeniden okunuyor
+    await engine.traktiDusur(suren, watchedAt);
   } catch (error) {
     if (expected === oturumKusagi()) logError('watchedOutbox.traktiDusur', error);
   }
@@ -326,4 +334,7 @@ export async function izlemeleriTazele(): Promise<boolean> {
   return false;
 }
 
-onOturumKusagiDegisti(stopWatchedOutbox);
+onOturumKusagiDegisti(() => {
+  stopWatchedOutbox();
+  engine.silmeleriBirak();
+});

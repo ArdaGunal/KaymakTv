@@ -13,6 +13,8 @@ export type OutboxSession = { owner: string; token: string; trakt: boolean; kiml
 export type TraktHedefi = { mediaType: 'show' | 'movie'; mediaId: number; season?: number; episode?: number; watchedAt?: string };
 /** Trakt'a giden silmenin kimliği: `erisim` `sahip`indir (`users.id`), diskten okunmaz. */
 export type TraktSilmeKimligi = { sahip: string; erisim: string };
+/** Süren silme. `kapsanan`: başlarken KaymakTV'ye yazılmış işler; hedefteki öbürleri Trakt'a silme bitince gider. */
+export type SurenSilme = { owner: string; hedef: TraktHedefi; kapsanan: ReadonlySet<string> };
 export const OUTBOX_PREFIX = 'kaymak-watched-outbox-v1:';
 
 export function validateJob(job: WatchedJob, owner: string): boolean {
@@ -51,15 +53,24 @@ export const kaymakaYazildi = (job: WatchedJob): boolean => job.parts.every((p) 
 export const izlemeIsiTamam = (job: WatchedJob): boolean =>
   kaymakaYazildi(job) && (!job.trakt || job.parts.every((p) => p.traktDone));
 
+const parcaUyar = (h: TraktHedefi) => (p: WatchedPart) => (h.season === undefined || p.season === h.season)
+  && (h.episode === undefined || p.episodes === '*' || !!p.episodes?.includes(h.episode));
+
+/** SAF — iş bu hedefin (yapım, sezon ya da bölüm) izlemesini taşıyor mu? */
+export const isHedefte = (job: WatchedJob, h: TraktHedefi): boolean =>
+  job.mediaType === h.mediaType && job.mediaId === h.mediaId && job.parts.some(parcaUyar(h));
+
 /**
  * SAF — kaldırılan izlemenin bekleyen Trakt eklemesini düşürür; yoksa sonradan Trakt'a yazılıp günlük akışla
- * geri gelirdi. Yalnız `okundu` işlere dokunur: öbürleri kaldırmadan SONRA işaretlenmiştir. Biten iş listeden çıkar.
+ * geri gelirdi. `kapsanan`: silme BAŞLARKEN var olan işler; sonradan işaretlenene dokunulmaz. Biten iş
+ * listeden çıkar.
  */
-export function traktEklemesiniDusur(jobs: WatchedJob[], h: TraktHedefi): WatchedJob[] {
-  const uyar = (p: WatchedPart) => !p.traktDone && (h.season === undefined || p.season === h.season)
-    && (h.episode === undefined || (Array.isArray(p.episodes) && p.episodes.includes(h.episode)));
-  let adaylar = jobs.filter((j) => j.okundu && j.trakt && j.mediaType === h.mediaType && j.mediaId === h.mediaId && j.parts.some(uyar));
-  if (h.watchedAt) adaylar = adaylar.filter((j) => Math.abs(Date.parse(j.watchedAt) - Date.parse(h.watchedAt!)) < 1000);
+export function traktEklemesiniDusur(jobs: WatchedJob[], h: TraktHedefi, kapsanan: ReadonlySet<string>): WatchedJob[] {
+  const hedefte = parcaUyar(h);
+  const uyar = (p: WatchedPart) => !!p.kaymakDone && !p.traktDone && hedefte(p)
+    && (h.episode === undefined || Array.isArray(p.episodes));
+  let adaylar = jobs.filter((j) => kapsanan.has(j.id) && j.okundu && isHedefte(j, h) && j.parts.some(uyar));
+  if (h.watchedAt) adaylar = enYakin(adaylar, Date.parse(h.watchedAt));
   if (!adaylar.length) return jobs;
   const secilen = new Set(adaylar.map((j) => j.id));
   return jobs.map((j) => !secilen.has(j.id) ? j : { ...j, parts: j.parts.map((p) => {
@@ -67,4 +78,19 @@ export function traktEklemesiniDusur(jobs: WatchedJob[], h: TraktHedefi): Watche
     const kalan = h.episode === undefined ? [] : (p.episodes as number[]).filter((e) => e !== h.episode);
     return kalan.length ? { ...p, episodes: kalan } : { ...p, traktDone: true };
   }) }).filter((j) => !secilen.has(j.id) || !izlemeIsiTamam(j));
+}
+
+/**
+ * Tek izleme silindi: en çok BİR iş. Kütüphane yanıtı damgayı aynen verir; akış kartınınki saniyeye kesilmiştir
+ * (`system_events.activity_at = date_trunc('second', …)`). Bu yüzden önce aynı saniye, sonra en yakın.
+ */
+function enYakin(jobs: WatchedJob[], an: number): WatchedJob[] {
+  const kesik = an % 1000 === 0;
+  const puan = (j: WatchedJob) => {
+    const at = Date.parse(j.watchedAt);
+    const uzak = Math.abs(at - an);
+    return kesik && uzak && Math.floor(at / 1000) * 1000 !== an ? uzak + 1000 : uzak;
+  };
+  const yakin = jobs.filter((j) => Math.abs(Date.parse(j.watchedAt) - an) < 1000).sort((a, b) => puan(a) - puan(b));
+  return yakin.slice(0, 1);
 }
