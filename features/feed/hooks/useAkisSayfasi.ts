@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useAuth } from '../../../context/AuthContext';
 import { onOturumKusagiDegisti, oturumKusagi } from '../../../services/auth/sessionEpoch';
@@ -10,6 +10,7 @@ import { useMyUserId } from './useMyUserId';
 import { useFeedDelete } from './useFeedDelete';
 import { useFeedRealtime } from './useFeedRealtime';
 import { useOneGelince } from './useOneGelince';
+import { ikiBolumBirlestir } from '../utils/ikiBolumBirlestir';
 import { akisBakisEkrani, akisBakisEkraniniOku, akisBakisiIste, akisUstteBildir } from '../services/akisBakis';
 
 // `ekranAcik`: Akış ekranı odakta mı (AKIS-BALON: sessiz bakış yalnız açık ekranda; kapalıyken işaret birikir).
@@ -103,8 +104,11 @@ export function useAkisSayfasi(kaynak: AkisKaynagi | null, yenilemeIzni = true, 
     if (sekme) akisUstteBildir(sekme, ustte);
   }, [sekme]);
 
+  // AKIS-IKI-BOLUM: art arda iki bölüm yalnız gösterimde tek kart; depo, disk ve imleç ham kalır.
+  const gosterilen = useMemo(() => ikiBolumBirlestir(durum.kartlar), [durum.kartlar]);
+
   return {
-    data: etkin ? durum.kartlar : [], kilitli, deleteActivity, onScroll, onUstteDegisti,
+    data: etkin ? gosterilen : [], kilitli, deleteActivity, onScroll, onUstteDegisti,
     isLoading: isLoading || etkin && durum.kaynak === 'yok' && !durum.hata,
     isRefreshing: durum.istek === 'ilk',
     isLoadingMore: durum.istek === 'devam',

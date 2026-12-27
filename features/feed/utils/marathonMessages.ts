@@ -5,12 +5,12 @@
  * Gelecekte yeni seviye veya mesaj eklemek için yalnızca bu dosyaya dokunmak yeterli.
  *
  * `count` HER ZAMAN farklı (tekilleştirilmiş) bölüm sayısıdır — ham satır
- * sayısı DEĞİL (bkz. akış kartı sözleşmesi). Alt sınır zaten
- * MARATHON_MIN_COUNT=3 ile garanti edildiği için bu fonksiyon 3'ün altında
- * bir `count` ile hiç çağrılmaz.
+ * sayısı DEĞİL (bkz. akış kartı sözleşmesi). Sunucu ≥3 bölümü toplar; art arda
+ * iki bölümü istemci birleştirir (`ikiBolumBirlestir`, K-91), `count` 2 de gelir.
+ * Tekil sistem kartı (1) bu fonksiyona hiç gelmez.
  *
  * Seviye kuralları (isSeasonCompleted kaldırıldı — sadece bölüm sayısına göre):
- *  Level 1 : count 3–4   ("Hız Turu")
+ *  Level 1 : count 2–4   ("Hız Turu"; 2 bölüm metni K-72 D2 ile kabul)
  *  Level 2 : count 5–7   ("Maratoncu")
  *  Level 3 : count >= 8  ("Sezon Fatihi")
  */

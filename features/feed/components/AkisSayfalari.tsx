@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { FlatList, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ArrowUp } from '../../../components/icons';
@@ -10,6 +10,7 @@ import TakipDavetKarti from './TakipDavetKarti';
 import { FeedRetryBanner } from './FeedListStates';
 import type { AkisSekmesi } from '../services/akisOku';
 import type { FeedItem } from '../types';
+import { ikiBolumBirlestir } from '../utils/ikiBolumBirlestir';
 
 // Akış: «Takip Ettiklerim · Topluluk» yan yana iki sayfa (v1.0.4 UI, kullanıcı
 // isteği 2026-12-21). Kaydırma kuralları ortak `KaydirmaliSekmeler`'de.
@@ -38,6 +39,8 @@ export default function AkisSayfalari({ secili, onSekmeDegisti, akis, isGuest, u
   const listeler = useRef<Partial<Record<AkisSekmesi, FlatList<FeedItem> | null>>>({});
   const digerSekme: AkisSekmesi = secili === 'takip' ? 'kesfet' : 'takip';
   const digerListe = useFeedStore((s) => s.listeler[digerSekme] ?? BOS_AKIS_LISTESI);
+  // Seçili sekme `useAkisSayfasi`'nden birleşik gelir; öteki sayfa da aynı gösterimle (AKIS-IKI-BOLUM).
+  const digerKartlar = useMemo(() => ikiBolumBirlestir(digerListe.kartlar), [digerListe.kartlar]);
 
   const { width } = useWindowDimensions();
   const masaustuWeb = Platform.OS === 'web' && width >= 768;
@@ -52,7 +55,7 @@ export default function AkisSayfalari({ secili, onSekmeDegisti, akis, isGuest, u
   const sayfa = (sekme: AkisSekmesi) => {
     const aktif = sekme === secili;
     const kilitli = isGuest && sekme === 'takip';
-    const kartlar = aktif ? akis.data : digerListe.kartlar;
+    const kartlar = aktif ? akis.data : digerKartlar;
     return (
       <AkisSayfasi
         sekme={sekme}

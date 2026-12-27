@@ -177,6 +177,8 @@ const TAKIMLAR = [
   { ad: 'ceviri', grup: 'arayuz', dosya: 'arayuz/ceviri.test.mjs', aciklama: 'DIL-01/03: her sistem t() anahtari TR+EN dosyalarinda var, TR/EN anahtar esitligi' },
   { ad: 'modal-geri', grup: 'arayuz', dosya: 'arayuz/modal-geri.test.mjs', aciklama: 'C7: her Modal Android geri tusuna yanit verir (onRequestClose)' },
   { ad: 'akis-realtime', grup: 'arayuz', dosya: 'arayuz/akis-realtime.test.mjs', aciklama: 'Iki INSERT aboneligi, misafir kapsami ve oturum kapanisi' },
+  { ad: 'akis-iki-bolum', grup: 'arayuz', dosya: 'arayuz/akis-iki-bolum.test.mjs', aciklama: 'K-91: art arda iki bolum yalniz gosterimde tek kart; depo/disk ham, balon birlesik ilk sayfada, silme iki kimlik' },
+  { ad: 'akis-iki-bolum-saglam', grup: 'arayuz', dosya: 'arayuz/akis-iki-bolum-saglam.test.mjs', aciklama: 'K-91 ekleri: 600 tohumlu rastgele liste, sunucu maratonuyla uyum, dar kural, etkilesimli kart, 6 sa siniri' },
   { ad: 'akis-balon', grup: 'arayuz', dosya: 'arayuz/akis-balon.test.mjs', aciklama: 'AKIS-BALON: balon yalniz gercekten yeni kartta; sessiz bakis karari, zamanlama, atma ve sessiz hata' },
   { ad: 'akis-balon-denetim', grup: 'arayuz', dosya: 'arayuz/akis-balon-denetim.test.mjs', aciklama: 'AKIS-BALON denetim: en ustte sekme basina; atilan bakis isareti geri koyar, hata/yenileme/oturum koymaz' },
   { ad: 'aciklama-dili', grup: 'arayuz', dosya: 'arayuz/aciklama-dili.test.mjs', aciklama: 'K-63/4: dizi/film detay aciklamasi uygulama dilinde, yoksa Ingilizce; ayni TMDB yaniti, ek istek yok' },

@@ -3,8 +3,9 @@ import { nativeColor } from '../../../constants/mobilePalette';
  * MarathonFeedCard — Gruplanmış Maraton Aktivitesi Kartı
  *
  * Normal FeedCard'ın yanında gösterilen özel kart.
- * Kullanıcının aynı diziden art arda (< 12h aralıklarla) izlediği ≥2 bölümü
- * tek, zengin bir kart olarak temsil eder.
+ * Kullanıcının aynı diziden art arda izlediği bölümleri tek, zengin bir kart olarak temsil eder:
+ * ≥3 bölümü sunucu toplar, art arda iki bölümü (≤ 6 sa, K-72 D5) istemci gösterimde birleştirir
+ * (`utils/ikiBolumBirlestir.ts`, K-91).
  *
  * Tasarım:
  * - Sol:  Kullanıcı avatarı (baş harf), level renginde kenarlık
@@ -117,7 +118,8 @@ export default function MarathonFeedCard({ activity, onDeleteActivity, detayda =
         </TouchableOpacity>
 
         {/* Dizi adı (tıklanabilir → dizi sayfası) + bölüm aralığı */}
-        <Text style={styles.subtitle} numberOfLines={1}>
+        {/* Dar ekranda bölüm aralığı kesilmesin: iki satıra kadar (K-72 eki). */}
+        <Text style={styles.subtitle} numberOfLines={2}>
           <Text style={styles.showNameLink} onPress={handlePressShow}>
             {showTitle}
           </Text>

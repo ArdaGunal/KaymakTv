@@ -1,10 +1,13 @@
 import { isMarathonActivity, type FeedItem } from '../types';
+import { ikiBolumBirlestir } from './ikiBolumBirlestir';
 
 // AKIS-BALON (v1.0.4) · Sessiz bakışın kararı: saf, ağsız, depo görmeden.
 // Balon yalnız gerçekten yeni kartta: başkalarına ait en üst UST_PENCERE kart içinde ekranda yüklü olmayan kart.
 // «Yüklü» kart kimliğiyle denetlenir, saatle değil: maraton büyüyünce saati değişir, kimliği değişmez; ilk
 // bölümü silinince kimliği kayar ama bölümlerinden biri ekranda yüklüdür. Kişinin kendi kartı balon açmaz.
 // Yeni kart yoksa ama ilk sayfa değiştiyse: en üstteyse sessizce tazelenir, aşağıdaysa hiçbir şey kıpırdamaz.
+// AKIS-IKI-BOLUM (K-72 D4): «yeni kart» birleşmiş ilk sayfada aranır; arkadaşın 2. bölümü ekrandaki 1. bölüm
+// kartına katılıyorsa balon çıkmaz (3 → 4 gibi). «Değişti» karşılaştırması ham kalır.
 
 export const UST_PENCERE = 5;
 
@@ -44,7 +47,7 @@ export function bakisKarari(
   enUstte: boolean,
 ): BakisKarari {
   const yuklu = yukluKimlikler(ekrandaki);
-  const baskalari = yeniIlkSayfa.filter((kart) => !sahip || kart.user.id !== sahip).slice(0, UST_PENCERE);
+  const baskalari = ikiBolumBirlestir(yeniIlkSayfa as FeedItem[]).filter((kart) => !sahip || kart.user.id !== sahip).slice(0, UST_PENCERE);
   if (baskalari.some((kart) => !yukluMu(kart, yuklu))) return 'balon';
   if (!ilkSayfaDegisti(yeniIlkSayfa, ekrandaki)) return 'dokunma';
   return enUstte ? 'sessiz-tazele' : 'dokunma';
