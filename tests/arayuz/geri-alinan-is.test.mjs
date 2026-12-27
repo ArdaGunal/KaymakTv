@@ -55,3 +55,11 @@ test("KaymakTV'ye yazılmamış başarısız iş silmede düşmez (bugünkü dav
   await TUR.bolum.tumu(s); await dur();
   assert.deepEqual(s.isler().map((j) => j.id), ['eski-1']);
 });
+
+test("yarısı KaymakTV'ye yazılmış başarısız iş: dizi silinince yazılan parça düşer, yazılmamış parça kalır", async (t) => {
+  const s = kur(t, { kaymak: { [B2]: [D1] }, trakt: {} });
+  s.gunlukYaz([eskiIs({ basarisiz: 409, feedDone: undefined, parts: [{ season: 1, episodes: [2], kaymakDone: true }, { season: 2, episodes: [1] }] })]);
+  await s.baslat();
+  await s.m.deleteMediaFromHistory(DIZI, 'show'); await dur();
+  assert.deepEqual(s.isler().map((j) => j.parts.map((p) => !!p.traktDone)), [[true, false]]);
+});

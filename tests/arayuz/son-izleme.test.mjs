@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { D1, D2, D3, DIZI, dur, F, B2, FILM, IKI, kur, tazelensin, TUR } from './silme-dunyasi.mjs';
+import { D1, D2, D3, DIZI, dur, F, B2, FILM, IKI, kur, SAHIP, tazelensin, TUR } from './silme-dunyasi.mjs';
 
 /** Ekrandaki sayıyı sunucudan bağımsız değiştirir (emniyet turunun Trakt sayısını yazması gibi). */
 const ekranda = (s, plays) => {
@@ -91,3 +91,23 @@ for (const oturum of ['google', 'trakt']) {
     assert.deepEqual([s.kaymakta(F), s.film(), takip], [0, 0, oturum === 'google' ? ['ekle'] : []]);
   });
 }
+
+test('google: sunucuda izleme kaldıysa film takibe geri eklenmez', async (t) => {
+  const s = await kur(t, { oturum: 'google' }).baslat();
+  const media = { ids: { trakt: FILM }, title: 'F' };
+  await s.m.toggleWatchlistStatus(FILM, 'movie', false, media); await dur();
+  await s.m.markMovieAsWatched(FILM, media); await dur();
+  s.kaymak.get(SAHIP).get(F).unshift(D1); // başka cihazdan gelen eski izleme
+  s.istekler.length = 0;
+  await TUR.film.son(s); await tazelensin();
+  assert.deepEqual([s.kaymakta(F), s.film(), s.say('/library/watchlist')], [1, 1, 0]);
+});
+
+test('film: ilk okuma düşerse bir kez daha denenir', async (t) => {
+  const s = await kur(t, { kaymak: IKI }).baslat();
+  ekranda(s, 1);
+  let dusen = 0;
+  s.workerDurumu = (i) => (i.yol === '/library/sync' && !dusen++ ? 502 : 0);
+  await TUR.film.son(s); await tazelensin();
+  assert.deepEqual([dusen > 1, s.film()], [true, 1]);
+});
