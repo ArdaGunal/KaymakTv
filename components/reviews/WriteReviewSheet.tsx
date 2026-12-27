@@ -277,7 +277,7 @@ export default function WriteReviewSheet({
           <Text style={styles.footnote}>
             {bolumSayfasi
               ? t('reviewPublishNoteEpisode', 'İncelemen bu bölümün sayfasında yayınlanır.')
-              : t('reviewPublishNote', 'İncelemen KaymakTV akışında yayınlanır.')}
+              : t('reviewPublishNote', 'İncelemen bu yapımın sayfasında yayınlanır.')}
           </Text>
         </View>
       </KeyboardAvoidingView>

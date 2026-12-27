@@ -237,7 +237,7 @@
   "reviewHintTooLong": "A review can be at most {{max}} characters.",
   "reviewHintTooShort": "A review must be at least {{min}} characters.",
   "reviewPlaceholder": "What did you think of this title?",
-  "reviewPublishNote": "Your review is published in the KaymakTV feed.",
+  "reviewPublishNote": "Your review is published on this title’s page.",
   "reviewPublishNoteEpisode": "Your review is published on this episode’s page.",
   "incelemeYayinlandi": "Your review is published.",
   "reviewTmdbPending": "Loading title details…",

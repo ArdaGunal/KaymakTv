@@ -180,6 +180,7 @@ const TAKIMLAR = [
   { ad: 'akis-iki-bolum', grup: 'arayuz', dosya: 'arayuz/akis-iki-bolum.test.mjs', aciklama: 'K-91: art arda iki bolum yalniz gosterimde tek kart; depo/disk ham, balon birlesik ilk sayfada, silme iki kimlik' },
   { ad: 'akis-iki-bolum-saglam', grup: 'arayuz', dosya: 'arayuz/akis-iki-bolum-saglam.test.mjs', aciklama: 'K-91 ekleri: 600 tohumlu rastgele liste, sunucu maratonuyla uyum, dar kural, etkilesimli kart, 6 sa siniri' },
   { ad: 'akis-gonderi-satir', grup: 'arayuz', dosya: 'arayuz/akis-gonderi-satir.test.mjs', aciklama: 'K-91: akis gonderisi 4 satiri gecince de kesilir (inceleme karti kuraliyla ayni)' },
+  { ad: 'inceleme-yayin-metni', grup: 'arayuz', dosya: 'arayuz/inceleme-yayin-metni.test.mjs', aciklama: 'K-91: inceleme penceresi "yapimin sayfasinda yayinlanir" (TR, EN, yedek)' },
   { ad: 'akis-balon', grup: 'arayuz', dosya: 'arayuz/akis-balon.test.mjs', aciklama: 'AKIS-BALON: balon yalniz gercekten yeni kartta; sessiz bakis karari, zamanlama, atma ve sessiz hata' },
   { ad: 'akis-balon-denetim', grup: 'arayuz', dosya: 'arayuz/akis-balon-denetim.test.mjs', aciklama: 'AKIS-BALON denetim: en ustte sekme basina; atilan bakis isareti geri koyar, hata/yenileme/oturum koymaz' },
   { ad: 'aciklama-dili', grup: 'arayuz', dosya: 'arayuz/aciklama-dili.test.mjs', aciklama: 'K-63/4: dizi/film detay aciklamasi uygulama dilinde, yoksa Ingilizce; ayni TMDB yaniti, ek istek yok' },

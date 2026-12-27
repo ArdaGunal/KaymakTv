@@ -239,7 +239,7 @@
   "reviewHintTooLong": "İnceleme en fazla {{max}} karakter olabilir.",
   "reviewHintTooShort": "İnceleme en az {{min}} karakter olmalı.",
   "reviewPlaceholder": "Bu yapım hakkında ne düşünüyorsun?",
-  "reviewPublishNote": "İncelemen KaymakTV akışında yayınlanır.",
+  "reviewPublishNote": "İncelemen bu yapımın sayfasında yayınlanır.",
   "reviewPublishNoteEpisode": "İncelemen bu bölümün sayfasında yayınlanır.",
   "incelemeYayinlandi": "İncelemen yayınlandı.",
   "reviewTmdbPending": "Yapım bilgisi yükleniyor…",
