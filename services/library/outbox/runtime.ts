@@ -310,4 +310,20 @@ async function traktiDusur(hedef: TraktHedefi) {
   if (expected === oturumKusagi()) resumeWatchedOutbox(); // öbür içeriklerin Trakt yazımı silmeyi beklemez
 }
 
+/**
+ * Sunucudaki gerçek izlemeler mağazaya yazılır (yerel sayıya güvenilmeyen geri almadan sonra). Okunamazsa `false`;
+ * sonraki işler bunun için bekletilmez, olağan eşitleme düzeltir.
+ */
+export async function izlemeleriTazele(): Promise<boolean> {
+  const guncel = oturumKorumasiniAl();
+  for (let deneme = 0; deneme < 2; deneme++) {
+    await starting?.promise.catch(() => {}); // erişim yenilendiyse kuyruk yeniden açılıyor
+    if (!guncel()) return false;
+    const expected = version;
+    if (await engine.oku() && expected === version) return true;
+  }
+  if (guncel()) logWarning('watchedOutbox.tazele', new Error('Geri almadan sonra izlemeler okunamadı.'));
+  return false;
+}
+
 onOturumKusagiDegisti(stopWatchedOutbox);

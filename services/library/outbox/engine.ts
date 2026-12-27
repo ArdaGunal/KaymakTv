@@ -33,6 +33,8 @@ export function createWatchedOutbox(ports: Ports) {
   let kilit: unknown;
   let counter = 0;
   let hataliIzlemeyiTazele = false;
+  /** İş olmasa da istenen tam okumalar (`oku`). */
+  const okuyacaklar = new Set<(okundu: boolean) => void>();
   const lock = <T>(work: () => Promise<T>): Promise<T> => {
     const task = serial.then(work);
     serial = task.then(() => {}, () => {});
@@ -189,7 +191,7 @@ export function createWatchedOutbox(ports: Ports) {
    */
   const kaymakaYaz = (): Promise<void> => {
     if (kaymakUcusu) return kaymakUcusu;
-    if (!session || !loaded || !hataliIzlemeyiTazele && !ekranda().length) return Promise.resolve();
+    if (!session || !loaded || !hataliIzlemeyiTazele && !okuyacaklar.size && !ekranda().length) return Promise.resolve();
     const s = session;
     const gen = generation;
     const run = async () => {
@@ -209,8 +211,18 @@ export function createWatchedOutbox(ports: Ports) {
             }
             continue;
           }
-          if (!hataliIzlemeyiTazele && !ekranda().some(kaymakaYazildi)) break;
-          await okuVeDus(s, gen);
+          const isIcin = hataliIzlemeyiTazele || ekranda().some(kaymakaYazildi);
+          const isteyenler = [...okuyacaklar]; // yalnız kendinden SONRA başlayan okuma sayılır
+          if (!isIcin && !isteyenler.length) break;
+          okuyacaklar.clear();
+          try {
+            await okuVeDus(s, gen);
+            isteyenler.forEach((bitti) => bitti(true));
+          } catch (error) {
+            isteyenler.forEach((bitti) => bitti(false));
+            // Yalnız istek içinse kuyruk hatası değildir: şerit beklemeye geçip sonraki işareti geciktirmesin.
+            if (isIcin) throw error;
+          }
         }
         if (valid(s, gen) && katalogsuz.size) throw katalogsuz.values().next().value;
       } catch (error) {
@@ -224,6 +236,17 @@ export function createWatchedOutbox(ports: Ports) {
     const promise = run().finally(() => { if (kaymakUcusu === promise) kaymakUcusu = null; });
     kaymakUcusu = promise;
     return promise;
+  };
+
+  /** Kuyrukta iş olmasa da tam okuma; okunamadıysa ya da oturum kapandıysa `false`. */
+  const oku = async (): Promise<boolean> => {
+    let sonuc: boolean | undefined;
+    const bitti = (okundu: boolean) => { sonuc = okundu; };
+    okuyacaklar.add(bitti);
+    try {
+      while (sonuc === undefined && session && loaded) await kaymakaYaz();
+    } catch { /* yazım hatası şeridindir */ } finally { okuyacaklar.delete(bitti); }
+    return sonuc === true;
   };
 
   /** 2. şerit · KaymakTV'ye yazılmış işlerin Trakt yazımı; sıralı (Trakt POST'u idempotent değil). */
@@ -319,7 +342,7 @@ export function createWatchedOutbox(ports: Ports) {
       bildir();
     });
   };
-  return { start, stop, enqueue, kaymakaYaz, traktaYaz, traktiDusur, retryFailed, discardFailed,
+  return { start, stop, enqueue, kaymakaYaz, traktaYaz, traktiDusur, retryFailed, discardFailed, oku,
     /** KaymakTV'ye yazılmamış iş kalmadı (Trakt şeridi ancak o zaman başlar). */
     yazimBitti: () => pending().every(kaymakaYazildi), kilit: () => kilit, kilidiYaz, current: () => session, pending: ekranda };
 }
