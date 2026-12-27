@@ -62,14 +62,14 @@ export const isHedefte = (job: WatchedJob, h: TraktHedefi): boolean =>
 
 /**
  * SAF — kaldırılan izlemenin bekleyen Trakt eklemesini düşürür; yoksa sonradan Trakt'a yazılıp günlük akışla
- * geri gelirdi. `kapsanan`: silme BAŞLARKEN var olan işler; sonradan işaretlenene dokunulmaz. Biten iş
- * listeden çıkar.
+ * geri gelirdi. `kapsanan`: silme BAŞLARKEN var olan işler; sonradan işaretlenene dokunulmaz. Yalnız KaymakTV'ye
+ * yazılmış parça düşer (Trakt'ın reddettiği iş dahil). Biten iş listeden çıkar.
  */
 export function traktEklemesiniDusur(jobs: WatchedJob[], h: TraktHedefi, kapsanan: ReadonlySet<string>): WatchedJob[] {
   const hedefte = parcaUyar(h);
   const uyar = (p: WatchedPart) => !!p.kaymakDone && !p.traktDone && hedefte(p)
     && (h.episode === undefined || Array.isArray(p.episodes));
-  let adaylar = jobs.filter((j) => kapsanan.has(j.id) && j.okundu && isHedefte(j, h) && j.parts.some(uyar));
+  let adaylar = jobs.filter((j) => kapsanan.has(j.id) && j.trakt && isHedefte(j, h) && j.parts.some(uyar));
   if (h.watchedAt) adaylar = enYakin(adaylar, Date.parse(h.watchedAt));
   if (!adaylar.length) return jobs;
   const secilen = new Set(adaylar.map((j) => j.id));

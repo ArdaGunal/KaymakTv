@@ -120,6 +120,7 @@ const TAKIMLAR = [
   { ad: 'silme-sahibi', grup: 'arayuz', dosya: 'arayuz/silme-sahibi.test.mjs', aciklama: 'K-94: dogrudan silmeler beklenenSahip tasir, 412 de Trakt silmesi gitmez, Trakt silmesi eylemin hesabiyla' },
   { ad: 'son-izleme', grup: 'arayuz', dosya: 'arayuz/son-izleme.test.mjs', aciklama: 'K-94: son izlemeyi geri al hicbir kosulda toplu silmeye donmez, ekran sunucuyla esitlenir' },
   { ad: 'silme-sirasi', grup: 'arayuz', dosya: 'arayuz/silme-sirasi.test.mjs', aciklama: 'K-94: silme surerken eklenen isaret korunur, Trakt a silmeden sonra gider; hizli dokunus, zorla kapatma' },
+  { ad: 'geri-alinan-is', grup: 'arayuz', dosya: 'arayuz/geri-alinan-is.test.mjs', aciklama: 'K-94: Trakt in reddettigi is geri almadan sonra yeniden gonderilmez; 1.0.3 kaydi' },
   { ad: 'takip-geri-gelir', grup: 'arayuz', dosya: 'arayuz/takip-geri-gelir.test.mjs', aciklama: 'K-85: son izleme kaldirilinca onceki takip geri gelir' },
   { ad: 'isaret-aktivite', grup: 'arayuz', dosya: 'arayuz/isaret-aktivite.test.mjs', aciklama: 'Isaretleme toplu ACK sonrasi yalniz acik kendi Aktivite listesi yenilenir' },
   { ad: 'kutuphane-yaniti', grup: 'arayuz', dosya: 'arayuz/kutuphane-yaniti.test.mjs', aciklama: 'v1.0.4 denetim: alani eksik yanit reddedilir, kirpilmis yanit eldeki ilerlemeyi azaltmaz' },
