@@ -1,107 +1,123 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'expo-router';
 import Head from 'expo-router/head';
+import { useFonts } from 'expo-font';
+import { Outfit_600SemiBold } from '@expo-google-fonts/outfit/600SemiBold';
 import { useTranslation } from 'react-i18next';
-import {
-  ArrowLeft, Calendar, ChevronDown, Download, ExternalLink, Repeat, Smartphone, Tv, Users,
-} from '../../components/icons';
+import { Calendar, Check, Globe, Users } from '../../components/icons';
 import { DownloadCSS } from '../../components/public/download.web.styles';
-import { PLAY_STORE_QR } from '../../components/public/download/playStoreQr';
+import AnaEkranaEkle from '../../components/public/download/AnaEkranaEkle';
+import { INSTAGRAM_URL, TIKTOK_URL } from '../../components/public/download/baglantilar';
+import { ziyaretciBul } from '../../components/public/download/cihaz';
+import { INDIRME_QR } from '../../components/public/download/indirmeQr';
+import { InstagramSimgesi, PlaySimgesi, TikTokSimgesi } from '../../components/public/download/Simgeler';
+import TelefonOnizleme from '../../components/public/download/TelefonOnizleme';
+import { MOBILE_PALETTE } from '../../constants/mobilePalette';
 import { ILETISIM_EPOSTA, PLAY_STORE_URL } from '../../utils/constants';
 
-const features = [
-  { Icon: Calendar, title: 'dlTrackingTitle', description: 'dlTrackingDescription' },
-  { Icon: Repeat, title: 'dlSyncTitle', description: 'dlSyncDescription' },
-  { Icon: Users, title: 'dlFeedTitle', description: 'dlFeedDescription' },
+const ozellikler = [
+  { Simge: Check, baslik: 'dlTrackingTitle', metin: 'dlTrackingDescription' },
+  { Simge: Calendar, baslik: 'dlUpcomingTitle', metin: 'dlUpcomingDescription' },
+  { Simge: Users, baslik: 'dlFeedTitle', metin: 'dlFeedDescription' },
 ] as const;
 
-const qrSize = PLAY_STORE_QR.rows.length + 8; // Four quiet modules on every side.
-const qrPath = PLAY_STORE_QR.rows.flatMap((row, y) =>
-  Array.from(row, (module, x) => module === '1' ? `M${x + 4} ${y + 4}h1v1h-1z` : ''),
+const qrBoyu = INDIRME_QR.rows.length + 8; // Her kenarda dört modül boşluk.
+const qrYolu = INDIRME_QR.rows.flatMap((satir, y) =>
+  Array.from(satir, (modul, x) => modul === '1' ? `M${x + 4} ${y + 4}h1v1h-1z` : ''),
 ).join('');
 
+/**
+ * Sosyal medyadan gelen ilk burayı görür ve çoğu telefondan gelir. Öne çıkan düğme cihaza göre:
+ * Android'de Google Play, iPhone'da ve bilgisayarda web. iPhone'da ana ekrana ekleme de anlatılır.
+ */
 export default function DownloadScreen() {
   const { t, i18n } = useTranslation('common');
+  useFonts({ Outfit_600SemiBold });
+  const [{ cihaz, uygulamaIci }] = useState(() => ziyaretciBul(navigator.userAgent, navigator.maxTouchPoints));
+  const ios = cihaz === 'ios';
+  const aciklama = t(ios ? 'dlIntroIphone' : 'dlIntro');
+
+  const play = (
+    <a key="play" className={`kt-dl-dugme${cihaz === 'android' ? ' kt-dl-ana' : ''}`} href={PLAY_STORE_URL}
+      target="_blank" rel="noopener noreferrer" aria-label={t('dlPlayLabel')}>
+      <PlaySimgesi /> {t('dlPlayButton')}
+    </a>
+  );
+  const web = (
+    <Link key="web" href="/" className={`kt-dl-dugme${cihaz === 'android' ? '' : ' kt-dl-ana'}`}>
+      <Globe size={18} aria-hidden /> {t('dlWebButton')}
+    </Link>
+  );
+  const appStore = (
+    <span key="ios" className="kt-dl-dugme kt-dl-yakinda">{t('dlAppStore')} <small>{t('dlSoon')}</small></span>
+  );
 
   return (
     <>
       <Head>
         <title>{t('dlPageTitle')}</title>
-        <meta name="description" content={t('dlIntro')} />
+        <meta name="description" content={aciklama} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content={MOBILE_PALETTE.background} />
+        {/* Safari'de «Ana Ekrana Ekle» diyen, sayfanın kısayolunu değil tam ekran siteyi alır
+            (`start_url: /`). `app/+html.tsx`'teki aynı etiketler tek sayfalık çıktıya girmiyor. */}
+        <link rel="manifest" href="/manifest.json" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content={t('dlBrand')} />
       </Head>
       <style>{DownloadCSS}</style>
-      <div className="kt-download" lang={i18n.resolvedLanguage}>
-        <header className="kt-download-header">
-          <div className="kt-download-shell">
-            <div className="kt-download-brand">
-              <span className="kt-download-mark"><Tv size={19} aria-hidden /></span>
-              {t('dlBrand')}
-            </div>
-            <Link href="/" className="kt-download-home">
-              <ArrowLeft size={16} aria-hidden /> {t('dlHome')}
-            </Link>
-          </div>
-        </header>
-
-        <main className="kt-download-shell kt-download-main">
-          <section className="kt-download-hero" aria-labelledby="dl-hero">
-            <div className="kt-download-hero-copy">
-              <div className="kt-download-platform">
-                <Smartphone size={16} aria-hidden /> {t('dlPlatform')}
+      <div className={`kt-dl kt-dl-${cihaz}`} lang={i18n.resolvedLanguage}>
+        <main className="kt-dl-sayfa">
+          <section className="kt-dl-ust" aria-labelledby="dl-baslik">
+            <div>
+              <div className="kt-dl-marka"><img src="/logo-138.png" alt="" width={46} height={46} /> {t('dlBrand')}</div>
+              <h1 id="dl-baslik">{t('dlHeadline')}</h1>
+              <p className="kt-dl-aciklama">{aciklama}</p>
+              <div className="kt-dl-dugmeler">
+                {cihaz === 'android' ? [play, web] : ios ? [web, appStore] : [web, play]}
               </div>
-              <h1 id="dl-hero">{t('dlHeadline')} <em>{t('dlHeadlineAccent')}</em></h1>
-              <p>{t('dlIntro')}</p>
-              <a className="kt-download-cta" href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
-                <Download size={20} aria-hidden />
-                {t('dlPlayButton')}
-                <ExternalLink size={15} aria-hidden />
-              </a>
+              {ios && <AnaEkranaEkle uygulamaIci={uygulamaIci} />}
+              {cihaz === 'bilgisayar' && (
+                <div className="kt-dl-qr">
+                  <svg viewBox={`0 0 ${qrBoyu} ${qrBoyu}`} shapeRendering="crispEdges" role="img" aria-label={t('dlQrLabel')}>
+                    <rect width={qrBoyu} height={qrBoyu} fill="white" />
+                    <path d={qrYolu} fill="black" />
+                  </svg>
+                  <div><b>{t('dlQrTitle')}</b>{t('dlQrCaption')}</div>
+                </div>
+              )}
             </div>
-            <figure className="kt-download-qr">
-              <svg className="kt-download-code" viewBox={`0 0 ${qrSize} ${qrSize}`}
-                shapeRendering="crispEdges" role="img" aria-label={t('dlQrLabel')}>
-                <rect width={qrSize} height={qrSize} fill="white" />
-                <path d={qrPath} fill="black" />
-              </svg>
-              <figcaption>{t('dlQrCaption')}</figcaption>
-            </figure>
+            <TelefonOnizleme />
           </section>
 
-          <section className="kt-download-features" aria-labelledby="dl-features">
-            <h2 id="dl-features">{t('dlFeaturesTitle')}</h2>
-            <div className="kt-download-grid">
-              {features.map(({ Icon, title, description }) => (
-                <article className="kt-download-card" key={title}>
-                  <span className="kt-download-icon"><Icon size={21} aria-hidden /></span>
-                  <div>
-                    <h3>{t(title)}</h3>
-                    <p>{t(description)}</p>
-                  </div>
-                </article>
+          <div className="kt-dl-alt">
+            <ul className="kt-dl-ozellikler">
+              {ozellikler.map(({ Simge, baslik, metin }) => (
+                <li key={baslik}>
+                  <Simge size={22} aria-hidden />
+                  <div><h2>{t(baslik)}</h2><p>{t(metin)}</p></div>
+                </li>
               ))}
-            </div>
-          </section>
+            </ul>
+            <section className="kt-dl-takip" aria-labelledby="dl-takip">
+              <h2 id="dl-takip">{t('dlFollowTitle')}</h2>
+              <div className="kt-dl-dugmeler">
+                <a className="kt-dl-dugme" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
+                  <InstagramSimgesi /> Instagram
+                </a>
+                <a className="kt-dl-dugme" href={TIKTOK_URL} target="_blank" rel="noopener noreferrer">
+                  <TikTokSimgesi /> TikTok
+                </a>
+              </div>
+            </section>
+          </div>
 
-          <section className="kt-download-faq" aria-labelledby="dl-faq">
-            <h2 id="dl-faq">{t('dlFaqTitle')}</h2>
-            <div className="kt-download-answers">
-              <details>
-                <summary>{t('dlLegacyQuestion')} <ChevronDown size={18} aria-hidden /></summary>
-                <p>{t('dlLegacyAnswer')}</p>
-              </details>
-              <details>
-                <summary>{t('dlAndroidQuestion')} <ChevronDown size={18} aria-hidden /></summary>
-                <p>{t('dlAndroidAnswer')}</p>
-              </details>
-              <details>
-                <summary>{t('dlContactQuestion')} <ChevronDown size={18} aria-hidden /></summary>
-                <p>
-                  <a href={`mailto:${ILETISIM_EPOSTA}`}>{t('dlContactEmail', { email: ILETISIM_EPOSTA })}</a>
-                </p>
-              </details>
-            </div>
-          </section>
+          <footer className="kt-dl-altbilgi">
+            <a href={`mailto:${ILETISIM_EPOSTA}`}>{t('dlContactEmail', { email: ILETISIM_EPOSTA })}</a>
+            <Link href="/gizlilik">{t('welcomePrivacy')}</Link>
+            <Link href="/kullanim-kosullari">{t('welcomeTerms')}</Link>
+          </footer>
         </main>
       </div>
     </>
