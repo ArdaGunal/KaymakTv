@@ -114,9 +114,9 @@ const require = createRequire(import.meta.url);
 const QRCode = require('qrcode-terminal/vendor/QRCode');
 const duzey = require('qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel');
 const qr = new QRCode(-1, duzey.M);
-qr.addData('https://kaymaktv.com/download');
+qr.addData('https://kaymaktv.com/indir');
 qr.make();
-T.ok('QR bu sayfanin adresini tasir', INDIRME_QR.address === 'https://kaymaktv.com/download'
+T.ok('QR /indir yonlendirme adresini tasir', INDIRME_QR.address === 'https://kaymaktv.com/indir'
   && INDIRME_QR.rows.length === qr.getModuleCount()
   && INDIRME_QR.rows.every((satir, y) => satir === INDIRME_QR.rows.map((_, x) => (qr.isDark(y, x) ? '1' : '0')).join('')));
 

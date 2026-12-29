@@ -254,6 +254,8 @@ app.use((req, res, next) => {
   next();
 });
 
+app.get('/indir', require('./server/indirYonlendir'));
+
 app.use(express.static(path.join(__dirname, 'dist'), {
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('index.html')) {
