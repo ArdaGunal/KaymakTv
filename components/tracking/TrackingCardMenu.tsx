@@ -33,6 +33,8 @@ interface TrackingCardMenuProps {
    * reddedilirse kullanıcıya görünür bir hata gösterir. */
   onToggleDropped: () => void | Promise<void>;
   style?: any;
+  /** Düğmenin ekran okuyucu adı (masaüstü web kartı). Verilmezse hiçbir şey değişmez. */
+  etiket?: string;
 }
 
 const MENU_WIDTH = 240;
@@ -67,7 +69,7 @@ const ROW_COUNT_TAM = 5; // Bırakılanlara Ekle, Listeye Ekle, Favorilere Ekle,
 // hale getirildi; geri alma, Kütüphane > "Gizlenenler / Bırakılanlar"
 // filtresinden ilgili yapımın detay sayfasına girip yapılır.
 const TrackingCardMenu = memo(
-  ({ id, title, mediaType, tmdbId, slug, onToggleDropped, style }: TrackingCardMenuProps) => {
+  ({ id, title, mediaType, tmdbId, slug, onToggleDropped, style, etiket }: TrackingCardMenuProps) => {
     const { t } = useTranslation(['media', 'common']);
     const paylasHedefi = usePaylasim();
     const { isGuest } = useAuth();
@@ -150,6 +152,7 @@ const TrackingCardMenu = memo(
       <>
         <TouchableOpacity
           ref={triggerRef}
+          {...(etiket ? { accessibilityRole: 'button' as const, accessibilityLabel: etiket } : null)}
           style={[styles.trigger, style]}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           onPress={(e: any) => {

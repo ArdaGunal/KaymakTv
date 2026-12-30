@@ -13,7 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import WebCarousel from '../../../components/web/WebCarousel';
 import { useRouter } from 'expo-router';
+import { useDetailLayout } from '../../../hooks/useDetailLayout';
 import { useResponsive } from '../../../hooks/useResponsive';
+import DizilerMasaustu from '../../../screens/DizilerMasaustu';
 import IndexMobile from '../../../screens/IndexMobile';
 import LoginPaywall from '../../../components/LoginPaywall';
 import { useDashboardData } from '../../../hooks/useDashboardData';
@@ -27,7 +29,13 @@ import { buyukBaslik } from '../../../utils/gorunenBaslik';
 import { nativeColor } from '../../../constants/mobilePalette';
 import { useUpcomingTab } from '../../../hooks/useUpcomingTab';
 
+/** ≥1024 px yeni masaüstü ekranı; altı (tablet ve telefon tarayıcısı) aşağıdaki eski ekran. */
 export default function DizilerScreenWeb() {
+  const { isDesktopWeb } = useDetailLayout();
+  return isDesktopWeb ? <DizilerMasaustu /> : <DizilerTablet />;
+}
+
+function DizilerTablet() {
   const { isDesktop } = useResponsive();
   const insets = useSafeAreaInsets();
   const router = useRouter();

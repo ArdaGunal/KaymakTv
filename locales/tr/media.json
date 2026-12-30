@@ -485,5 +485,11 @@
   "incelemeSirala": "Sırala",
   "incelemeEnYeni": "En yeni",
   "incelemeEnBegenilen": "En beğenilen",
-  "incelemePaylas": "Paylaş"
+  "incelemePaylas": "Paylaş",
+  "grupTumu": "Tümünü göster",
+  "grupDaralt": "Daralt",
+  "sonrakiAfisler": "Sonrakiler",
+  "oncekiAfisler": "Öncekiler",
+  "kartSecenekleri": "{{ad}}: seçenekler",
+  "izlediIsaretle": "{{ad}}: izledim olarak işaretle"
 }

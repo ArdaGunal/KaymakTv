@@ -203,6 +203,7 @@ const TAKIMLAR = [
   { ad: 'bitis', grup: 'arayuz', dosya: 'arayuz/bitis-ani.test.mjs', aciklama: '2.6.8 KUTLAMA-01 + BITIS-01: duyurulmus bolum varken bitis yok; kart yerinde mavi «bitti», pencere/konfeti yok' },
   { ad: 'bolum-seridi', grup: 'arayuz', dosya: 'arayuz/bolum-seridi.test.mjs', aciklama: 'Bolum isaretleme alt seridi: kalan sayisi, cift dokunus, kayit dusmesi, bitis ani, kart / hesap degisimi' },
   { ad: 'kart-yeri', grup: 'arayuz', dosya: 'arayuz/kart-yeri.test.mjs', aciklama: 'Takip karti: serit acikken liste oynamaz, sonra kart gorunur bicimde yukari kayar (telefon + web)' },
+  { ad: 'masaustu-web', grup: 'arayuz', dosya: 'arayuz/masaustu-web.test.mjs', aciklama: 'WEB-ARAYUZ-1: ust cubuk, Diziler ve Filmler (1024 ve ustu); isaretleme, hata/bos/misafir, sekme gecisi' },
   { ad: 'ara-verilenler', grup: 'arayuz', dosya: 'arayuz/ara-verilenler.test.mjs', aciklama: '2.6.5 madde 7: yeni cikan bolumu olan dizi Ara Verilenler\'e dusmez' },
   { ad: 'filtre-guncel', grup: 'arayuz', dosya: 'arayuz/filtre-guncel.test.mjs', aciklama: 'Dizi kutuphanesinde Guncel ve Bitirilenler, Google katalog tamamlama, sira ve rozet' },
   { ad: 'app-links', grup: 'arayuz', dosya: 'arayuz/app-links.test.mjs', aciklama: '2.6.5 madde 6: assetlinks.json + intentFilters paylasim yollarini kapsar' },

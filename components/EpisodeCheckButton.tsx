@@ -1,7 +1,7 @@
 import { akisYazimHataAnahtari } from '../features/feed/services/akisYazimHatasi';
 import { oturumKorumasiniAl } from '../services/auth/sessionEpoch';
 import React, { useRef, useState } from 'react';
-import { TouchableOpacity, StyleSheet } from 'react-native';
+import { TouchableOpacity, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { chooseAsync, notify } from '../utils/confirmDialog';
 import { Check } from './icons';
 import { useLibraryActions } from '../context/LibraryContext';
@@ -33,6 +33,9 @@ interface EpisodeCheckButtonProps {
   /** Takip kartları: kart hemen sıradaki bölüme geçer, «izlendi» bilgisini alt şerit
    *  verir (`store/bolumSeridiStore.ts`). Sezon listesi vermez, eskisi gibi kalır. */
   serit?: boolean;
+  /** Masaüstü web kartı: düğmenin boyu/rengi ve ekran okuyucu adı. Verilmezse hiçbir şey değişmez. */
+  style?: StyleProp<ViewStyle>;
+  etiket?: string;
 }
 
 // Checkmark'ın ekranda kalma süresi: göze çarpacak kadar, beklemeyi
@@ -49,6 +52,8 @@ export default function EpisodeCheckButton({
   iskeletSezonlar,
   showMedia,
   serit = false,
+  style,
+  etiket,
 }: EpisodeCheckButtonProps) {
   const [isSuccess, setIsSuccess] = useState(false);
   const [isFinishedLocal, setIsFinishedLocal] = useState(false);
@@ -196,7 +201,8 @@ export default function EpisodeCheckButton({
 
   return (
     <TouchableOpacity
-      style={[styles.checkButton, isSuccess && styles.checkButtonSuccess, kilitli && styles.kilitli]}
+      {...(etiket ? { accessibilityRole: 'button' as const, accessibilityLabel: etiket } : null)}
+      style={[style ? [styles.checkButton, style] : styles.checkButton, isSuccess && styles.checkButtonSuccess, kilitli && styles.kilitli]}
       onPress={handleCheckIn}
       // Şeritli kartta düğme «disabled» olmaz: olsaydı kilit süresindeki dokunuş alttaki
       // karta düşer ve sayfa açardı. Kilit `handleCheckIn` içinde.

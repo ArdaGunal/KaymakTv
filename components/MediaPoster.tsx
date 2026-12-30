@@ -12,6 +12,8 @@ interface MediaPosterProps {
   catalogPoster?: string | null;
   style?: StyleProp<ImageStyle | ViewStyle>;
   placeholderTextLines?: number;
+  /** Afiş yoksa ya da inmediyse çizilecek içerik (masaüstü web kartı). Verilmezse hiçbir şey değişmez. */
+  yedek?: React.ReactNode;
 }
 
 // Izgara/liste ekranlarında hücreler kaydırma sırasında sürekli mount/unmount
@@ -26,7 +28,7 @@ const initialStateFor = (tmdbId: number | undefined, type: 'show' | 'movie', dil
   return { imageUrl: null, isLoading: true };
 };
 
-const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, placeholderTextLines = 2 }: MediaPosterProps) => {
+const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, placeholderTextLines = 2, yedek }: MediaPosterProps) => {
   const { t, i18n } = useTranslation('common');
   const dil = dilKodu(i18n.language);
   const kapsam = useMemo(() => ({}), [tmdbId, type, catalogPoster, dil]);
@@ -36,6 +38,7 @@ const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, 
 
   const imageUrl = catalogPoster === undefined ? varsayilanAfis : catalogPoster;
   const isLoading = catalogPoster === undefined && varsayilanYukleniyor;
+  const [inmeyen, setInmeyen] = useState<string | null>(null);
 
   useEffect(() => {
     if (catalogPoster !== undefined || !tmdbId) return;
@@ -68,6 +71,9 @@ const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, 
     };
   }, [kapsam]);
 
+  if (yedek !== undefined && !isLoading && (!imageUrl || inmeyen === imageUrl)) return <>{yedek}</>;
+  if (yedek !== undefined && !imageUrl) return null;
+
   // Yükleniyorsa ve henüz URL yoksa (İskelet/Yükleniyor görünümü)
   if (isLoading && !imageUrl) {
     return (
@@ -87,6 +93,7 @@ const MediaPoster = memo(({ tmdbId, type = 'show', title, catalogPoster, style, 
         contentFit="cover"
         transition={250}
         cachePolicy="disk" // expo-image caching
+        onError={yedek === undefined ? undefined : () => setInmeyen(imageUrl)}
       />
     );
   }

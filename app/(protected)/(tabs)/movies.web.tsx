@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } 
 
 import MovieCard from '../../../components/movies/MovieCard';
 import SkeletonLoader from '../../../components/SkeletonLoader';
+import SyncErrorState from '../../../components/SyncErrorState';
 import { useAuth } from '../../../context/AuthContext';
 import { useKaymakYetenekleri } from '../../../hooks/useKaymakYetenekleri';
 import { useLibrarySelector, useLibraryActions } from '../../../context/LibraryContext';
@@ -10,7 +11,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import WebCarousel from '../../../components/web/WebCarousel';
 import { useRouter } from 'expo-router';
+import { useDetailLayout } from '../../../hooks/useDetailLayout';
 import { useResponsive } from '../../../hooks/useResponsive';
+import FilmlerMasaustu from '../../../screens/FilmlerMasaustu';
 import MoviesMobile from '../../../screens/MoviesMobile';
 import LoginPaywall from '../../../components/LoginPaywall';
 import { useMoviesDashboardData } from '../../../hooks/useMoviesDashboardData';
@@ -20,9 +23,15 @@ import { useAktarimGorunumu } from '../../../hooks/useAktarimGorunumu';
 import { nativeColor } from '../../../constants/mobilePalette';
 import { useUpcomingTab } from '../../../hooks/useUpcomingTab';
 import { useKutuphaneHazir } from '../../../hooks/useKutuphaneHazir';
-import { filmIskeletiMi } from '../../../utils/filmIskeleti';
+import { filmHataEkraniMi, filmIskeletiMi } from '../../../utils/filmIskeleti';
 
+/** ≥1024 px yeni masaüstü ekranı; altı (tablet ve telefon tarayıcısı) aşağıdaki eski ekran. */
 export default function MoviesScreenWeb() {
+  const { isDesktopWeb } = useDetailLayout();
+  return isDesktopWeb ? <FilmlerMasaustu /> : <FilmlerTablet />;
+}
+
+function FilmlerTablet() {
   const { isDesktop } = useResponsive();
   const router = useRouter();
 
@@ -40,11 +49,12 @@ export default function MoviesScreenWeb() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Katı seçici: yalnızca film dilimleri — showProgressMap vb. değiştiğinde bu ekran render OLMAZ.
-  const { watchlistMovies, calendarMovies, isMoviesLoading, hiddenMovieIds } = useLibrarySelector(s => ({
+  const { watchlistMovies, calendarMovies, isMoviesLoading, hiddenMovieIds, hasSyncError } = useLibrarySelector(s => ({
     watchlistMovies: s.watchlistMovies,
     calendarMovies: s.calendarMovies,
     isMoviesLoading: s.isMoviesLoading,
     hiddenMovieIds: s.hiddenMovieIds,
+    hasSyncError: s.hasSyncError,
   }));
   const { refreshLibrary, toggleHiddenFromProgress } = useLibraryActions();
 
@@ -63,6 +73,13 @@ export default function MoviesScreenWeb() {
   const iskelet = filmIskeletiMi({
     listeBos: renderedTab === 'yaklasan' ? groupedUpcomingMovies.length === 0 : watchlistMoviesList.length === 0,
     isMoviesLoading, kutuphaneHazir, oturumVar: !!accessToken,
+  });
+
+  // Eşitleme düşünce «film yok» denmez (telefonla aynı karar).
+  const hata = filmHataEkraniMi({
+    sekme: renderedTab === 'yaklasan' ? 'yaklasan' : 'izleme',
+    listeBos: renderedTab === 'yaklasan' ? groupedUpcomingMovies.length === 0 : watchlistMoviesList.length === 0,
+    isMoviesLoading, hasSyncError, aktarimSuruyor: aktarim.aktarimSuruyor,
   });
 
   const onRefresh = useCallback(async () => {
@@ -181,6 +198,8 @@ export default function MoviesScreenWeb() {
                 <SkeletonLoader width={180} height={270} borderRadius={8} />
              </View>
           </View>
+        ) : hata ? (
+          <SyncErrorState onRetry={refreshLibrary} />
         ) : renderedTab === 'yaklasan' ? (
           groupedUpcomingMovies.length > 0 ? (
             groupedUpcomingMovies.map(group => (

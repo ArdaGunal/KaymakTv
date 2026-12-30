@@ -20,5 +20,7 @@
   "clearFilters": "Clear",
   "filteredCount": "{{shown}} results · {{total}} total",
   "noMatchTitle": "No results found",
-  "noMatchText": "Try changing your search or the selected filters."
+  "noMatchText": "Try changing your search or the selected filters.",
+  "anaMenu": "Main menu",
+  "profilRozeti": "Profile, {{sayi}} new"
 }

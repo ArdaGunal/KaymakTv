@@ -4,10 +4,11 @@ import { usePathname, Link } from 'expo-router';
 import { Tv, Film, Compass, User, Settings, Users } from './icons';
 import { useTranslation } from 'react-i18next';
 import { MOBILE_PALETTE } from '../constants/mobilePalette';
+import { sekmeSeciliMi, sekmeYolu } from '../utils/sekmeYolu';
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const activePath = resolveSidebarPath(pathname);
+  const activePath = sekmeYolu(pathname);
   const { t } = useTranslation('navigation');
 
   const menuItems = [
@@ -26,7 +27,7 @@ export default function Sidebar() {
 
       <View style={styles.menuContainer}>
         {menuItems.map((item) => {
-          const isActive = activePath === item.path || activePath.startsWith(`${item.path}/`);
+          const isActive = sekmeSeciliMi(activePath, item.path);
           return (
             <Link key={item.path} href={item.path as any} asChild>
               <TouchableOpacity
@@ -54,22 +55,6 @@ export default function Sidebar() {
       </View>
     </View>
   );
-}
-
-/** Expo Router pathname'inden görünmeyen route gruplarını çıkarıp sekme yollarını eşler. */
-function resolveSidebarPath(pathname: string): string {
-  const pathOnly = pathname.split(/[?#]/, 1)[0] || '/';
-  const segments = pathOnly
-    .split('/')
-    .filter(Boolean)
-    .filter((segment) => !(segment.startsWith('(') && segment.endsWith(')')));
-  const path = `/${segments.join('/')}`;
-
-  if (path === '/show' || path.startsWith('/show/') || path === '/episode' || path.startsWith('/episode/')) {
-    return '/shows';
-  }
-  if (path === '/movie' || path.startsWith('/movie/')) return '/movies';
-  return path;
 }
 
 const styles = StyleSheet.create({

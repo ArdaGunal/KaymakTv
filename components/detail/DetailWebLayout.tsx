@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { UST_CUBUK } from '../masaustu/olculer';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
 import { COLUMN_GAP, DetailLayoutMetrics } from '../../hooks/useDetailLayout';
 
@@ -121,7 +122,8 @@ const styles = StyleSheet.create({
   railSticky: {
     position: 'sticky',
     top: 24,
-    maxHeight: 'calc(100vh - 48px)',
+    // Üst çubuk ekranın üstünü kapladığı için sütun o kadar kısalır; yoksa altı görünmezdi.
+    maxHeight: `calc(100vh - ${48 + UST_CUBUK}px)`,
     overflowY: 'auto',
   } as any,
 });
