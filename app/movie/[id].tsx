@@ -273,7 +273,7 @@ export default function MovieDetailScreen() {
     return (
       <View style={styles.container}>
         <Stack.Screen options={{ headerShown: false }} />
-        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 48 }}>
           <DetailWebLayout
             metrics={layout}
             backdrop={backdrop}

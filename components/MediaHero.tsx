@@ -19,6 +19,7 @@ import { getProgressBarColor } from '../utils/progressBarColor';
 import { useAppBack, useAppHome } from '../hooks/useAppBack';
 import { useFragmanAc } from '../hooks/useFragmanAc';
 import { useDetailLayout } from '../hooks/useDetailLayout';
+import SekmeBasligi from './SekmeBasligi';
 import MediaHeroWebView from './hero/MediaHeroWebView';
 import { deriveFollowStatus, resolveFollowAction } from '../utils/followStatus';
 import { styles, nativeStyles } from './MediaHero.styles';
@@ -194,6 +195,7 @@ export default function MediaHero({
 
   return (
     <View style={styles.container}>
+      <SekmeBasligi ad={gorunenBaslik(data, i18n.language)} />
       {isDesktopWeb ? (
         <MediaHeroWebView
           type={type}

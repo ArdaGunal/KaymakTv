@@ -10,19 +10,16 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import { useMisafirGirisIste } from '../../hooks/useMisafirGirisIste';
-import { oturumKorumasiniAl } from '../../services/auth/sessionEpoch';
-import { eylemHatasiniBildir } from '../../utils/eylemHatasi';
+import { useListeyeEkle } from '../../hooks/useListeyeEkle';
 import MediaPoster from '../MediaPoster';
 import { Star, Plus, Check } from '../icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useLibrarySelector, useLibraryActions } from '../../context/LibraryContext';
+import { useLibrarySelector } from '../../context/LibraryContext';
 import { generateMediaSlug } from '../../utils/slugHelper';
 import PosterGridSkeleton from '../skeletons/PosterGridSkeleton';
 import { formatRating } from '../../utils/formatRating';
 import { getMediaFollowStatus } from '../../utils/followStatus';
-import { useAuth } from '../../context/AuthContext';
 import { gorunenBaslik } from '../../utils/gorunenBaslik';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
 // ─── Poster Grid Card ───────────────────────────────────────────────────────
@@ -42,9 +39,6 @@ const GridCard = memo(({ data, cardWidth }: GridCardProps) => {
     hiddenShowIds: s.hiddenShowIds,
     hiddenMovieIds: s.hiddenMovieIds,
   }));
-  const { toggleWatchlistStatus } = useLibraryActions();
-  const { isGuest } = useAuth();
-  const girisIste = useMisafirGirisIste();
   const { i18n } = useTranslation(['media', 'common']);
 
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -89,26 +83,10 @@ const GridCard = memo(({ data, cardWidth }: GridCardProps) => {
     }
   };
 
-  // 🔴 M419 — `ShowCard.tsx`'in İKİZİ; üç kusuru vardı ve orada yoktu:
-  // (1) misafir kapısı yok → misafir yanlış teşhisli hata görüyordu,
-  // (2) `await`/`catch` yok → mutasyon throw edince YAKALANMAYAN promise
-  //     reddi oluyor, kullanıcı HİÇBİR geri bildirim almıyordu (AI_RULES §2:
-  //     sessiz başarısızlık yasak),
-  // (3) çift basış koruması yok (M416'da ShowCard'a eklenmişti).
-  const busyRef = useRef(false);
-  const handleWatchlist = async (e: any) => {
+  const ekle = useListeyeEkle({ media, type, isWatchlisted, isWatched });
+  const handleWatchlist = (e: any) => {
     e.stopPropagation?.();
-    if (isGuest) return girisIste();
-    if (!traktId || isWatched || busyRef.current) return;
-    busyRef.current = true;
-    const guncel = oturumKorumasiniAl();
-    try {
-      await toggleWatchlistStatus(traktId, type, isWatchlisted, media);
-    } catch (error) {
-      if (guncel()) eylemHatasiniBildir(error);
-    } finally {
-      busyRef.current = false;
-    }
+    void ekle();
   };
 
   return (

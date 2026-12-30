@@ -116,9 +116,11 @@ await aramaYenilemesi;
 T.ok('Arama yenilemesi iki istek de bitince, biri dusse bile kapanir', digeriBekleniyor && !kesfet().refreshing);
 R.ayir();
 const kart = fs.readFileSync(path.join(KOK, 'components', 'ShowCard.tsx'), 'utf8');
-const izgara = fs.readFileSync(path.join(KOK, 'components', 'explore', 'ExploreWebGrid.tsx'), 'utf8');
+// Webin iki Keşfet kartı da aynı kancayı kullanır.
+const izgara = fs.readFileSync(path.join(KOK, 'hooks', 'useListeyeEkle.ts'), 'utf8');
+const webKartlari = ['explore/ExploreWebGrid', 'masaustu/KesfetAfisi'].map((d) => fs.readFileSync(path.join(KOK, 'components', d + '.tsx'), 'utf8'));
 T.ok('Iki "+" dugmesinde de misafir kapisi var',
-  /isGuest/.test(kart) && /isGuest/.test(izgara));
+  /isGuest/.test(kart) && /isGuest/.test(izgara) && webKartlari.every((k) => /useListeyeEkle\(\{ media, type/.test(k) && !/toggleWatchlistStatus/.test(k)));
 T.ok('Web ikizi artik await + catch + busyRef',
   /await toggleWatchlistStatus/.test(izgara) && /busyRef/.test(izgara) && /catch \(error\)/.test(izgara));
 const mut = fs.readFileSync(path.join(KOK, 'services', 'library', 'mutations', 'progress.ts'), 'utf8');

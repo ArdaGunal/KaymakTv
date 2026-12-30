@@ -499,5 +499,6 @@
   "sonrakiAfisler": "Next",
   "oncekiAfisler": "Previous",
   "kartSecenekleri": "{{ad}}: options",
-  "izlediIsaretle": "{{ad}}: mark as watched"
+  "izlediIsaretle": "{{ad}}: mark as watched",
+  "aramaSonuclari": "Results for “{{aranan}}”"
 }

@@ -12,11 +12,18 @@ import AkisSayfalari from '../../../features/feed/components/AkisSayfalari';
 import ScreenHeader from '../../../components/ScreenHeader';
 import { useAkisSayfasi } from '../../../features/feed/hooks/useAkisSayfasi';
 import type { AkisSekmesi } from '../../../features/feed/services/akisOku';
+import AkisMasaustu from '../../../screens/AkisMasaustu';
+import { useDetailLayout } from '../../../hooks/useDetailLayout';
 import { useAuth } from '../../../context/AuthContext';
 
 const DESKTOP_BREAKPOINT = 768;
 
+/** Masaüstü web (≥1024) iki sütunlu kendi yerleşimini kullanır; telefon, tablet ve dar web bu dosyadakini. */
 export default function FeedScreen() {
+  return useDetailLayout().isDesktopWeb ? <AkisMasaustu /> : <AkisEkrani />;
+}
+
+function AkisEkrani() {
   const { t } = useTranslation(['navigation', 'feed']);
   const { accessToken, isGuest } = useAuth();
   const [secim, setSecim] = useState<AkisSekmesi | null>(null);

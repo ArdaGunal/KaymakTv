@@ -18,6 +18,8 @@ import ScreenHeader from '../../../components/ScreenHeader';
 import KaydirmaliSekmeler from '../../../components/KaydirmaliSekmeler';
 import ExploreWebGrid from '../../../components/explore/ExploreWebGrid';
 import KesfetListesi from '../../../components/explore/KesfetListesi';
+import KesfetMasaustu from '../../../screens/KesfetMasaustu';
+import { useDetailLayout } from '../../../hooks/useDetailLayout';
 import { useExplore } from '../../../hooks/useExplore';
 import { useShowProgressStatuses } from '../../../hooks/useTrackingShows';
 import { useAuth } from '../../../context/AuthContext';
@@ -29,7 +31,14 @@ const DESKTOP_BREAKPOINT = 768;
 // Bu kadar aşağı kaydırılınca "Yukarı Çık" butonu belirir.
 const SCROLL_TOP_THRESHOLD = 240;
 
+/** Masaüstü web (≥1024) kendi yerleşimini kullanır; telefon, tablet ve dar web bu dosyadaki ekranı. */
 export default function ExploreScreen() {
+  const { isDesktopWeb } = useDetailLayout();
+  const { accessToken, isGuest } = useAuth();
+  return isDesktopWeb && (accessToken || isGuest) ? <KesfetMasaustu /> : <KesfetEkrani />;
+}
+
+function KesfetEkrani() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;

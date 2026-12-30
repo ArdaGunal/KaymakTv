@@ -13,15 +13,17 @@ interface LoginPaywallProps {
   // korunur (geriye dönük uyumlu, mevcut çağıranlar hiç değişmez).
   title?: string;
   buttonLabel?: string;
+  /** Masaüstü web: sayfanın kendi zemini görünür, üstüne koyu katman çizilmez. */
+  saydam?: boolean;
 }
 
-export default function LoginPaywall({ message, title, buttonLabel }: LoginPaywallProps) {
+export default function LoginPaywall({ message, title, buttonLabel, saydam = false }: LoginPaywallProps) {
   const { t } = useTranslation('common');
   const router = useRouter();
 
   return (
     <View style={styles.container}>
-      <View style={styles.overlay} />
+      {!saydam && <View style={styles.overlay} />}
       <View style={styles.card}>
         <View style={styles.iconContainer}>
           <Lock size={32} color={nativeColor('steel', "#3b82f6")} />

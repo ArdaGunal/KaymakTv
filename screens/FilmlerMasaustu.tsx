@@ -2,6 +2,7 @@ import React, { useCallback, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import LoginPaywall from '../components/LoginPaywall';
+import SekmeBasligi from '../components/SekmeBasligi';
 import SyncErrorState from '../components/SyncErrorState';
 import BosKutuphane from '../components/library/BosKutuphane';
 import AfisIzgarasi from '../components/masaustu/AfisIzgarasi';
@@ -22,7 +23,7 @@ import { groupByDateGroup } from '../utils/groupByDateGroup';
 
 /** Filmler · masaüstü web (≥1024). Veri ve kurallar telefonla aynı kancalardan; yalnız yerleşim farklı. */
 export default function FilmlerMasaustu() {
-  const { t, i18n } = useTranslation(['media', 'common']);
+  const { t, i18n } = useTranslation(['media', 'common', 'navigation']);
   const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
   const { accessToken, isGuest } = useAuth();
   const { kutuphane } = useKaymakYetenekleri();
@@ -45,9 +46,10 @@ export default function FilmlerMasaustu() {
   if (isGuest || !kutuphane) {
     return (
       <View style={styles.zemin}>
+        <SekmeBasligi ad={t('navigation:movies')} />
         {isGuest
-          ? <LoginPaywall message={t('loginToSeeCalendar')} />
-          : <LoginPaywall title={t('common:connectTraktTitle')} message={t('common:connectTraktDesc')} buttonLabel={t('common:connectTraktButton')} />}
+          ? <LoginPaywall saydam message={t('loginToSeeCalendar')} />
+          : <LoginPaywall saydam title={t('common:connectTraktTitle')} message={t('common:connectTraktDesc')} buttonLabel={t('common:connectTraktButton')} />}
       </View>
     );
   }
@@ -59,7 +61,13 @@ export default function FilmlerMasaustu() {
   const hata = filmHataEkraniMi({ sekme: yaklasan ? 'yaklasan' : 'izleme', listeBos, isMoviesLoading, hasSyncError, aktarimSuruyor: aktarim.aktarimSuruyor });
 
   return (
-    <MasaustuSayfa secili={activeTab} onSec={handleTabChange}>
+    <MasaustuSayfa
+      baslik={t('navigation:movies')}
+      sekmeler={[{ anahtar: 'izleme', ad: t('watchlistTab') }, { anahtar: 'yaklasan', ad: t('upcomingTab') }]}
+      secili={activeTab}
+      onSec={handleTabChange}
+      bant
+    >
       {iskelet ? <MasaustuIskelet />
         : hata ? <SyncErrorState onRetry={refreshLibrary} />
           : listeBos ? <BosKutuphane tur="film" sekme={yaklasan ? 'yaklasan' : 'izleme'} />

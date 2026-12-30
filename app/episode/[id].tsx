@@ -29,6 +29,7 @@ import { useEpisodeActions } from '../../hooks/useEpisodeActions';
 import { useShowDetail } from '../../hooks/useShowDetail';
 import ExpandableText from '../../components/ExpandableText';
 import { useDetailLayout } from '../../hooks/useDetailLayout';
+import SekmeBasligi from '../../components/SekmeBasligi';
 import DetailWebLayout from '../../components/detail/DetailWebLayout';
 import SeasonsRailWeb from '../../components/detail/SeasonsRailWeb';
 import { sezonEvreniKur } from '../../utils/sezonEvreni';
@@ -217,7 +218,8 @@ export default function EpisodeDetailScreen() {
 
     return (
       <View style={styles.container}>
-        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 48 }}>
+        <SekmeBasligi ad={`${showName} · ${title}`} />
+        <ScrollView ref={yorumOdagi.scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 48 }}>
           <DetailWebLayout
             metrics={layout}
             backdrop={showBackdrop}
@@ -293,6 +295,7 @@ export default function EpisodeDetailScreen() {
   // ── MOBIL (ve dar web) — YERLESIM DEGISTIRILMEDI ──────────────────────
   return (
     <View style={styles.container}>
+      <SekmeBasligi ad={`${showName} · ${title}`} />
       <DetayKaydirma scrollRef={yorumOdagi.scrollRef} paylas={actions.share} bounces={false}>
         <EpisodeHeroMobile
           stillUrl={stillUrl}

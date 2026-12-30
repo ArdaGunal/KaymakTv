@@ -491,5 +491,6 @@
   "sonrakiAfisler": "Sonrakiler",
   "oncekiAfisler": "Öncekiler",
   "kartSecenekleri": "{{ad}}: seçenekler",
-  "izlediIsaretle": "{{ad}}: izledim olarak işaretle"
+  "izlediIsaretle": "{{ad}}: izledim olarak işaretle",
+  "aramaSonuclari": "“{{aranan}}” için sonuçlar"
 }
