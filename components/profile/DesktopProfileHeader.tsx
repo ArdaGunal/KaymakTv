@@ -16,11 +16,14 @@ export default function DesktopProfileHeader({
   followersCount,
   followingCount,
   kaymakNo,
+  genis = false,
 }: {
   profile: any;
   followersCount: number;
   followingCount: number;
   kaymakNo: number | null;
+  /** ≥1024 masaüstü sayfası: yazılar ve resim büyük. */
+  genis?: boolean;
 }) {
   const { t } = useTranslation('media');
   const router = useRouter();
@@ -30,18 +33,18 @@ export default function DesktopProfileHeader({
   return (
     <View style={desktopHeaderStyles.container}>
       {/* Avatar */}
-      <Avatar url={avatarUrl} ad={profile.username} size={80} halka />
+      <Avatar url={avatarUrl} ad={profile.username} size={genis ? 100 : 80} halka />
 
       {/* Orta Kolon: ad (+ farklıysa @kullanıcı adı) — 1.0.1 Dal 2; Kaymak numarası «Profilim»de. */}
       <View style={desktopHeaderStyles.identityCol}>
         <ProfilAdBlogu
           name={profile.name}
           username={profile.username}
-          baslikStili={desktopHeaderStyles.name}
-          altStili={desktopHeaderStyles.handle}
+          baslikStili={[desktopHeaderStyles.name, genis && genisStil.ad]}
+          altStili={[desktopHeaderStyles.handle, genis && genisStil.kullaniciAdi]}
         />
         {!!profile.about && (
-          <Text style={desktopHeaderStyles.bio} numberOfLines={2}>
+          <Text style={[desktopHeaderStyles.bio, genis && genisStil.hakkinda]} numberOfLines={2}>
             {profile.about}
           </Text>
         )}
@@ -55,8 +58,8 @@ export default function DesktopProfileHeader({
             activeOpacity={0.7}
             onPress={() => router.push({ pathname: '/user/me/network', params: { type: 'followers' } })}
           >
-            <Text style={desktopHeaderStyles.statValue}>{followersCount}</Text>
-            <Text style={desktopHeaderStyles.statLabel}>{t('profileFollowers', 'Takipçi')}</Text>
+            <Text style={[desktopHeaderStyles.statValue, genis && genisStil.sayi]}>{followersCount}</Text>
+            <Text style={[desktopHeaderStyles.statLabel, genis && genisStil.sayiAdi]}>{t('profileFollowers', 'Takipçi')}</Text>
           </TouchableOpacity>
 
           <View style={desktopHeaderStyles.statDivider} />
@@ -66,22 +69,22 @@ export default function DesktopProfileHeader({
             activeOpacity={0.7}
             onPress={() => router.push({ pathname: '/user/me/network', params: { type: 'following' } })}
           >
-            <Text style={desktopHeaderStyles.statValue}>{followingCount}</Text>
-            <Text style={desktopHeaderStyles.statLabel}>{t('profileFollowing', 'Takip Edilen')}</Text>
+            <Text style={[desktopHeaderStyles.statValue, genis && genisStil.sayi]}>{followingCount}</Text>
+            <Text style={[desktopHeaderStyles.statLabel, genis && genisStil.sayiAdi]}>{t('profileFollowing', 'Takip Edilen')}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={desktopHeaderStyles.actionRow}>
           <TouchableOpacity
-            style={desktopHeaderStyles.editBtn}
+            style={[desktopHeaderStyles.editBtn, genis && genisStil.dugme]}
             onPress={() => router.push('/(protected)/profile/edit')}
             activeOpacity={0.85}
           >
-            <Text style={desktopHeaderStyles.editBtnText}>
+            <Text style={[desktopHeaderStyles.editBtnText, genis && genisStil.dugmeMetni]}>
               {t('editProfile', 'Profili Düzenle')}
             </Text>
           </TouchableOpacity>
-          <ProfilPaylasDugmesi kaymakNo={kaymakNo} boyut={38} />
+          <ProfilPaylasDugmesi kaymakNo={kaymakNo} boyut={genis ? 44 : 38} />
         </View>
       </View>
     </View>
@@ -106,6 +109,16 @@ export function DesktopProfileHeaderSkeleton() {
     </View>
   );
 }
+
+const genisStil = StyleSheet.create({
+  ad: { fontSize: 28 },
+  kullaniciAdi: { color: MOBILE_PALETTE.muted, fontSize: 16 },
+  hakkinda: { fontSize: 16, lineHeight: 23, maxWidth: 620 },
+  sayi: { fontSize: 23 },
+  sayiAdi: { fontSize: 15 },
+  dugme: { height: 44 },
+  dugmeMetni: { fontSize: 15.5 },
+});
 
 // ─── Stiller (yalnız bu dosyada) ────────────────────────────────────────────
 const desktopHeaderStyles = StyleSheet.create({

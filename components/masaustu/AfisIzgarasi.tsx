@@ -7,7 +7,7 @@ import { hareketAzaltilsinMi } from '../../utils/hareketAzalt';
 import { MOBILE_PALETTE } from '../../constants/mobilePalette';
 import DevamIsareti from './DevamIsareti';
 import { isaret } from './MasaustuStili';
-import { ARALIK, useAfisSutunu } from './olculer';
+import { ARALIK, useKartSutunu } from './olculer';
 
 /** Kayan kabın çevresindeki pay. */
 const PAY = 4;
@@ -17,13 +17,19 @@ interface Props<T> {
   ciz: (oge: T) => React.ReactElement;
   /** Tek sıra durur, sığmayanlar yana kayar. Yoksa hepsi alt alta. */
   kayan?: boolean;
+  /** 16:9 kartların sütun sayısı kullanılır. */
+  yatay?: boolean;
+  /** Alt alta düzende yalnız ilk şu kadar sıra çizilir. */
+  satir?: number;
+  /** Parça parça değil hepsi çizilir (liste zaten sayfa sayfa geliyorsa). */
+  hepsi?: boolean;
 }
 
-/** Afişler: tek kayan sıra ya da bütün liste. İkisi aynı kap olduğu için geçişte kartlar yeniden kurulmaz. */
-export default function AfisIzgarasi<T extends { id: number | string }>({ liste, ciz, kayan = false }: Props<T>) {
+/** Kartlar: tek kayan sıra ya da alt alta liste. İkisi aynı kap olduğu için geçişte kartlar yeniden kurulmaz. */
+export default function AfisIzgarasi<T extends { id: number | string }>({ liste, ciz, kayan = false, yatay = false, satir, hepsi = false }: Props<T>) {
   const { t } = useTranslation('media');
-  const sutun = useAfisSutunu();
-  const { gorunen, dahasiVar, dahaCiz } = useKademeliListe(liste, sutun * 3, sutun * 3);
+  const sutun = useKartSutunu(yatay);
+  const { gorunen, dahasiVar, dahaCiz } = useKademeliListe(satir ? liste.slice(0, satir * sutun) : liste, hepsi ? Infinity : sutun * 3, sutun * 3);
   const kap = useRef<View>(null);
   const [oklar, setOklar] = useState({ sol: false, sag: false });
 

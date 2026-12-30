@@ -38,7 +38,7 @@ function FilmAfisi({ data, onToggleDropped }: Props) {
       slug={data.slug}
       ad={ad}
       adres={filmAdresi(data)}
-      satirlar={data.year ? [{ metin: String(data.year) }] : []}
+      yil={data.year}
       bitti={data.bitti}
       film={data.raw}
       onToggleDropped={onToggleDropped}

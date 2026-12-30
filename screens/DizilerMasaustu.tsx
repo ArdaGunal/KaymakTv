@@ -2,6 +2,7 @@ import React, { useCallback, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import LoginPaywall from '../components/LoginPaywall';
+import SekmeBasligi from '../components/SekmeBasligi';
 import SyncErrorState from '../components/SyncErrorState';
 import BosKutuphane from '../components/library/BosKutuphane';
 import KartKaymasiWeb from '../components/tracking/KartKaymasiWeb';
@@ -24,11 +25,14 @@ import type { TrackingCategoryKey } from '../store/tracking/useTrackingStore';
 import { gorunenBaslik } from '../utils/gorunenBaslik';
 import { groupByDateGroup } from '../utils/groupByDateGroup';
 
-const GRUPLAR: TrackingCategoryKey[] = ['upNext', 'paused', 'notStarted'];
+/** İzlenenler yatay kartla iki sıra, ara verilenler tek kayan sıra; başlanmayanlar afişle. */
+const GRUPLAR: { ad: TrackingCategoryKey; yatay?: boolean; satir?: number }[] = [
+  { ad: 'upNext', yatay: true, satir: 2 }, { ad: 'paused', yatay: true }, { ad: 'notStarted' },
+];
 
 /** Diziler · masaüstü web (≥1024). Veri ve kurallar telefonla aynı kancalardan; yalnız yerleşim farklı. */
 export default function DizilerMasaustu() {
-  const { t, i18n } = useTranslation(['media', 'common']);
+  const { t, i18n } = useTranslation(['media', 'common', 'navigation']);
   const { activeTab, renderedTab, handleTabChange } = useUpcomingTab();
   const { isGuest } = useAuth();
   const { kutuphane } = useKaymakYetenekleri();
@@ -71,9 +75,10 @@ export default function DizilerMasaustu() {
   if (isGuest || !kutuphane) {
     return (
       <View style={styles.zemin}>
+        <SekmeBasligi ad={t('navigation:shows')} />
         {isGuest
-          ? <LoginPaywall message={t('loginToSeeShowsCalendar')} />
-          : <LoginPaywall title={t('common:connectTraktTitle')} message={t('common:connectTraktDesc')} buttonLabel={t('common:connectTraktButton')} />}
+          ? <LoginPaywall saydam message={t('loginToSeeShowsCalendar')} />
+          : <LoginPaywall saydam title={t('common:connectTraktTitle')} message={t('common:connectTraktDesc')} buttonLabel={t('common:connectTraktButton')} />}
       </View>
     );
   }
@@ -84,14 +89,20 @@ export default function DizilerMasaustu() {
   const hata = listeBos && s.hasSyncError && !aktarim.aktarimSuruyor;
 
   return (
-    <MasaustuSayfa secili={activeTab} onSec={handleTabChange}>
-      {yukleniyor ? <MasaustuIskelet baslikli={!yaklasan} />
+    <MasaustuSayfa
+      baslik={t('navigation:shows')}
+      sekmeler={[{ anahtar: 'izleme', ad: t('watchlistTab') }, { anahtar: 'yaklasan', ad: t('upcomingTab') }]}
+      secili={activeTab}
+      onSec={handleTabChange}
+      bant
+    >
+      {yukleniyor ? <MasaustuIskelet yatay={!yaklasan} />
         : hata ? <SyncErrorState onRetry={refreshLibrary} />
           : listeBos ? <BosKutuphane tur="dizi" sekme={yaklasan ? 'yaklasan' : 'izleme'} />
             : yaklasan ? <YaklasanListesi tur="show" gruplar={gruplar} />
               : (
                 <KartKaymasiWeb tasinan={tasinan}>
-                  {GRUPLAR.map((g) => <AfisGrubu key={g} anahtar={g} baslik={t(g)} liste={categories[g]} ciz={ciz(g)} />)}
+                  {GRUPLAR.map(({ ad, ...duzen }) => <AfisGrubu key={ad} anahtar={ad} baslik={t(ad)} liste={categories[ad]} ciz={ciz(ad)} {...duzen} />)}
                 </KartKaymasiWeb>
               )}
     </MasaustuSayfa>

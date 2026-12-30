@@ -22,5 +22,10 @@
   "noMatchTitle": "Sonuç bulunamadı",
   "noMatchText": "Aramayı veya seçtiğin filtreleri değiştirmeyi dene.",
   "anaMenu": "Ana menü",
-  "profilRozeti": "Profil, {{sayi}} yeni"
+  "ustArama": "Dizi veya film ara",
+  "bildirimRozeti": "Bildirimler, {{sayi}} yeni",
+  "uygulamayiIndir": "Uygulamayı indir",
+  "destek": "Destek",
+  "yukariCik": "Yukarı çık",
+  "yenile": "Yenile"
 }

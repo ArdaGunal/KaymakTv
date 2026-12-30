@@ -22,5 +22,10 @@
   "noMatchTitle": "No results found",
   "noMatchText": "Try changing your search or the selected filters.",
   "anaMenu": "Main menu",
-  "profilRozeti": "Profile, {{sayi}} new"
+  "ustArama": "Search shows and movies",
+  "bildirimRozeti": "Notifications, {{sayi}} new",
+  "uygulamayiIndir": "Get the app",
+  "destek": "Support",
+  "yukariCik": "Back to top",
+  "yenile": "Refresh"
 }

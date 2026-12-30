@@ -14,6 +14,7 @@ import { useKaymakListeleri } from '../../../hooks/useKaymakListeleri';
 import { useMyTraktProfile } from '../../../hooks/useMyTraktProfile';
 import DesktopProfileHeader, { DesktopProfileHeaderSkeleton } from '../../../components/profile/DesktopProfileHeader';
 import ProfileMobile from '../../../screens/ProfileMobile';
+import ProfilMasaustu from '../../../screens/ProfilMasaustu';
 import ScreenHeader from '../../../components/ScreenHeader';
 import WebCarousel from '../../../components/web/WebCarousel';
 import EpisodeCard from '../../../components/EpisodeCard';
@@ -46,7 +47,14 @@ const sortRecent = (items: any[]) =>
   [...items].sort((a: any, b: any) => new Date(b.last_watched_at).getTime() - new Date(a.last_watched_at).getTime());
 
 
+/** Oturum açık masaüstü (≥1024) kendi yerleşimini kullanır; dar web ve misafir bu dosyadakini. */
 export default function ProfileScreenWeb() {
+  const { isDesktopWeb } = useDetailLayout();
+  const { accessToken, isGuest } = useAuth();
+  return isDesktopWeb && accessToken && !isGuest ? <ProfilMasaustu /> : <ProfilEkrani />;
+}
+
+function ProfilEkrani() {
   const { isDesktop } = useResponsive();
   const { isDesktopWeb } = useDetailLayout();
   const { accessToken, isGuest } = useAuth();
@@ -110,7 +118,7 @@ export default function ProfileScreenWeb() {
   if (!accessToken || isGuest) {
     return (
       <View style={[styles.safeArea, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <LoginPaywall message={t('profileLoginReq', 'Profilinizi görüntülemek ve istatistiklerinize ulaşmak için giriş yapın.')} />
+        <LoginPaywall saydam={isDesktopWeb} message={t('profileLoginReq', 'Profilinizi görüntülemek ve istatistiklerinize ulaşmak için giriş yapın.')} />
         {/* Masaüstünde yan menü yok: misafir Ayarlar'a buradan girer. */}
         {isDesktopWeb && (
           <TouchableOpacity
