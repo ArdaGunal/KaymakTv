@@ -200,7 +200,9 @@ const EpisodeCard = memo(({ data, progressStatus, onToggleDropped }: EpisodeCard
                 </Text>
               </View>
 
+              {/* Yayınlanmamış bölüm işaretlenemez; yerinde geri sayım etiketi var. */}
               {(data.rawTraktId || data.id) &&
+                !isFuture &&
                 !data.isCalculating &&
                 data.season !== undefined &&
                 data.episode !== undefined && (

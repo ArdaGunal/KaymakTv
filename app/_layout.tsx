@@ -19,6 +19,7 @@ import { usePushRegistration } from '../features/notifications/hooks/usePushRegi
 import { useHiddenOutbox } from '../hooks/useHiddenOutbox';
 import WatchedOutboxBanner from '../components/WatchedOutboxBanner';
 import IlkTakipNotu from '../components/IlkTakipNotu';
+import UstCubuk from '../components/masaustu/UstCubuk';
 import ConfirmHost from '../components/ConfirmHost';
 import KuralOnayiHost from '../components/rules/KuralOnayiHost';
 
@@ -69,6 +70,8 @@ function RootLayoutNav() {
 
   return (
     <>
+      {/* Yalnız masaüstü web; telefonda ve tablette hiçbir şey çizmez. */}
+      <UstCubuk />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: nativeColor('surface', '#171717') } }}>
         <Stack.Screen name="(public)" />
         <Stack.Screen name="(protected)" />

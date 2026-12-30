@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../../../context/AuthContext';
 import { useLibrarySelector } from '../../../context/LibraryContext';
+import { useDetailLayout } from '../../../hooks/useDetailLayout';
 import { useResponsive } from '../../../hooks/useResponsive';
 import { useKaymakListeleri } from '../../../hooks/useKaymakListeleri';
 import { useMyTraktProfile } from '../../../hooks/useMyTraktProfile';
@@ -47,6 +48,7 @@ const sortRecent = (items: any[]) =>
 
 export default function ProfileScreenWeb() {
   const { isDesktop } = useResponsive();
+  const { isDesktopWeb } = useDetailLayout();
   const { accessToken, isGuest } = useAuth();
   const router = useRouter();
   const { t, i18n } = useTranslation('media');
@@ -109,6 +111,18 @@ export default function ProfileScreenWeb() {
     return (
       <View style={[styles.safeArea, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <LoginPaywall message={t('profileLoginReq', 'Profilinizi görüntülemek ve istatistiklerinize ulaşmak için giriş yapın.')} />
+        {/* Masaüstünde yan menü yok: misafir Ayarlar'a buradan girer. */}
+        {isDesktopWeb && (
+          <TouchableOpacity
+            style={[styles.settingsButton, styles.misafirAyarlari]}
+            onPress={() => router.push('/(protected)/account')}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('navigation:settings')}
+          >
+            <Settings size={20} color="#cbd5e1" />
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -223,6 +237,8 @@ export default function ProfileScreenWeb() {
 
 // ─── Page-level Styles ────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
+  // Giriş kutusu sayfayı 999 katmanıyla kaplar; düğme üstünde kalmalı.
+  misafirAyarlari: { position: 'absolute', top: 24, right: 40, zIndex: 1000 },
   pageBackground: {
     flex: 1,
     backgroundColor: nativeColor('background', '#0B1120'),

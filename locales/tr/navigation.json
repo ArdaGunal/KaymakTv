@@ -20,5 +20,7 @@
   "clearFilters": "Temizle",
   "filteredCount": "{{shown}} sonuç · toplam {{total}}",
   "noMatchTitle": "Sonuç bulunamadı",
-  "noMatchText": "Aramayı veya seçtiğin filtreleri değiştirmeyi dene."
+  "noMatchText": "Aramayı veya seçtiğin filtreleri değiştirmeyi dene.",
+  "anaMenu": "Ana menü",
+  "profilRozeti": "Profil, {{sayi}} yeni"
 }

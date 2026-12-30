@@ -493,5 +493,11 @@
   "incelemeSirala": "Sort by",
   "incelemeEnYeni": "Newest",
   "incelemeEnBegenilen": "Most liked",
-  "incelemePaylas": "Post"
+  "incelemePaylas": "Post",
+  "grupTumu": "Show all",
+  "grupDaralt": "Show less",
+  "sonrakiAfisler": "Next",
+  "oncekiAfisler": "Previous",
+  "kartSecenekleri": "{{ad}}: options",
+  "izlediIsaretle": "{{ad}}: mark as watched"
 }

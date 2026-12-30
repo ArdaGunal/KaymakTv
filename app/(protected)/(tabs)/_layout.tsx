@@ -3,22 +3,20 @@ import { useTranslation } from 'react-i18next';
 import { useWindowDimensions, View } from 'react-native';
 import Sidebar from '../../../components/Sidebar';
 import CustomTabBar from '../../../components/CustomTabBar';
-import { useFollowStore } from '../../../store/followStore';
-import { useAuth } from '../../../context/AuthContext';
-import { inboxBelongsTo, useNotificationInbox } from '../../../features/notifications/store/notificationInbox';
+import { useDetailLayout } from '../../../hooks/useDetailLayout';
+import { rozetMetni, useProfilRozeti } from '../../../hooks/useProfilRozeti';
 
 export default function TabsLayout() {
   const { t } = useTranslation('navigation');
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const requestCount = useFollowStore((state) => state.incomingRequestCount);
-  const { accessToken, isGuest } = useAuth();
-  const unread = useNotificationInbox((state) => inboxBelongsTo(isGuest ? null : accessToken) ? state.unread : 0);
-  const totalCount = requestCount + unread;
+  const { isDesktopWeb } = useDetailLayout();
+  const totalCount = useProfilRozeti();
   
   return (
     <View style={{ flex: 1, flexDirection: 'row' }}>
-      {!isMobile && <Sidebar />}
+      {/* Masaüstü webde menü üstte (`components/masaustu/UstCubuk`, kök yerleşimden). */}
+      {!isMobile && !isDesktopWeb && <Sidebar />}
       <View style={{ flex: 1 }}>
         <Tabs
           tabBar={isMobile ? (props) => <CustomTabBar {...props} /> : () => null}
@@ -54,7 +52,7 @@ export default function TabsLayout() {
             name="profile"
             options={{
               title: t('profile'),
-              tabBarBadge: totalCount > 0 ? (totalCount > 99 ? '99+' : totalCount) : undefined,
+              tabBarBadge: rozetMetni(totalCount),
               tabBarBadgeStyle: { backgroundColor: '#ef4444', color: 'white', fontSize: 10, fontWeight: 'bold' }
             }}
           />
