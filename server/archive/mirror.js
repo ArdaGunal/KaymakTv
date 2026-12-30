@@ -225,7 +225,8 @@ async function aynaTuru({ tamAyna = false, tavan = TUR_TAVANI } = {}) {
              -- BASLIK: TMDB yazımı varlığa dokunmuyor ve anlık aktarımı tetiklemiyor (tmdbArsiv.js);
              -- çeviri sözlüğü Supabase'e bu turda gider. Yalnız dizi/film satırı eşleşir.
              SELECT kaymak_id FROM payloads WHERE provider = 'tmdb' AND updated_at > ?))
-          ORDER BY updated_at`
+          -- Sırası düzeltilen sezonun bölümleri aynı damgayı taşır: parçada art arda dursunlar.
+          ORDER BY updated_at, parent_id, episode_number`
       ).all(...tipler, imlec, imlec).map((e) => ({ ...varlikSatiri(e, h), _u: e.updated_at }));
 
       if (satirlar.length === 0) continue;

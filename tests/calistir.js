@@ -32,6 +32,7 @@ const { spawnSync } = require('child_process');
 const TAKIMLAR = [
   { ad: 'radar-akis', grup: 'radar', dosya: 'radar/akis.test.js', aciklama: 'Sayfalama, imlec, kesisim, telafi ve kapilar' },
   { ad: 'radar-denetim', grup: 'radar', dosya: 'radar/denetim.test.js', aciklama: 'Ayna, toparlanma ve kuyruk regresyonlari' },
+  { ad: 'radar-bolum-sirasi', grup: 'radar', dosya: 'radar/bolum-sirasi.test.js', aciklama: 'Sezon sirasi duzelince takvim, bildirim ve deneme araligi' },
   { ad: 'radar-takvim', grup: 'radar', dosya: 'radar/takvim.test.js', aciklama: 'Kaynak birlesimi, revizyon, ayna ve giden kutusu' },
   { ad: 'radar-ayna-bildirimi', grup: 'radar', dosya: 'radar/ayna-bildirimi.test.js', aciklama: 'Katalog onayi, ayna bildirimi kapilari ve yeniden deneme' },
   { ad: 'motor-kurallar', grup: 'motor', dosya: 'bildirimler/motor-kurallar.test.js', aciklama: 'K-52 zamanlama, gruplama, tercihler ve sablonlar' },
@@ -51,6 +52,7 @@ const TAKIMLAR = [
   { ad: 'dizi-durumu', grup: 'arsiv', dosya: 'arsiv/dizi-durumu.test.js', aciklama: 'K-54: kaynak onceligi, GNL arşivi, katalog aynasi ve Radar backfill' },
   { ad: 'goc', grup: 'arsiv', dosya: 'arsiv/goc.test.js', aciklama: 'A1: sema gocu v1 -> v2 -> v3 (C16)' },
   { ad: 'sayac', grup: 'arsiv', dosya: 'arsiv/sayac.test.js', aciklama: 'A2.6: gecelik satir sayimi, dusus alarmi (C22)' },
+  { ad: 'sezon-sirasi', grup: 'arsiv', dosya: 'arsiv/sezon-sirasi.test.js', aciklama: 'Trakt sezonu yeniden siralayinca numaralar duzelir' },
   { ad: 'yazici', grup: 'arsiv', dosya: 'arsiv/yazici.test.js', aciklama: 'A2: hiyerarsi acma, tek transaction, rollback' },
   { ad: 'kuyruk', grup: 'arsiv', dosya: 'arsiv/kuyruk.test.js', aciklama: 'A2: kuyruk, eszamanlilik-1, orchestrator kancasi' },
   { ad: 'aktarim', grup: 'arsiv', dosya: 'arsiv/aktarim.test.js', aciklama: 'A3/1: cache -> arsiv aktarimi (sifir ag istegi)' },

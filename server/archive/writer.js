@@ -178,7 +178,7 @@ async function archiveShowSeasons({ showId, seasons, lang = DILSIZ, fetchedAt = 
 
     let nefes = 0;
     let dilimBasi = performance.now();
-    const agac = sezonAgaciniYaz(dizi, seasons);
+    const agac = sezonAgaciniYaz(dizi, seasons, false, false, fetchedAt);
     let adim = agac.next();
     while (!adim.done) {
       const yeniDilim = await nefesAl(dilimBasi);

@@ -4,6 +4,7 @@ const { gecikme, RadarHatasi, DENEME_TAVANI, YENI_IS_PARTISI, YENI_IS_ARALIGI, S
 const { olcumImlecleri } = require('./imlec');
 const SEMA = require('./sema');
 const { gidenKutusuBuda, BUDAMA_SAYACI } = require('./gidenKutusu');
+const { bekletmeyiArtir, bekletmeyiSifirla, bekletmeleriTemizle, bekletilenler } = require('./bekletme');
 
 const BOS_AKIS_ONEKI = 'akis_bos:';
 const AKIS_DEVRI_ONEKI = 'akis_devri:';
@@ -19,7 +20,7 @@ function tablolarVar(db) {
 
 function saglikOku(db, simdi = Date.now()) {
   const bos = { sonTur: null, imlecler: {}, kuyruk: { tazeleme: 0, ayna: 0, olay: 0, terkIs: 0, terkAyna: 0, terkOlay: 0,
-    olayBudanan: 0, aynaBildirimi: 0, terkAynaBildirimi: 0 }, hataSayilari: {}, sonHata: null, aynaBildirimiSonHata: null };
+    olayBudanan: 0, aynaBildirimi: 0, terkAynaBildirimi: 0, bekletilen: {} }, hataSayilari: {}, sonHata: null, aynaBildirimiSonHata: null };
   if (!tablolarVar(db)) return bos;
   const durum = db.prepare('SELECT deger FROM radar_durum WHERE anahtar = ?');
   const say = (sql) => db.prepare(sql).get().n;
@@ -49,6 +50,7 @@ function saglikOku(db, simdi = Date.now()) {
       olayBudanan: Number(durum.get(BUDAMA_SAYACI)?.deger ?? 0),
       aynaBildirimi: aynaKutusuVar ? say('SELECT count(*) n FROM radar_ayna_giden WHERE veri IS NOT NULL AND terk=0') : 0,
       terkAynaBildirimi: aynaKutusuVar ? say('SELECT count(*) n FROM radar_ayna_giden WHERE terk=1') : 0,
+      bekletilen: bekletilenler(db),
     },
   };
 }
@@ -187,6 +189,7 @@ function depoKur(db, islem, yaz) {
         DELETE FROM radar_is WHERE NOT EXISTS (
           SELECT 1 FROM radar_takip t WHERE t.tur=radar_is.tur AND t.trakt_id=radar_is.trakt_id
         )`);
+      bekletmeleriTemizle(db);
       if (yaz) sql(`UPDATE radar_takvim AS k SET takipsiz_at=CASE WHEN EXISTS (
         SELECT 1 FROM radar_takip t WHERE t.tur=k.tur AND t.trakt_id=k.trakt_id
       ) THEN NULL ELSE coalesce(k.takipsiz_at,?) END`).run(simdi);
@@ -201,7 +204,11 @@ function depoKur(db, islem, yaz) {
         .all(tur, JSON.stringify(kimlikler)).map((r) => r.trakt_id);
     },
     akisiKaydet: (akis, at, eslesen, telafi, hamSatir) => islem(() => {
-      if (yaz) for (const id of eslesen) kuyrugaAl.run(akis.tur, id, 1, at);
+      if (yaz) for (const id of eslesen) {
+        kuyrugaAl.run(akis.tur, id, 1, at);
+        // Trakt'ta değişen dizi hemen ve yeniden saatlik denenir.
+        if (akis.saglayici === 'trakt') bekletmeyiSifirla(db, { tur: akis.tur, trakt_id: id });
+      }
       imlecYaz.run(akis.ad, at, telafi);
       if (akis.saglayici === 'trakt') sql('DELETE FROM radar_durum WHERE anahtar=?').run(AKIS_DEVRI_ONEKI + akis.ad);
       if (hamSatir === 0) {
@@ -226,7 +233,12 @@ function depoKur(db, islem, yaz) {
     },
     hazirIsler: (simdi, limit, ustOncelik = 2) => sql(`SELECT i.*, t.tmdb_id FROM radar_is i JOIN radar_takip t USING(tur,trakt_id)
       WHERE i.terk=0 AND i.hazir_at<=? AND i.oncelik<=? ORDER BY i.oncelik DESC,i.hazir_at,i.trakt_id LIMIT ?`).all(simdi, ustOncelik, limit),
-    isiTamamla: (is) => islem(() => sql('DELETE FROM radar_is WHERE tur=? AND trakt_id=?').run(is.tur, is.trakt_id)),
+    isiTamamla: (is) => islem(() => {
+      sql('DELETE FROM radar_is WHERE tur=? AND trakt_id=?').run(is.tur, is.trakt_id);
+      bekletmeyiSifirla(db, is);
+    }),
+    isiBeklet: (is, simdi, neden) => islem(() => sql('UPDATE radar_is SET hazir_at=? WHERE tur=? AND trakt_id=?')
+      .run(simdi + bekletmeyiArtir(db, is, neden), is.tur, is.trakt_id)),
     isiErtele: (is, simdi, ms, say = true) => islem(() => sql(
       'UPDATE radar_is SET deneme=deneme+?,terk=(deneme+?>=?),hazir_at=? WHERE tur=? AND trakt_id=?'
     ).run(Number(say), Number(say), DENEME_TAVANI, simdi + Math.max(ms, gecikme(is.deneme)), is.tur, is.trakt_id)),
