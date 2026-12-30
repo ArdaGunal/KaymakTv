@@ -250,6 +250,7 @@ function summary() {
     "SELECT count(*) c FROM sync_log WHERE event = 'conflict'" +
       " AND COALESCE(detail, '') NOT LIKE 'KIMLIK_DEGISIMI:%'" +
       " AND COALESCE(detail, '') NOT LIKE 'KAYDIRMA_SUPHESI:%'" +
+      " AND COALESCE(detail, '') NOT LIKE 'SIRA_DUZELTILDI:%'" +
       // M549: engellenen birleşme (TVDB çift bölümü meşru olarak paylaşır) ve geri gelen emekli
       // kimlik RUTİN — alarm sayılmaz. `TUR_UYUSMAZ`/`KIMLIKSIZ_KAYIT_ENGELLENDI` ise alarm kalır.
       " AND COALESCE(detail, '') NOT LIKE 'IKINCIL_ANAHTAR_REDDI:%'" +
@@ -259,6 +260,7 @@ function summary() {
     "SELECT count(*) c FROM sync_log WHERE event = 'conflict'" +
       " AND (COALESCE(detail, '') LIKE 'KIMLIK_DEGISIMI:%'" +
       "   OR COALESCE(detail, '') LIKE 'KAYDIRMA_SUPHESI:%'" +
+      "   OR COALESCE(detail, '') LIKE 'SIRA_DUZELTILDI:%'" +
       "   OR COALESCE(detail, '') LIKE 'IKINCIL_ANAHTAR_REDDI:%'" +
       "   OR COALESCE(detail, '') LIKE 'KIMLIK_GERI_DONDU:%')"
   ).get().c;

@@ -1,9 +1,13 @@
+const { getDb } = require('./db');
 const { resolveOrCreate, traktIdsToExternal, findChild, findByExternal } = require('./identity');
+const { yanitOzeti, sezonSirasiniDuzelt } = require('./sezonSirasi');
 
-function* sezonAgaciniYaz(dizi, seasons, radarDogrula = false, kismi = false) {
+function* sezonAgaciniYaz(dizi, seasons, radarDogrula = false, kismi = false, cekilmeAt = null) {
   let sezonSayisi = 0;
   let bolumSayisi = 0;
   let atlanan = 0;
+  let siraDuzeltilen = 0;
+  const ozet = yanitOzeti(seasons);
   const eksikSezonlar = new Set();
   function uyumsuzYuva(tip, yuva, kimlikler) {
     if (!radarDogrula) return false;
@@ -48,6 +52,9 @@ function* sezonAgaciniYaz(dizi, seasons, radarDogrula = false, kismi = false) {
     if (!s) { atlanan++; eksikSezonlar.add(sezon.number); continue; }
     sezonSayisi++;
 
+    // Trakt sezonu yeniden sıraladıysa numaralar, aşağıdaki yuva denetimlerinden ÖNCE düzelir.
+    siraDuzeltilen += sezonSirasiniDuzelt(getDb(), { diziId: dizi.kaymak_id, sezonId: s.kaymak_id, sezon, ozet, cekilmeAt });
+
     for (const bolum of bolumler(sezon)) {
       if (!bolum || typeof bolum.number !== 'number') { atlanan++; eksikSezonlar.add(sezon.number); continue; }
 
@@ -77,7 +84,7 @@ function* sezonAgaciniYaz(dizi, seasons, radarDogrula = false, kismi = false) {
 
   return {
     ok: true, showKaymakId: dizi.kaymak_id,
-    seasons: sezonSayisi, episodes: bolumSayisi, skipped: atlanan, ...(radarDogrula ? { eksikSezonlar } : {}),
+    seasons: sezonSayisi, episodes: bolumSayisi, skipped: atlanan, siraDuzeltilen, ...(radarDogrula ? { eksikSezonlar } : {}),
   };
 }
 

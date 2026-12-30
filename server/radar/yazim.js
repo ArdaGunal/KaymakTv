@@ -63,7 +63,7 @@ function arsivYaz(db, veri, mevcutKok, girdiler, yeni) {
       return ret('daha_yeni_yanit');
     }
     if (sezon && Array.isArray(is.data) && is.data.length) {
-      const agac = sezonAgaciniYaz(kok, is.data, true, !yeni.traktTam);
+      const agac = sezonAgaciniYaz(kok, is.data, true, !yeni.traktTam, is.fetchedAt);
       let adim = agac.next();
       while (!adim.done) adim = agac.next();
       for (const no of adim.value.eksikSezonlar) eksikSezonlar.add(no);

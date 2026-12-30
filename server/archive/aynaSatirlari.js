@@ -298,7 +298,7 @@ function altAgacFazlari(db, kokler) {
     const satirlar = db.prepare(
       `SELECT kaymak_id, type, parent_id, season_number, episode_number, title, year, yayin_durumu, durum_kaynak, durum_at
          FROM entities WHERE type IN (${yer}) AND kaymak_id IN (SELECT value FROM json_each(?))
-        ORDER BY updated_at`
+        ORDER BY updated_at, parent_id, episode_number`
     ).all(...tipler, kimlikJ).map((e) => varlikSatiri(e, h));
     if (satirlar.length) fazlar.push({ faz: 'entities', satirlar });
   }

@@ -166,8 +166,9 @@ function radarTuruKur({
           for (const girdi of r.girdiler) await girdi.yayinla?.();
           if (r.tam) await depo.isiTamamla(is);
           else {
-            hata('tazeleme', new RadarHatasi(r.cakisma ? 'sezon_kimlik_cakismasi' : 'eksik_yanit'));
-            await depo.isiErtele(is, saat(), SAAT, false);
+            const neden = r.cakisma ? 'sezon_kimlik_cakismasi' : 'eksik_yanit';
+            hata('tazeleme', new RadarHatasi(neden));
+            await depo.isiBeklet(is, saat(), neden);
           }
         } catch (error) {
           hata('tazeleme', error);
