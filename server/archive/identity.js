@@ -32,6 +32,7 @@
 
 const crypto = require('crypto');
 const { getDb, transaction } = require('./db');
+const { digerTmdbKimlikleriniEmekliEt } = require('./tmdbTekil');
 
 /** `schema.sql`'deki CHECK ile aynı liste — ıraksarsa veritabanı reddeder. */
 const GECERLI_TIPLER = new Set(['show', 'movie', 'season', 'episode', 'person']);
@@ -186,6 +187,7 @@ function resolveOrCreate({ type, externalIds, derived = {}, parentId = null, sea
     const reddedilenIkinciller = [];
     let turReddi = false;
     let birincilBulundu = false;
+    let etkinBirincilSahibi = null;
 
     const bulunanlar = new Set();
     for (const { source, source_id } of externalIds) {
@@ -258,6 +260,7 @@ function resolveOrCreate({ type, externalIds, derived = {}, parentId = null, sea
 
       if (source === birincilKaynak) {
         birincilBulundu = true;
+        if (satir.retired_at === null) etkinBirincilSahibi = satir.kaymak_id;
         bulunanlar.add(satir.kaymak_id);
         continue;
       }
@@ -446,6 +449,9 @@ function resolveOrCreate({ type, externalIds, derived = {}, parentId = null, sea
         // Bu kimlik BAŞKA bir yapıma ait — repointlemeyiz (yukarıdaki
         // gerekçe). Yalnızca kaydederiz.
         continue;
+      }
+      if (etkinBirincilSahibi === kaymakId && source === `tmdb:${type}`) {
+        digerTmdbKimlikleriniEmekliEt(db, kaymakId, source, String(source_id), simdi);
       }
       // 🆕 A1 · O-6 — EMEKLİ KİMLİK GERİ GELDİ. Eskiden `ON CONFLICT` yalnız `last_seen_at`'i
       // tazeliyordu; kimlik sonsuza dek «emekli» kalıyor, Supabase'te de emekli görünüyordu.
